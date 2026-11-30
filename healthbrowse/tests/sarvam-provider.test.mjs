@@ -81,10 +81,14 @@ function fixture(t,config={}){
  return {calls,call,fail(status){failStatus=status},wrongModel(){wrongModel=true}};
 }
 
-test('both reading modes generate and review citations through the same Sarvam model',async t=>{
- const f=fixture(t);
+test('the branch Preview defaults to Flash for Browser and Buddy in both reading modes',async t=>{
+ const {previews}=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const runtime={...previews.vars,SARVAM_API_KEY:key};
+ assert.equal(modelStatus(runtime).provider,'sarvam');
+ assert.equal(buddyModelNames(runtime).preferred,'sarvam');
+ const f=fixture(t,runtime);
  for(const role of ['General','Clinicians'])for(const mode of ['search','chat']){
-  const response=await f.call({role,mode,...(mode==='chat'?{buddyModel:'sarvam'}:{})});
+  const response=await f.call({role,mode});
   assert.equal(response.status,200);
   const result=await response.json();
   assert.equal(result.status,'generated');

@@ -349,6 +349,24 @@ export async function modelAPI(request,env,assets){
   fail(502,'verification_failed','The generated answer did not pass source checks. Showing source excerpts instead.');
  }catch(error){
   const modelStage=phase==='generation'||phase==='support_review';
+  const sharedService=phase==='authentication'||phase==='quota';
+  if(sharedService){
+   if(request.signal?.aborted)return reply({status:'unavailable',code:'request_cancelled',error:'The request was cancelled.'},499);
+   if(!(error instanceof Failure)){
+    if(phase==='authentication'){
+     error=new Failure(503,'auth_unavailable','The sign-in service could not verify this request. Please try again shortly.');
+    }else{
+     const missingTable=[error?.message,error?.cause?.message].some(message=>/no such table:\s*(?:main\.)?hb_model_limits\b/i.test(message||''));
+     error=missingTable
+      ?new Failure(503,'quota_schema_missing','The service needs a database update before it can accept AI requests.')
+      :new Failure(503,'quota_unavailable','The service could not check the request limit. Please try again shortly.');
+    }
+   }
+   if(error.status>=500){
+    routing.phase=phase;
+    console.warn(JSON.stringify({event:'ai_request_failed',phase,code:error.code}));
+   }
+  }
   if(modelStage && request.signal?.aborted)return reply({status:'unavailable',code:'request_cancelled',error:'The request was cancelled.'},499);
   if(modelStage && error.name==='TimeoutError')
    error=new Failure(503,'model_timeout',phase==='support_review'?'Source review timed out. Showing cited source passages.':'Answer generation timed out. Showing cited source passages.');
@@ -376,5 +394,10 @@ export async function modelAPI(request,env,assets){
    return reply({...result,protocol:'source-excerpts-v1',decks:buddyOverviewDecks(fallbackInput,fallbackEvidence),status:'sourced',code:error instanceof Failure?error.code:'model_unavailable',message,retrieval:fallbackEvidence.retrieval,...routing,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})});
   }
   if(evidenceOnly&&phase==='evidence')return reply({query_decomposition:[],retrieved_sources:[],evidence_gaps:['Evidence retrieval could not be completed.']},503);
-  return reply({status:'unavailable',...routing,code:error instanceof Failure?error.code:'model_unavailable',error:error instanceof Failure?error.message:'AI synthesis is temporarily unavailable. Showing source excerpts instead.',...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})},error.status||503)}
+  if(!(error instanceof Failure)){
+   if(request.signal?.aborted)return reply({status:'unavailable',code:'request_cancelled',error:'The request was cancelled.'},499);
+   if(phase==='evidence')return reply({status:'unavailable',phase,code:'evidence_unavailable',error:'The service could not retrieve sources for this answer. Please try again shortly.'},503);
+   return reply({status:'unavailable',phase,...routing,code:modelStage?'model_unavailable':'answer_unavailable',error:'The service could not complete your answer. Please try again shortly.'},503);
+  }
+  return reply({status:'unavailable',...routing,code:error.code,error:error.message,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})},error.status)}
 }
