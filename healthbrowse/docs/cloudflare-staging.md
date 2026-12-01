@@ -4,20 +4,28 @@
 
 The [staging Worker](https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/) binds `DB` to **healthbrowse-preview**. Staging and branch previews share this database, including schema and test records. Production uses **healthbrowse-db**.
 
-Use one GitHub repository, **Healthbrowse/medical_assistant**, with a persistent **staging** branch and the separate **staging-healthbrowse-ai** Worker. Production remains the existing top-level **healthbrowse-ai** Worker connected to **main**. The configuration matches the existing staging Worker; no external Worker rename is needed. Do not create an `env.production` merely for symmetry: that would change the target name unless separately configured.
+The GitHub check for staging commit `c9324a2` links to the **staging** branch Preview of **healthbrowse-ai**. The branch Preview uses the top-level `previews` configuration. The separately named `env.staging` is available for a standalone Worker deployment. It has its own runtime secrets.
 
-Cloudflare's [Wrangler environments](https://developers.cloudflare.com/workers/wrangler/environments/) create persistent Workers. [Worker Previews](https://developers.cloudflare.com/workers/previews/compare-workflows/) create branch environments under a Worker. This guide uses the persistent staging Worker first; it does not switch the existing production Worker's preview model.
-
-| Setting | Staging | Production |
+| Setting | Active staging Preview | Production |
 | --- | --- | --- |
-| Repository | `Healthbrowse/medical_assistant` | Same repository |
-| Git branch in Workers Builds | `staging` | `main` |
-| Worker | `staging-healthbrowse-ai` | Existing `healthbrowse-ai` |
+| Git branch | `staging` | `main` |
+| Cloudflare target | `healthbrowse-ai` → Previews → `staging` | `healthbrowse-ai` → Production |
 | Root directory | `healthbrowse` | `healthbrowse` |
-| Build command | `npm ci && npm run build && npm test` | Same verification command |
-| Deploy command | `npm run deploy:staging` | Existing `npx wrangler deploy` |
-| Database | Existing `healthbrowse-preview` | Existing `healthbrowse-db` |
-| Runtime provider | `sarvam` / `deepseekv4.1-flash-1017` | Retain current setting until the reviewed promotion decision |
+| Deploy command | `npx wrangler preview` | `npx wrangler deploy` |
+| D1 binding | `healthbrowse-preview` | `healthbrowse-db` |
+| Default provider | Sarvam Flash | Sarvam Flash |
+
+### Configure sign-in and Flash on the active staging Preview
+
+From an authenticated checkout, run these commands in `healthbrowse/` and enter each staging value at its hidden prompt. The explicit Preview name targets the existing branch.
+
+```sh
+npx --no-install wrangler preview secret put SUPABASE_URL --name staging
+npx --no-install wrangler preview secret put SUPABASE_PUBLISHABLE_KEY --name staging
+npx --no-install wrangler preview secret put SARVAM_API_KEY --name staging
+```
+
+Use the URL and publishable key from the same Supabase project. The app also accepts the legacy anon key under `SUPABASE_ANON_KEY`. On the active Preview, `/api/config` should report `authConfig.configured: true`, and `/api/ai/status` should report configured routes. Finish by signing in and trying Browser and Buddy with public educational questions. A green build verifies deployment only. [Cloudflare Preview secrets](https://developers.cloudflare.com/workers/previews/configuration/#secrets)
 
 Staging uses the separately hosted Flash checkpoint. It is not an alias for the earlier DeepSeek R1 distill or V3.2 checkpoints. Its configured `AI` binding is explicit; that binding does not change the selected Sarvam default or establish model availability.
 
@@ -49,7 +57,7 @@ npm run db:staging:list
 
 Inspect pending migrations before running `npm run db:staging:migrate`. Changes apply to both staging and preview records. Migrations are read from `drizzle/`. [D1 migration tracking](https://developers.cloudflare.com/d1/reference/migrations/)
 
-## 3. Deploy reviewed staging code and configure runtime secrets
+## 3. Optional standalone Worker deployment and runtime secrets
 
 After checking the staging migration state, deploy the reviewed build.
 
@@ -69,7 +77,7 @@ npx --no-install wrangler secret put SUPABASE_PUBLISHABLE_KEY --env staging
 
 In the dashboard, set these values in **Variables and Secrets for the existing staging-healthbrowse-ai Worker**. Values entered only under **Builds → Build variables/secrets** are available during the build and are not automatically supplied to the running Worker. This app reads its authentication configuration from the request-time Worker `env`; its build scripts do not embed these values. A key stored in the private ChatGPT testing Site or another Worker is not automatically present here. Ensure the runtime changes are active before rechecking sign-in.
 
-Use the exact variable names below, with values from the intended staging authentication project:
+Use these runtime names for the standalone Worker. The active branch Preview uses the Preview-specific commands above.
 
 | Runtime name | Accepted value |
 | --- | --- |
@@ -91,7 +99,7 @@ Check [the staging `/api/config` endpoint](https://staging-healthbrowse-ai.abhay
 
 Protect staging with Cloudflare Access before sharing private test content. Use synthetic cases and test accounts. Do not import production account data, patient material or outbound email credentials to make a smoke test pass.
 
-## 4. Connect the staging Worker to GitHub
+## 4. Optional GitHub connection for a standalone staging Worker
 
 In Cloudflare **Workers & Pages**, select **staging-healthbrowse-ai**, then its **Settings → Builds** connection. Connect **Healthbrowse/medical_assistant** and use the staging column of the table above. Set the build variable **`NODE_VERSION=24`**. Set **staging** as this Worker's production branch; the dashboard term refers to the active deployment of this particular Worker.
 
@@ -132,7 +140,7 @@ Commit and push the feature branch, then open its PR with **base `staging`**. Me
 
 An administrator should configure branch rules for `main` and `staging` to require PRs, review and the intended verification checks, including `verify` and `red-team`. Confirm the actual check names in the repository before selecting them. Do not enable automatic merging of an untested promotion. Repository configuration files alone do not install these branch rules.
 
-## Optional: branch Previews later
+## Additional branch Previews
 
 Persistent staging and branch Previews can coexist. To add branch Previews under staging, first define **`env.staging.previews`** with its own variables, bindings and secrets, then use **`npx --no-install wrangler preview --env staging`**. The existing top-level `previews` block belongs to the production Worker and is not this staging environment.
 
