@@ -5,9 +5,12 @@ export const openBioModel='aaditya/Llama3-OpenBioLLM-8B';
 export const openBioProtocol='openbiollm-gradio-v1';
 const origin='https://asrivastav-healthbrowse-openbiollm.hf.space';
 const generateURL=origin+'/gradio_api/call/generate';
+const buildBranch=typeof HEALTHBROWSE_BUILD_BRANCH==='undefined'?'':HEALTHBROWSE_BUILD_BRANCH;
+const researchPreview=buildBranch==='staging'||buildBranch==='feature/openbiollm-clinician-integration';
 
 export function openBioEnabled(env){
- return env.HEALTHBROWSE_ENV==='staging'&&String(env.OPENBIOLLM_ENABLED)==='true';
+ const eligible=env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&researchPreview);
+ return eligible&&String(env.OPENBIOLLM_ENABLED)==='true';
 }
 
 export function openBioEndpoint(env){

@@ -169,7 +169,9 @@ Check the response for the generation model, review model, and `modelFallback.ph
 
 ## OpenBioLLM clinician research
 
-The named staging Worker can use `aaditya/Llama3-OpenBioLLM-8B` for Medical Browser and Buddy. The tracked staging variables select the public Space. The encrypted Worker binding `HB_API_KEY` must match the Space secret of the same name. To turn off this routing, set `OPENBIOLLM_ENABLED` to `false` in staging.
+The named staging Worker and the Cloudflare branch Previews for `staging` and `feature/openbiollm-clinician-integration` can use `aaditya/Llama3-OpenBioLLM-8B` for Medical Browser and Buddy. Workers Builds runs `npm run build` from `healthbrowse` and then `npx wrangler preview` for these branch Previews. The build records Cloudflare's Git branch in the Worker bundle. The research route also requires the Preview runtime marker and feature switch, so an unrelated branch Preview cannot enable it by presenting a request header or URL.
+
+The encrypted runtime binding `HB_API_KEY` must match the Space secret of the same name. Each Preview has its own secrets. To set the key for one Preview, run `npx --no-install wrangler preview secret put HB_API_KEY --name staging` from `healthbrowse/`, substituting the full Git branch name for a feature Preview. Enter the value at the hidden prompt. Use the same Preview scope for the Supabase sign-in bindings. On the deployed Preview, `/api/ai/status` reports `clinicianResearch.configured` and `/api/config` reports `authConfig.configured`. These checks inspect bindings without running inference. To turn off research routing, set `OPENBIOLLM_ENABLED` to `false` in the applicable configuration.
 
 After verifying a research participant's clinician status, a Supabase administrator can grant access by setting the **boolean** `healthbrowse_clinician` to `true` in that user's **app_metadata**, preserving other metadata. Remove the flag to revoke access. The Worker checks the current user via Supabase Auth on each inference request. The reading-mode selector and user-editable profile fields grant no access. A refreshed sign-in may be needed for newly granted model choices to appear.
 
