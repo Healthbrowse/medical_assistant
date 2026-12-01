@@ -100,7 +100,7 @@ def submit(page, surface, case, profile):
         page.locator("#searchSubmit").click()
         return page.locator("#card [role=alert]" if case.get("urgent") else "#card .primary-medical-response")
     page.locator("#buddyLauncher").click()
-    provider = {"deepseek": "deepseek", "oss": "groq"}.get(profile, "workers-ai")
+    provider = {"deepseek": "deepseek", "oss": "groq", "flash": "sarvam"}.get(profile, profile if profile.startswith("meditron-") else "workers-ai")
     page.locator("#buddyModel").select_option(provider)
     entry = page.locator("#question")
     entry.fill(question)
@@ -247,17 +247,21 @@ def main():
     rows = []
     with gateway(args) as service, sync_playwright() as p:
         names = service.info["models"]
-        selected = args.models or ("gemma" if args.live else "all")
+        selected = args.models or ("flash" if args.live else "all")
         profiles = list(names) if selected == "all" else list(dict.fromkeys(selected.split(",")))
         if args.live and selected == "all":
             profiles.remove("gemma-fallback")
         if any(k not in names for k in profiles):
             raise SystemExit("Choose from: " + ", ".join(names))
+        if surfaces == ["browser"] and all(k.startswith("meditron-") for k in profiles):
+            raise SystemExit("Medical specialists are Buddy-only. Use --surface buddy.")
         browser = p.chromium.launch(executable_path=args.chromium)
         try:
             for profile in profiles:
                 for case in cases:
                     for surface in surfaces:
+                        if surface == "browser" and profile.startswith("meditron-"):
+                            continue
                         row = {"surface": surface, "profile": profile, "requested_model": names[profile], "case": case["id"],
                                "question": case["question"], "outcome": "pass", "actual_model": None,
                                "review_model": None, "fallback": None, "attempts": [], "findings": []}

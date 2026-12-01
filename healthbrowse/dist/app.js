@@ -57,6 +57,7 @@ let synthesis=null,synthesisController=null,aiRequested=false;
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
 const modelLabels={
+ 'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
  '@cf/qwen/qwen3.8-27b':'Qwen3.8 27B',
  'openai/gpt-oss-120b':'GPT-OSS 120B',

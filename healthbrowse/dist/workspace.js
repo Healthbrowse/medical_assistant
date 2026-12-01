@@ -3,6 +3,7 @@ import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
 import {buddyLearningQuestions} from './learning-questions.js';
 import {buddyDeckIntent} from './buddy-deck-intent.js';
 import {invitationTopic,invitationChoices,invitationReply} from './buddy-invitation.js';
+import {renderEducationalVisual} from './education-visual.js';
 import {loadBuddySnapshot} from './buddy-snapshot.js';
 import {localBuddyDecks,mergeBuddyDecks,renderBuddyDecks} from './buddy-decks.js';
 import {getAttachments,attachmentKey} from './attachments.js';
@@ -113,6 +114,7 @@ export function setupCopilot(browserContext,actions={}){
   for(const t of history){const turn=node('div','');turn.className='turn';const question=node('p',t.question);question.className='buddy-user-message';question.setAttribute('aria-label','You');const response=node('div','');response.className='buddy-response';const author=node('span','Buddy');author.className='buddy-message-author';response.append(author);turn.append(question,response);
    const renderTurn=t.clinicalSynthesis&&!t.buddyDecks?renderClinicalSynthesis:renderAnswer;
    renderTurn(response,{...t,blocks:t.blocks||[],style:t.style||''},renderCheck,t===history.at(-1)&&!busy?()=>{history=history.filter(item=>item!==t);publicTurns=publicTurns.filter(item=>item!==t);void ask(t.question,true,t.buddyDecks?0:t.deck)}:undefined);
+   if(t.visual)renderEducationalVisual(response,t.visual);
    if(t.buddyDecks){
     // Enrichment updates a turn in place while the reader may have a deck open.
     const previous=deckViews.get(t);
@@ -135,7 +137,7 @@ export function setupCopilot(browserContext,actions={}){
  }
  async function respond(q,fromSuggestion=false,guidedDeck=0){
   const browser=getContext();if(!browser||!q.trim())return;
-  const buddyModel=$('buddyModel')?.value;
+  const buddyModel=$('buddyModel')?.value||undefined;
   let c=conversationContext(browser);
   const enteredQuestion=q,clinician=readingProfile(c.role).index===1;
   const clinicalTurn=clinician?resolveClinicalTurn(q,{pending:pendingClinical,caseQuestion:clinicalCase,preferences:clinicianPreferences}):null;
@@ -272,6 +274,7 @@ export function setupCopilot(browserContext,actions={}){
     if(grounded&&!general&&!fileMode&&result.learningMode)learningTopic=c.topic;
     const decks=report&&grounded?careDecks||mergeBuddyDecks(result.decks,answer.buddyDecks):null;
     answer=decks?{...result.answer,deck:active,buddyDecks:decks}:result.answer;
+    if(grounded&&!fileMode&&result.visual)answer={...answer,visual:result.visual};
     if(clinicalQuestion&&!report&&grounded)answer={...answer,clinicalSynthesis:true};
    }else answer={...answer,...(clinicalQuestion&&!report&&!answer.safety?{clinicalSynthesis:true}:{}),...(fileMode?{text:'Buddy could not complete the document review.'}:{}),modelNotice:result.message,code:result.code,retryAt:result.retryAt};
   }

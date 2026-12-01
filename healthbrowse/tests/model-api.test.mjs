@@ -14,7 +14,7 @@ function draftFor(e=evidence){
  const source=e.sources[0],text=source.text.slice(0,300);
  return {answer:{claims:[{text,support:[{id:source.id,quote:text}]}]}};
 }
-function fixture(t,provider){
+function fixture(t,provider,sourceAssets=assets){
  const DB=openWorkspace(':memory:');const journal=JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url)));
  for(const e of journal.entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));t.after(()=>DB.close());
  const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_GENERAL_URL:'https://llama.example/v1/chat/completions',MODEL_GENERAL_KEY:'server-secret',MODEL_GENERAL_ID:'llama-adapter',MODEL_PROFESSIONAL_URL:'https://medgemma.example/v1/chat/completions',MODEL_PROFESSIONAL_KEY:'other-server-secret',MODEL_PROFESSIONAL_ID:'medgemma'};
@@ -27,7 +27,7 @@ function fixture(t,provider){
   const output=data.draft?{questionAnswered:true,checks:data.draft.answer.claims.map(c=>({id:c.id,verdict:'supported'}))}:draftFor({sources:data.evidence});
   return Response.json({choices:[{message:{content:JSON.stringify(output)},finish_reason:'stop'}]});
  });
- const call=(body=input,options={})=>modelAPI(new Request('https://site.test/api/ai/answer',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(options.token||'valid-token-12345'),...options.headers},body:JSON.stringify(body),signal:options.signal}),env,assets);
+ const call=(body=input,options={})=>modelAPI(new Request('https://site.test/api/ai/answer',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(options.token||'valid-token-12345'),...options.headers},body:JSON.stringify(body),signal:options.signal}),env,sourceAssets);
  return {call,env,calls,DB};
 }
 test('legacy search generates and reviews only the directly cited answer',async t=>{
@@ -83,6 +83,54 @@ test('absence, auth, PHI, body tampering and cross-origin requests never invoke 
 test('real SQL enforces six requests per account per minute',async t=>{
  const {call,DB}=fixture(t);for(let i=0;i<6;i++)assert.equal((await call()).status,200);assert.equal((await call()).status,429);
  const row=await DB.prepare('SELECT * FROM hb_model_limits').bind().first();assert.deepEqual(Object.keys(row).sort(),['bucket','requests','user_id']);assert.equal(row.requests,6);
+});
+test('a missing usage table is identified before any Browser or Buddy model call',async t=>{
+ const {call,DB,calls}=fixture(t);
+ DB.exec('DROP TABLE hb_model_limits');
+ for(const mode of ['search','chat']){
+  const response=await call({...input,mode});
+  const body=await response.json();
+  assert.equal(response.status,503);
+  assert.equal(body.phase,'quota');
+  assert.equal(body.code,'quota_schema_missing');
+  assert.equal(body.modelFailure,undefined);
+ }
+ assert.equal(calls.length,0);
+ DB.exec(readFileSync(new URL('../drizzle/0001_oval_charles_xavier.sql',import.meta.url),'utf8'));
+ const recovered=await call();
+ assert.equal((await recovered.json()).status,'generated');
+ assert.equal(calls.length,2);
+});
+test('shared service failures report their stage and keep underlying details private',async t=>{
+ const {call,env,calls}=fixture(t);
+ env.DB={prepare(){throw new Error('private database details')}};
+ let response=await call(),body=await response.json();
+ assert.equal(response.status,503);
+ assert.equal(body.code,'quota_unavailable');
+ assert.equal(body.phase,'quota');
+ assert.doesNotMatch(JSON.stringify(body),/private database/);
+ delete env.DB;
+ response=await call();body=await response.json();
+ assert.equal(response.status,503);
+ assert.equal(body.code,'quota_unavailable');
+ assert.equal(body.phase,'quota');
+ t.mock.method(globalThis,'fetch',async()=>{throw new TypeError('private sign-in details')});
+ response=await call();body=await response.json();
+ assert.equal(response.status,503);
+ assert.equal(body.code,'auth_unavailable');
+ assert.equal(body.phase,'authentication');
+ assert.doesNotMatch(JSON.stringify(body),/private sign-in/);
+ assert.equal(calls.length,0);
+});
+test('a broken source index reports retrieval failure without claiming to show excerpts',async t=>{
+ const {call,calls}=fixture(t,null,{...assets,'/medline-topics.json':{text:'broken source index'}});
+ const response=await call(),body=await response.json();
+ assert.equal(response.status,503);
+ assert.equal(body.code,'evidence_unavailable');
+ assert.equal(body.phase,'evidence');
+ assert.equal(body.answer,undefined);
+ assert.doesNotMatch(body.error,/showing|broken source index/i);
+ assert.equal(calls.length,0);
 });
 test('provider limits preserve Retry-After without retrying or exposing provider bodies',async t=>{
  const {call,calls}=fixture(t,()=>new Response('private provider diagnostics',{status:429,headers:{'Retry-After':'23'}}));
