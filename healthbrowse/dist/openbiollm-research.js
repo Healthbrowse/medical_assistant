@@ -12,6 +12,20 @@ const facets='definition|anatomy|main function|function|physiology|mechanism|pat
 const facetPattern=new RegExp('^(?:(?:what (?:are|is)|describe|explain|summarize|review) (?:the )?)?('+facets+')(?: (?:of|for|in) (.+))?$');
 const deckQuestions=[...faqQuestions,...buddyLearningQuestions('Medical professional'),'Show all six decks'];
 
+// Milliseconds per stage. Generation includes one fallback. The client also
+// allows time for sign-in, quota checks and the response to cross the network.
+export const researchTimeouts=Object.freeze({
+ lookup:5000,space:30000,generation:42000,review:16000,firstReviewer:7000,request:60000,client:75000
+});
+// The deployed Space requests a 90-second GPU lease. An explicit selection
+// also allows 15 seconds of queue and transport overhead before switching.
+export const selectedResearchTimeouts=Object.freeze({
+ ...researchTimeouts,space:105000,generation:117000,request:140000,client:155000
+});
+export function researchWaitNotice(selected){
+ const seconds=(selected?selectedResearchTimeouts:researchTimeouts).space/1000;
+ return 'Requesting OpenBioLLM-8B. Waiting up to '+seconds+' seconds for the Space before trying the clinician fallback.';
+}
 export const researchTopicNotice='Use a public topic question such as “What are the symptoms of asthma?” Remove patient details and attachments for this research model.';
 export function publicResearchInput(input,index){
  if(input.attachments!==undefined||input.clinicalContext?.caseQuestion||

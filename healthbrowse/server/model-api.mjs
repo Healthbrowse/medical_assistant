@@ -22,7 +22,7 @@ import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {prepareStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
-import {publicResearchInput,researchTopicNotice} from '../dist/openbiollm-research.js';
+import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
@@ -213,6 +213,7 @@ export async function modelAPI(request,env,assets){
   const user=await identity(request,env);
   const researchEnabled=openBioEnabled(env);
   const userSelected=!!(b.browserModel||b.buddyModel);
+  const timing=requestedResearch?selectedResearchTimeouts:researchTimeouts;
   phase='quota';
   await prepareStagingWorkspace(env);
   const checkAccess=researchEnabled&&route==='professional'&&(!userSelected||requestedResearch);
@@ -241,7 +242,8 @@ export async function modelAPI(request,env,assets){
   const config=primary||backup;
   // One GPU job for generation. Use the existing full-context clinician reviewer
   // when available, including when it generated the fallback draft.
-  const reviewer=research?(backup||primary):userSelected?config:modelReviewEndpoint(env,route)||backup;
+  const alternativeReviewer=research&&env.MODEL_PROVIDER==='sarvam'?modelReviewEndpoint(env,route):null;
+  const reviewer=research?(backup||alternativeReviewer||primary):userSelected?config:modelReviewEndpoint(env,route)||backup;
   const grounded=config?.protocol==='grounded-v2';
   phase='quota';
   await reserve(env,user.id);
@@ -261,7 +263,7 @@ export async function modelAPI(request,env,assets){
    }
   }
   const quickChat=b.mode==='chat' && !documentMode;
-  const budget=research?120000:quickChat?24000:120000;
+  const budget=research?timing.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;
   const local=documentMode?null:grounded?groundedEvidence(assets,b):usesCitedProtocol(config)||!config?citedEvidence(assets,b):evidenceFor(assets,b.topic,b.role,b.question);
@@ -278,14 +280,14 @@ export async function modelAPI(request,env,assets){
    evidence={...local,sources,topic:pressureTopic,style:'Plain-language answer',dailyPressure:true,
     retrieval:{providers:[{name:'NHLBI and American Heart Association patient guidance',status:'available'}]}};
   }else if(!documentMode&&!grounded){
-   const lookupDeadline=quickChat?AbortSignal.timeout(7000):null;
+   const lookupDeadline=research?AbortSignal.timeout(timing.lookup):quickChat?AbortSignal.timeout(7000):null;
    const lookupSignal=requestDeadline?AbortSignal.any([requestDeadline,...(lookupDeadline?[lookupDeadline]:[]),...(request.signal?[request.signal]:[])]):request.signal;
    try{
-    const pending=retrieveEvidence(b,local,env,lookupSignal,fetch,assets);
+    const pending=retrieveEvidence(b,local,env,lookupSignal,fetch,assets,{research});
     evidence=requestDeadline?await abortable(pending,lookupSignal):await pending;
    }catch(error){
     if(request.signal?.aborted)fail(499,'request_cancelled','The request was cancelled.');
-    if(!lookupDeadline?.aborted&&!requestDeadline?.aborted)throw error;
+    if(!research&&!lookupDeadline?.aborted&&!requestDeadline?.aborted)throw error;
     evidence={...scopedLocalEvidence(b,local),
      retrieval:{providers:[{name:'Live medical sources',status:'unavailable'}]}};
    }
@@ -318,36 +320,52 @@ export async function modelAPI(request,env,assets){
    const prepared=prepareCited(b,evidence);
    // Give Gemma enough time for a normal completion while reserving time for
    // review and an actual provider failure inside the existing request deadline.
-   const primaryWait=research?60000:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
+   const primaryWait=research?timing.space:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
    phase='generation';attemptedModel=config.model;
    // Without a backup the failover helper uses its caller's signal for the whole attempt.
    const workersOnly=config.protocol===workersProtocol && !backup;
    // A pinned Buddy model can spend more time writing than an automatic route
    // that reserves time for failover. The 24s chat deadline still covers retrieval and review.
-   const generationSignal=workersOnly
+   // Reserve a separate review window even if both inference providers stall.
+   const generationSignal=research?AbortSignal.any([signal,AbortSignal.timeout(backup?timing.generation:primaryWait)]):workersOnly
     ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?16000:primaryWait)])
     :signal;
-   const draft=await checkedCompletion(primary,backup,prepared.messages,generationSignal,prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
+   const draftMessages=research?[{...prepared.messages[0],content:prepared.messages[0].content+' For this public research request, write at most two short directly supported claims. Leave deckClaims empty when present.'},prepared.messages[1]]:prepared.messages;
+   const draft=await checkedCompletion(primary,backup,draftMessages,generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
    const clinicalBrowser=!research && b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
-   const check=prepareCitedReview(draft.value,prepared,b,{sentenceReferences:clinicalBrowser||Boolean(research&&backup)});
+   const check=prepareCitedReview(draft.value,prepared,b,{sentenceReferences:clinicalBrowser||Boolean(research&&(backup||alternativeReviewer))});
    phase='support_review';
    // Once the backup has taken over, review there too. A reviewer-only outage
    // retries the review of the same draft and evidence without regenerating it.
-   const reviewAt=draft.config===backup?backup:reviewer;
+   const reviewAt=research&&draft.config===backup&&alternativeReviewer?alternativeReviewer:draft.config===backup?backup:reviewer;
+   const reviewBackup=research?(reviewAt===alternativeReviewer?backup:alternativeReviewer):backup;
    let review=null;
    if(check.claims.length){
     attemptedModel=reviewAt.model;
     // The review has its own ceiling and still respects the overall deadline.
-    const reviewSignal=clinicalBrowser||workersOnly
+    const reviewSignal=research?AbortSignal.any([signal,AbortSignal.timeout(timing.review)]):clinicalBrowser||workersOnly
      ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?8000:20000)])
      :signal;
     const attemptMs=clinicalBrowser?8000:quickChat?Math.max(1,Math.min(primaryWait,budget-(Date.now()-started)-3500)):primaryWait;
-    review=await checkedCompletion(reviewAt,backup,check.messages,reviewSignal,check.maxTokens,check.schema,userSelected,recordFallback,attemptMs);
+    const onReviewFallback=research?detail=>{
+     attemptedModel=reviewBackup.model;
+     routing.reviewFallback={phase,primaryModel:reviewAt.model,fallbackModel:reviewBackup.model,...detail};
+     console.warn(JSON.stringify({event:'ai_model_fallback',...routing.reviewFallback}));
+    }:recordFallback;
+    review=await checkedCompletion(reviewAt,reviewBackup,check.messages,reviewSignal,
+     research?Math.min(check.maxTokens,512+128*check.claims.length):check.maxTokens,check.schema,userSelected,
+     onReviewFallback,research?timing.firstReviewer:attemptMs);
    }
    phase='presentation';
    const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
-   return reply({...presentCited(approved,prepared,b,draft.config.model),protocol:draft.config.protocol,...routing,
+   const result=presentCited(approved,prepared,b,draft.config.model);
+   if(research&&!result.answer.generation){
+    return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel:draft.config.model,
+     reviewModel:review?.config.model||null,...routing,retrieval:evidence.retrieval,
+     message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});
+   }
+   return reply({...result,protocol:draft.config.protocol,...routing,
     ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel:review?.config.model||null}:{}),
     ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval});
   }

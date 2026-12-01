@@ -15,7 +15,7 @@ import {notifySafety} from './safety-notification.js';
 import {safetyAnswer} from './safety-policy.js';
 import {buddyHelpAnswer} from './buddy-policy.js';
 import {deckCount,domainAnswer,searchAnswer,isOverviewQuestion} from './search-experience.js';
-import {researchTopicNotice} from './openbiollm-research.js';
+import {researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {prepareQuery,canSaveResearchQuestion,missingSymptomTopic} from './query-input.js';
 import {readingProfile,roleQuestions} from './reading-profiles.js';
 import {requestSynthesis} from './model-client.js';
@@ -148,7 +148,7 @@ export function setupCopilot(browserContext,actions={}){
   let c=conversationContext(browser);
   let enteredQuestion=q;
   const clinician=readingProfile(c.role).index===1;
-  const researchActive=clinician&&c.researchModel&&buddyModel===c.researchModel;
+  const researchActive=clinician&&c.researchModel&&(!buddyModel||buddyModel===c.researchModel);
   const clinicalTurn=clinician?resolveClinicalTurn(q,{pending:pendingClinical,caseQuestion:clinicalCase,preferences:clinicianPreferences}):null;
   if(clinicalTurn){q=clinicalTurn.question;c={...c,clinicalContext:clinicalTurn.context};}
   const clinicalFocused=clinician&&(complexClinicalQuestion(q)||!!clinicalTurn?.caseQuestion);
@@ -227,7 +227,7 @@ export function setupCopilot(browserContext,actions={}){
   // Give the visitor the source-backed response now; optional remote services
   // can enrich this same turn without holding the conversation blank.
   const turn={...answer,...(careDecks?{pressureRoutine:true}:{}),frameworkVersion,topic:c.topic,question:status==='ok'?(clinicalTurn?enteredQuestion:q):'Input withheld',overview:report||isOverviewQuestion(c,q)};
-  if(status==='ok'){active=answer.deck||active;if(!help&&!audit&&!general&&!fileMode)turn.modelNotice='Checking for additional evidence. You can read the cited response below.'}
+  if(status==='ok'){active=answer.deck||active;if(!help&&!audit&&!general&&!fileMode)turn.modelNotice=researchActive?researchWaitNotice(!!buddyModel):'Checking for additional evidence. You can read the cited response below.'}
   history=[...history.slice(-9),turn];if(fromSuggestion&&saveable)publicTurns=[...publicTurns.slice(-9),turn];
   sync();$('thread').lastElementChild?.scrollIntoView({block:'nearest'});
   let catalogAnswer = !!careDecks && (guidedDeck>0 || intent.explicit);
@@ -293,9 +293,10 @@ export function setupCopilot(browserContext,actions={}){
     if(clinicalQuestion&&!report&&grounded)answer={...answer,clinicalSynthesis:true};
    }else{
     needsNarrowerQuestion=true;
-    answer={...answer,...(clinicalQuestion&&!report&&!answer.safety?{clinicalSynthesis:true}:{}),
-     ...(fileMode?{text:'Buddy could not complete the document review.'}:{}),
-     modelNotice:result.message,code:result.code,retryAt:result.retryAt};
+    const hasPassages=!!answer.blocks?.length;
+    answer={...answer,clinicalSynthesis:clinicalQuestion&&!report&&!answer.safety&&hasPassages,
+     text:fileMode?'Buddy could not complete the document review.':hasPassages?answer.text:result.message||'Buddy could not complete this answer.',
+     modelNotice:fileMode||hasPassages?result.message:undefined,code:result.code,retryAt:result.retryAt};
    }
   }
   if(run!==sequence||identity!==scope)return;
