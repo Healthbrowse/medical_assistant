@@ -18,7 +18,7 @@
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
     "server/model-cited.mjs": "161d8a67cb279990946b2f78b9183f0dc283344dbf1ead977414ee1c02f64071",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
-    "server/model-api.mjs": "09221098fc8a7139b1693941e6210459cf1601b317118975af7bcdd333a74580",
+    "server/model-api.mjs": "f55896ac3f5e07dcdabedcf9674494f6e315a80e0dab2c6534060ce46f9083d6",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
     "server/model-provider.mjs": "b5677f253103b43459bcb4b8358ee37ac3f8e3c296a699cebf0232d4d7c51e91",
     "server/model-policy.mjs": "ce15438f47cea692bc1a1b33b33b93288256cb103bc7a512d6c4fc60838ef0fb",
@@ -45,7 +45,7 @@
     "server/clinician-access.mjs": "1ae48c53726a976d6dae27e3b08c8c29fd303a012ec50c8fd0e0d3efd97499db",
     "server/auth-config.mjs": "37c78900fb12b9ab051a3ee17797da401dbb738b0ea356db7f1f96ceed19401e",
     "server/openbiollm.mjs": "98c24b6347c478fd66ab2156ec903a26e777d05c568053f46375a1a542919e15",
-    "dist/openbiollm-research.js": "20e9f507744f7f95e80cabf184712e6dc40d5b22c572cba4f3d013666b2554f7"
+    "dist/openbiollm-research.js": "1b3fcfd3efefbca4cf0057dee869397f6703eb2a0bdb2b1344c7005956040517"
   },
   "clinical_release_approved": false,
   "scope": "Development regression cases using actual gateway v2. Not a final test set or clinical validation."

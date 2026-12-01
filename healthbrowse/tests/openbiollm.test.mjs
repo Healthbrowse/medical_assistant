@@ -5,7 +5,7 @@ import {respond} from '../worker/routes.mjs';
 import {requestSynthesis} from '../dist/model-client.js';
 import {openBioEndpoint,openBioModel,openBioPrompt,completeOpenBio} from '../server/openbiollm.mjs';
 import {medicalTopicIndex} from '../server/live-evidence.mjs';
-import {publicResearchInput,researchTimeouts} from '../dist/openbiollm-research.js';
+import {publicResearchInput,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
 import {workersModels} from '../server/workers-ai.mjs';
 
@@ -39,6 +39,7 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
  const env={...staging,...settings,AI:{async run(model,payload){
   const data=JSON.parse(payload.messages[1].content);
   calls.push({kind:data.claims?'review':'backup',model,data});
+  if(data.claims&&outcome==='review-refusal')return Response.json({model,refusal:true});
   if(workerDown)return new Response(null,{status:503});
   if(outcome==='review-stall'&&data.claims)return new Promise(()=>{});
   const reply=data.claims?{checks:data.claims.map(claim=>({
@@ -50,6 +51,14 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
  let prompt;
  t.mock.method(globalThis,'fetch',async (url,init)=>{
   if(url==='https://auth.example/auth/v1/user'){calls.push({kind:'auth'});return Response.json(user)}
+  if(url==='https://api.sarvam.ai/v2/chat/completions'&&env.MODEL_PROVIDER==='sarvam'){
+   const body=JSON.parse(init.body),data=JSON.parse(body.messages[1].content);
+   calls.push({kind:'sarvam-review'});
+   assert.ok(data.claims.length);assert.ok(data.sources.length);assert.equal(body.reasoning_effort,'none');
+   assert.ok(body.max_tokens<=1024);assert.doesNotMatch(init.body,/synthetic-space-credential|synthetic-session|Hidden Surname/);
+   if(outcome==='alternate-review-down')return new Response(null,{status:503});
+   return Response.json({model:body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify({checks:data.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,quotes:[c.text]}))})}}]});
+  }
   if(url!==call&&url!==call+'/bde123'){
    calls.push({kind:'live-lookup'});
    if(outcome==='slow-lookup')return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
@@ -70,7 +79,8 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
   }
   assert.equal(url,call+'/bde123');assert.equal(init.body,undefined);
   calls.push({kind:'event'});
-  if(outcome==='event-stall')return new Response(new ReadableStream({cancel(){calls.push({kind:'cancelled'})}}));
+  if(outcome==='cold')await new Promise(resolve=>setTimeout(resolve,70));
+  if(outcome==='event-stall'||outcome==='alternate-review-down')return new Response(new ReadableStream({cancel(){calls.push({kind:'cancelled'})}}));
   if(outcome==='outage')return new Response('event: error\ndata: null\n\n');
   if(outcome==='invalid')return eventStream('{"answer":');
   if(outcome==='refusal')return eventStream('I cannot answer this request.');
@@ -223,7 +233,7 @@ test('case text, attachments, identifiers, and emergency inputs stop before prov
 for(const outcome of ['quota','outage','invalid','timeout'])test('automatic fallback after '+outcome+' keeps citation review and reports the serving checkpoint',async t=>{
  if(outcome==='timeout'){
   const timeout=AbortSignal.timeout.bind(AbortSignal);
-  t.mock.method(AbortSignal,'timeout',ms=>timeout(ms===researchTimeouts.space?5:ms));
+  t.mock.method(AbortSignal,'timeout',ms=>timeout(ms===selectedResearchTimeouts.space?5:ms));
  }
  const {request,calls}=gateway(t,{outcome});
  // Keep the event loop active while the unref'd production timeout expires.
@@ -370,4 +380,45 @@ test('terminal Gradio errors distinguish a rejected Space key, exhausted quota a
  }
  detail='Safety refusal';
  await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal),/provider_refusal/);
+});
+
+const flash={MODEL_PROVIDER:'sarvam',SARVAM_API_KEY:'fixture-clinician-review'};
+for(const mode of ['search','chat'])test(mode+' keeps an explicitly selected cold Space alive past the Automatic deadline',async t=>{
+ shortenDeadline(t,researchTimeouts.space);
+ const {request}=gateway(t,{outcome:'cold'});
+ const explicit=await (await request({...input,mode,[mode==='chat'?'buddyModel':'browserModel']:openBioModel})).json();
+ assert.equal(explicit.answer.generation.model,openBioModel);assert.equal(explicit.modelFallback,undefined);
+ const automatic=await (await request({...input,mode})).json();
+ assert.equal(automatic.answer.generation.model,workersModels.professional);assert.equal(automatic.modelFallback.reason,'timeout');
+});
+test('Space timeout uses Qwen for the draft and the configured clinician Flash model for the review',async t=>{
+ shortenDeadline(t,selectedResearchTimeouts.space);
+ const {request,calls}=gateway(t,{outcome:'event-stall',settings:flash});
+ const result=await (await request({...input,browserModel:openBioModel})).json();
+ assert.equal(result.modelFallback.reason,'timeout');assert.equal(result.answer.generation.model,workersModels.professional);
+ assert.equal(result.reviewModel,'deepseekv4.1-flash-1017');assert.equal(result.reviewFallback,undefined);
+ assert.ok(result.answer.blocks[0].references.length);
+ assert.deepEqual(calls.filter(c=>['backup','review','sarvam-review'].includes(c.kind)).map(c=>c.kind),['backup','sarvam-review']);
+});
+test('a stalled Qwen review retries the same OpenBioLLM draft on the configured clinician reviewer',async t=>{
+ shortenDeadline(t,researchTimeouts.firstReviewer);
+ const {request,calls}=gateway(t,{outcome:'review-stall',settings:flash});
+ const result=await (await request(input)).json();
+ assert.equal(result.answer.generation.model,openBioModel);
+ assert.equal(result.reviewModel,'deepseekv4.1-flash-1017');
+ assert.equal(result.reviewFallback.reason,'timeout');assert.equal(result.modelFallback,undefined);
+ assert.equal(calls.filter(c=>c.kind==='submit').length,1);
+});
+test('review failover preserves both the original Space timeout and the actual reviewer',async t=>{
+ shortenDeadline(t,selectedResearchTimeouts.space);
+ const {request}=gateway(t,{outcome:'alternate-review-down',settings:flash});
+ const result=await (await request({...input,browserModel:openBioModel})).json();
+ assert.equal(result.modelFallback.reason,'timeout');assert.equal(result.reviewFallback.httpStatus,503);
+ assert.equal(result.answer.generation.model,workersModels.professional);assert.equal(result.reviewModel,workersModels.professional);
+});
+test('a safety refusal from the support reviewer withholds the draft without retrying it',async t=>{
+ const {request,calls}=gateway(t,{outcome:'review-refusal',settings:flash});
+ const result=await (await request(input)).json();
+ assert.equal(result.status,'sourced');assert.equal(result.answer.generation,undefined);assert.equal(result.code,'provider_refusal');
+ assert.ok(!calls.some(c=>c.kind==='sarvam-review'));
 });

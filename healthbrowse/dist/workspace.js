@@ -15,7 +15,7 @@ import {notifySafety} from './safety-notification.js';
 import {safetyAnswer} from './safety-policy.js';
 import {buddyHelpAnswer} from './buddy-policy.js';
 import {deckCount,domainAnswer,searchAnswer,isOverviewQuestion} from './search-experience.js';
-import {researchTopicNotice} from './openbiollm-research.js';
+import {researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {prepareQuery,canSaveResearchQuestion,missingSymptomTopic} from './query-input.js';
 import {readingProfile,roleQuestions} from './reading-profiles.js';
 import {requestSynthesis} from './model-client.js';
@@ -227,7 +227,7 @@ export function setupCopilot(browserContext,actions={}){
   // Give the visitor the source-backed response now; optional remote services
   // can enrich this same turn without holding the conversation blank.
   const turn={...answer,...(careDecks?{pressureRoutine:true}:{}),frameworkVersion,topic:c.topic,question:status==='ok'?(clinicalTurn?enteredQuestion:q):'Input withheld',overview:report||isOverviewQuestion(c,q)};
-  if(status==='ok'){active=answer.deck||active;if(!help&&!audit&&!general&&!fileMode)turn.modelNotice=researchActive?'Requesting OpenBioLLM-8B. If the Space is busy, Buddy will try the clinician fallback.':'Checking for additional evidence. You can read the cited response below.'}
+  if(status==='ok'){active=answer.deck||active;if(!help&&!audit&&!general&&!fileMode)turn.modelNotice=researchActive?researchWaitNotice(!!buddyModel):'Checking for additional evidence. You can read the cited response below.'}
   history=[...history.slice(-9),turn];if(fromSuggestion&&saveable)publicTurns=[...publicTurns.slice(-9),turn];
   sync();$('thread').lastElementChild?.scrollIntoView({block:'nearest'});
   let catalogAnswer = !!careDecks && (guidedDeck>0 || intent.explicit);

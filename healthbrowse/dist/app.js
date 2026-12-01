@@ -5,7 +5,7 @@ import {classifyResponseMode,screenGeneralQuery} from './response-mode.js';
 import {educationalSubject,clarifyQuery,renderClarification,retrievalTerms,studyFollowUp} from './query-understanding.js';
 import {setupAttachments,clearAttachments} from './attachments.js';
 import {researchResources} from './research-resources.js';
-import {publicResearchInput,researchTopicNotice} from './openbiollm-research.js';
+import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
 import {researchOptionElement} from './clinician-model-option.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
@@ -277,7 +277,7 @@ function render(){
     if(synthesis?.status==='loading'&&!direct.supported&&!direct.diagnosisNotice)direct={text:'Looking up supporting medical sources for your question…',blocks:[],citations:[],checks:[],supported:false};
     const state=synthesis?.key===synthesisKey(context)?synthesis:null;
     const researchPending=state?.status==='loading'&&professionalRole(role)&&context.researchModel&&(!context.browserModel||context.browserModel===context.researchModel);
-    const loadingNotice=researchPending?'Requesting OpenBioLLM-8B. If the Space is busy, the Browser will try the clinician fallback.':'Preparing your answer from the cited sources…';
+    const loadingNotice=researchPending?researchWaitNotice(!!context.browserModel):'Preparing your answer from the cited sources…';
     direct.modelNotice=state?.status==='loading'?loadingNotice:state?.message||direct.modelNotice||'';
     if(state?.status==='unavailable'&&!direct.blocks?.length)direct={...direct,text:state.message,modelNotice:''};
     const clinicalReport=!general && !direct.safety && direct.kind!=='platform' && !(['loading','unavailable'].includes(state?.status)&&!direct.blocks?.length);
