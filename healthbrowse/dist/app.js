@@ -99,7 +99,7 @@ function refreshSynthesis(context){
  const pending=requestSynthesis(context,context.query||context.topic,{signal:controller.signal});
  void pending.then(result=>{
   if(controller!==synthesisController||key!==synthesisKey(currentContext()))return;
-  synthesis={key,...result};$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?'Retrieved sources are ready. The AI explanation could not finish.':result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
+  synthesis={key,...result};$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
  }).catch(()=>{});
 }
 function currentContext(){

@@ -22,14 +22,7 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length?35000:150000);
- let statusTimer;
  try{
-  if(mode!=='chat'){
-   statusTimer=setTimeout(abort,5000);
-   const status=await abortable(Promise.resolve().then(()=>fetcher('/api/ai/status',{signal:controller.signal,cache:'no-store'})),controller.signal);
-   if(!status.ok)throw Error('AI synthesis is temporarily unavailable.');
-   await abortable(status.json(),controller.signal);clearTimeout(statusTimer);
-  }
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};
   if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
@@ -53,9 +46,12 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
     Array.isArray(decks) && decks.length===6 && decks.every((entry,i)=>
       entry?.deck===i+1 && typeof entry.title==='string' && entry.title.trim() && Array.isArray(entry.blocks));
   const routingNotice=describeFallback(data.modelFallback);
-  return {...data,answer:routingNotice?{...data.answer,routingNotice}:data.answer,decks:fullReport?decks:[],...retry};
+  const answer={...data.answer};
+  if(routingNotice)answer.routingNotice=routingNotice;
+  if(data.status==='sourced'&&data.code==='model_timeout'&&data.message)answer.modelNotice=data.message;
+  return {...data,answer,decks:fullReport?decks:[],...retry};
  }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}
- finally{clearTimeout(timer);clearTimeout(statusTimer);signal?.removeEventListener('abort',abort)}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 export const synthesisKey=c=>JSON.stringify([c?.topic,c?.role,c?.query,...(c?.browserModel?[{browserModel:c.browserModel}]:[]),...(c?.attachmentVersion?[c.attachmentVersion]:[])]);
 
