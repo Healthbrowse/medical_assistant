@@ -4,7 +4,14 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
 
 .wordmark{display:inline-flex;align-items:center;gap:.55rem;text-decoration:none;color:var(--ink);font:700 clamp(17px,3vw,24px) var(--ui-font)}
 .wordmark img{border-radius:9px;flex:none}.wordmark b{font:700 .65em var(--ui-font);color:var(--link)}
-header .theme-controls button{min-height:40px}
+.site-header .nav-appearance .theme-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: inherit;
+}
 .auth-entry{min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
 .auth-entry header{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;margin-block:0}
 .auth-entry .wordmark{grid-column:1;justify-self:start}
@@ -14,7 +21,6 @@ header .theme-controls button{min-height:40px}
 @media(max-width:38rem){
   .auth-entry header{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;min-height:0;padding:8px clamp(10px,3vw,18px)}
   .auth-entry header .theme-controls{margin-inline-start:auto}
-  .auth-entry header .theme-controls button{min-height:44px;padding-inline:8px}
   .auth-entry main{margin-block:0;padding-block:clamp(16px,3svh,24px) 16px}
   .auth-entry main>.label{margin:0 0 6px}
   .auth-entry #intro{margin:6px auto 0;text-wrap:balance}
@@ -36,6 +42,7 @@ header .theme-controls button{min-height:40px}
 #cancelFlow{margin-top:8px}#authHelp:empty{display:none}
 @media(max-width:480px){header{padding:10px 12px;gap:6px}.theme-controls button{padding-inline:9px}.wordmark img{width:28px;height:28px}.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:38rem){
+  .site-header .nav-appearance .theme-controls button{width:48px;height:48px}
   .auth-entry .grid{margin:14px 0 0}
   .auth-entry #authPanel{padding:clamp(12px,3.5vw,18px)}
   .auth-entry .auth-divider{margin-block:12px}
