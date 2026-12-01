@@ -1,3 +1,4 @@
+import {authStorageKey,createAuthStorage} from './session-storage.js';
 let pendingClient;
 // The desk loads after session initialization and reuses this public bootstrap response.
 export let publicConfig;
@@ -19,10 +20,33 @@ export async function getAuthClient(){
     publicConfig=await response.json();
     const {url,key}=publicAuthConfig(publicConfig);
     const {createClient}=await import('./supabase-client.js');
-    return createClient(url,key,{auth:{
-      flowType:'pkce',storage:sessionStorage,storageKey:'hb-supabase-session',
+    let client,timer,deadline,persistent;
+    try{persistent=window.localStorage}catch{}
+    const storage=createAuthStorage({persistent,tab:sessionStorage,onExpiry:until=>{
+      if(deadline===until)return;
+      deadline=until;
+      clearTimeout(timer);
+      if(until!==null)timer=setTimeout(()=>{
+        // A different tab may have signed in again during this timer.
+        if(!storage.getItem(authStorageKey)&&sessionStorage.getItem('hb-account-recovery')!=='1'){
+          void client.auth.signOut({scope:'local'}).catch(()=>{});
+        }
+      },Math.max(0,until-Date.now()));
+    }});
+    client=createClient(url,key,{auth:{
+      flowType:'pkce',storage,storageKey:authStorageKey,
       persistSession:true,autoRefreshToken:true,detectSessionInUrl:false
     }});
+    window.addEventListener('storage',event=>{
+      if(event.storageArea!==persistent||event.key!==authStorageKey||sessionStorage.getItem('hb-account-recovery')==='1')return;
+      let previous,next;
+      try{previous=JSON.parse(event.oldValue);next=JSON.parse(event.newValue)}catch{return}
+      if(previous?.id&&next?.id&&previous.id!==next.id){
+        clearResearchSession();
+        location.reload();
+      }
+    });
+    return client;
   })().catch(error=>{pendingClient=null;throw error});
   return pendingClient;
 }
