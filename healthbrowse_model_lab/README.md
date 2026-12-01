@@ -102,6 +102,8 @@ The corpus retains its CC BY 4.0 attribution and licence separately. Newer OpenS
 
 ## DPO with a LoRA adapter
 
+To test an existing Buddy adapter, open the [Buddy adapter checker in Colab](https://colab.research.google.com/github/Healthbrowse/medical_assistant/blob/main/healthbrowse_model_lab/notebooks/Buddy_DPO_Adapter_Check.ipynb). Select a T4 runtime, enable the `HF_TOKEN` secret for gated Llama 3 8B Instruct access, then upload the original training ZIP when prompted. The checker compares the base model and adapter on the same questions.
+
 The DPO command trains the same pinned Llama base through a 4-bit LoRA adapter using Hugging Face TRL. It uses this lab’s evidence and response contract, so the existing baseline and adapter evaluators can run against the same benchmark. Flash remains a separate hosted model. A completed lab run is a candidate for evaluation and does not configure Buddy or publish anything to Hugging Face.
 
 In a Python 3.11–3.13 environment with a CUDA GPU, install the training extras. Provide a read-enabled `HF_TOKEN` through the training environment’s secret store and accept the selected model’s Hugging Face access terms in your account. A Cloudflare Worker secret is scoped to that Worker.
