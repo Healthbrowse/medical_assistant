@@ -68,12 +68,15 @@ for(const id of publicConfig?.browserModels||[]){
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
- if([...browserPicker.options].some(option=>option.value===saved))browserPicker.value=saved;
+ if(saved){
+  if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
+  browserPicker.value=saved;
+ }
 }catch{}
 function updateModelHint(){
  $('modelChoice').textContent=browserPicker.selectedOptions[0].text;
  $('browserModelHint').textContent=browserPicker.options.length===1?'Only automatic routing is configured.':
-  (browserPicker.value?'Uses this model for writing and source review.':'Automatic follows your reading mode and can use a backup.')+
+  (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':'Automatic follows your reading mode and can use a backup.')+
   ' Changing this setting regenerates the open medical answer.';
 }
 updateModelHint();
@@ -190,6 +193,7 @@ function renderGeneral(){
   card.append(body);
   displayedEvidence=direct?answerHandoff(direct,answerReferences(direct)):null;
   if(data?.status==='answered'){
+    if(topic && canSaveResearchQuestion(activeQuery,topic))card.append(saveControls(topic));
     enrichResult(body,{readingParent:card,mode:'general',topic,query:activeQuery,answer:direct,articles:sources,visual:data.visual,illustrationPageId:data.illustrationPageId,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
     card.append(verificationCallout());
   }

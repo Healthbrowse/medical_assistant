@@ -37,7 +37,8 @@ async function enterDesk(){
   };
   document.documentElement.classList.remove('checking-session');
  try{
-  await import('./entry.js');
+  const {enterResearchWorkspace}=await import('./entry.js');
+  enterResearchWorkspace(client,session.user);
   await import('./app.js');
  }catch{searchUI.fail()}
 }

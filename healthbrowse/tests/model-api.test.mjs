@@ -295,3 +295,13 @@ test('dedicated base reviewer receives review prompts while adapter receives gen
  env.MODEL_GENERAL_REVIEW_URL='https://other-reviewer.example/v1/chat/completions';
  const count=calls.length;const failed=await call();assert.equal(failed.status,503);assert.equal((await failed.json()).code,'reviewer_not_configured');assert.equal(calls.length,count);
 });
+
+test('source-only replies identify the failed named model on both surfaces',async()=>{
+ for(const mode of ['chat','search']){
+  const response=await requestSynthesis(input,input.question,{mode,tokenProvider:async()=>'fixture',
+   fetcher:async()=>Response.json({status:'sourced',answer:{blocks:[]},message:'The provider rejected the request.',
+    modelFailure:{model:'@cf/qwen/qwen3.8-27b',code:'provider_unavailable'},decks:[]})});
+  assert.match(response.answer.modelNotice,/qwen3\.8-27b.*rejected/);
+  assert.equal(response.message,response.answer.modelNotice);assert.equal(response.status,'sourced');
+ }
+});

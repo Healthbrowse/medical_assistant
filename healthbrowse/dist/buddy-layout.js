@@ -63,34 +63,55 @@ export function setupBuddyLayout(modelNames){
  const picker=el('div','','buddy-model-picker'),shown=el('span');
  shown.setAttribute('aria-hidden','true');
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
- let options=[];
+ let options=[], pinned='', previousRole='';
+ try{pinned=localStorage.getItem('hb-buddy-model')||''}catch{}
  function showSelection(){
   shown.textContent=options.find(option=>option.value===model.value)?.textContent||'No model configured';
   model.title=shown.textContent;
  }
  function setModelRole(role){
   const route=role==='Medical professional'?'professional':'general';
-  const selected=model.value;
+  if(route===previousRole)return;
+  previousRole=route;
   for(const option of options)option.remove();
   options=[
    ['sarvam',modelNames?.sarvam?.[route]],
    ['meditron-apertus',modelNames?.['meditron-apertus']?.[route]],
    ['meditron-eurollm',modelNames?.['meditron-eurollm']?.[route]],
-   ['workers-ai',modelNames?.workers?.[route]],
+   ...[...new Set(Object.values(modelNames?.workers||{}))].map(id=>[id,id]),
    ['deepseek',modelNames?.[route]],
    ['groq',modelNames?.groq]
   ].filter(([,id])=>typeof id==='string'&&id.trim()).map(([value,id])=>{
    const option=el('option',id+(value==='sarvam'?' · Sarvam':''));option.value=value;return option;
   });
   model.disabled=!options.length;
-  if(!options.length){const option=el('option','No model configured');option.value='';options=[option];}
+  if(!options.length && !pinned){const option=el('option','No model configured');option.value='';options=[option];}
   model.append(...options);
-  model.value=options.some(option=>option.value===selected)?selected:
-   options.some(option=>option.value===modelNames?.preferred)?modelNames.preferred:options[0].value;
+  const preferred=modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred;
+  if(pinned && !options.some(option=>option.value===pinned)){
+   const unavailable=el('option',pinned+' · unavailable');unavailable.value=pinned;
+   options.push(unavailable);model.append(unavailable);model.disabled=false;
+  }
+  model.value=pinned || (options.some(option=>option.value===preferred)?preferred:options[0].value);
   showSelection();
  }
  setModelRole('General reader');
- model.addEventListener('change',showSelection);
+ function pin(choice){
+  pinned=choice;
+  try{localStorage.setItem('hb-buddy-model',choice)}catch{}
+  model.value=choice;
+  showSelection();
+ }
+ model.addEventListener('change',()=>pin(model.value));
+ // A named selection in the global navigation applies to the next Buddy turn too.
+ const browserPicker=$('browserModel');
+ function followNavigation(){
+  const choice=options.find(option=>option.value===browserPicker?.value ||
+   option.textContent===browserPicker?.value || option.textContent===browserPicker?.value+' · Sarvam');
+  if(choice && browserPicker?.value)pin(choice.value);
+ }
+ if(!pinned)followNavigation();
+ browserPicker?.addEventListener('change',followNavigation);
  picker.append(shown,model);
  actions.append(picker,voiceTools,send);form.append(actions);
  const progress=el('div','','buddy-progress');progress.append($('copilotHint'),$('buddyStop'));

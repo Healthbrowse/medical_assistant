@@ -37,6 +37,8 @@ def check_layout(browser, service, width):
         expect(page.locator("#card")).to_be_hidden()
         expect(page.get_by_role("link", name="Chat history", exact=True)).to_have_count(1)
         if mobile:
+            expect(page.locator(".mobile-brand")).to_have_text("HealthBrowse AI")
+            expect(page.locator(".mobile-brand img")).to_be_visible()
             nav = page.locator("#workspaceNav > :visible")
             expect(nav).to_have_count(4)
             assert nav.evaluate_all("items => items.every(el => el.getBoundingClientRect().height >= 48)")
@@ -53,6 +55,8 @@ def check_layout(browser, service, width):
             page.get_by_role("button", name=theme.capitalize(), exact=True).click()
             expect(page.locator("html")).to_have_attribute("data-theme", theme)
             page.locator(".hero-art img").evaluate("img => img.decode()")
+            if mobile:
+                assert page.locator(".hero-art img").evaluate("img => {\n                    const r=img.getBoundingClientRect(), h=img.closest('.desk-hero').getBoundingClientRect();\n                    const intro=img.closest('.desk-hero').querySelector('.intro').getBoundingClientRect();\n                    return r.width>=48 && r.height>=48 && r.left>=intro.right && r.right<=h.right &&\n                        r.top>=h.top && r.bottom<=h.bottom;\n                }")
             page.evaluate("document.fonts.ready")
             assert page.evaluate("""() => document.fonts.check('16px Inter') &&
                 document.fonts.check('40px "Instrument Serif"') &&
@@ -112,10 +116,59 @@ def check_layout(browser, service, width):
         context.close()
 
 
+def check_saved_and_consent(browser, service):
+    from urllib.parse import parse_qs, urlsplit
+
+    saved = []
+    context = browser.new_context(service_workers="block")
+    try:
+        qa.wire_context(context, service, "flash", [])
+
+        def saved_api(route):
+            req = route.request
+            if req.method == "POST":
+                item = {**req.post_data_json, "id": "fixture-favourite"}
+                saved.append(item)
+                route.fulfill(json={"item": item})
+            else:
+                topic = parse_qs(urlsplit(req.url).query).get("topic", [None])[0]
+                route.fulfill(json={"items": [row for row in saved if topic in (None, row["topic"])]})
+        context.route("**/api/me/saved*", saved_api)
+        page = context.new_page()
+        enter_desk(page)
+        page.get_by_role("button", name="Type 2 diabetes", exact=True).click()
+        page.get_by_role("button", name="Add to favourites", exact=True).click()
+        expect(page.get_by_role("button", name="Added to favourites")).to_be_disabled()
+        page.get_by_role("link", name="View saved items").click()
+        expect(page.locator("#savedItems")).to_contain_text("favourite")
+        assert len(saved) == 1
+        for section in ("chats", "settings"):
+            page.goto(qa.ORIGIN + "/account.html#" + section)
+            page.goto(qa.ORIGIN)
+            expect(page.locator("#notice")).to_contain_text("Ready.")
+            expect(page.locator("#welcome")).to_be_hidden()
+        another = context.new_page()
+        another.goto(qa.ORIGIN)
+        expect(another.locator("#notice")).to_contain_text("Ready.")
+        expect(another.locator("#welcome")).to_be_hidden()
+        another.get_by_role("button", name="Type 2 diabetes", exact=True).click()
+        expect(another.get_by_role("button", name="Added to favourites")).to_be_disabled()
+
+        # The next account in the same browser must accept its own agreement.
+        context.route("**/supabase-client.js", lambda route: route.fulfill(
+            content_type="text/javascript", body=qa.SESSION_JS.replace("11111111", "22222222")))
+        page.reload()
+        expect(page.locator("#welcome")).to_be_visible()
+    finally:
+        context.close()
+
+
 if __name__ == "__main__":
     with qa.gateway(argparse.Namespace(live=False, max_calls=0)) as service, sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE"))
         for width in (1440, 768, 390, 320):
             check_layout(browser, service, width)
             print(f"Passed at {width}px in light and dark themes", flush=True)
+        check_saved_and_consent(browser, service)
+        print("Passed saved items and account-scoped consent navigation", flush=True)
         browser.close()

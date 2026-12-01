@@ -16,7 +16,7 @@ import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedRev
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyModelRoutes,buddyEndpoint,fallbackEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
@@ -34,7 +34,7 @@ export function retryDelay(value,now=Date.now()){
  const raw=value.trim();const seconds=/^\d+(?:\.\d+)?$/.test(raw)?Number(raw):(Date.parse(raw)-now)/1000;
  return Number.isFinite(seconds)&&seconds>=0&&seconds<=604800?Math.ceil(seconds):undefined;
 }
-const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',...Object.keys(medicalBuddyModels)]);
+const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',...Object.values(workersModels),...Object.keys(medicalBuddyModels)]);
 export function modelStatus(env){
  const roleModels=usesRoleModels(env);
  function routeStatus(route){
@@ -145,7 +145,7 @@ export async function modelAPI(request,env,assets){
   if(!request.headers.get('content-type')?.startsWith('application/json'))fail(415,'body','Use JSON.');
   let b;try{b=await boundedJSON(request.body,450000)}catch{fail(400,'body','Invalid or oversized question or document.')}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['topic','question','role','mode','deck','history','searchQuery','browserContext','attachments','buddyModel','browserModel','clinicalContext'].includes(k)))fail(400,'body','Unexpected input.');
-  if(b.buddyModel!==undefined&&(b.mode!=='chat'||!supportedBuddyChoices.has(b.buddyModel)))
+  if(b.buddyModel!==undefined&&(b.mode!=='chat'||(!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,'general'))))
    fail(400,'body','Choose a supported model for Buddy chat.');
   const selectedBrowserModel=b.browserModel===undefined?null:browserModelRoutes(env).get(b.browserModel);
   if(b.browserModel!==undefined&&(b.mode!=='search'||evidenceOnly||!selectedBrowserModel))
@@ -160,7 +160,7 @@ export async function modelAPI(request,env,assets){
   if(documentMode){try{validateDocuments(b.attachments)}catch(error){fail(400,'document_input',error.message)}}
   else if(JSON.stringify(b).length>12000)fail(400,'body','Invalid or oversized question.');
   if(typeof b.topic!=='string'||b.topic.length>160||typeof b.question!=='string'||!b.question.trim()||b.question.length>1600||!isReadingRole(b.role)||!['search','chat'].includes(b.mode)||!Number.isInteger(b.deck)||b.deck<0||b.deck>6)fail(400,'body','Check the topic, question and reading mode.');
-  if(b.buddyModel!==undefined&&!buddyModelRoutes(env,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general').has(b.buddyModel))
+  if(b.buddyModel!==undefined&&!buddyEndpoint(env,b.buddyModel,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general'))
    fail(400,'buddy_model_unavailable','The selected Buddy model is no longer configured. Choose an available model.');
   if(b.history!==undefined&&(!Array.isArray(b.history)||b.history.length>4||b.history.some(q=>typeof q!=='string'||q.length>1600)))fail(400,'body','Invalid follow-up context.');
   if(b.searchQuery!==undefined&&(typeof b.searchQuery!=='string'||b.searchQuery.length>1600))fail(400,'body','Invalid browser context.');

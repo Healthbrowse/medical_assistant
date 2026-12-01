@@ -20,7 +20,7 @@ const models = {
  llama: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', mistral: '@cf/mistralai/mistral-small-3.1-24b-instruct',
  'gemma-fallback': workers.workersModels.general
 };
-const candidates = new Set(['qwen','llama','mistral']);
+const candidates = new Set(['llama','mistral']);
 let profile, trace, spent = 0, capped = false;
 const defaults = workers.workersEndpoint;
 // Only the test process may run a candidate in the General slot. Keep its real ID

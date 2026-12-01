@@ -19,7 +19,7 @@ APP = QA.parent
 DIST = APP / "dist"
 ORIGIN = "http://127.0.0.1:8037"
 SESSION_JS = """export function createClient(){return {auth:{
- getSession:async()=>({data:{session:{access_token:'fixture-session-only'}}}),onAuthStateChange(){}}}}"""
+ getSession:async()=>({data:{session:{access_token:'fixture-session-only',user:{id:'11111111-1111-4111-8111-111111111111'}}}}),updateUser:async()=>({error:null}),onAuthStateChange(){}}}}"""
 
 
 def arguments():
@@ -93,14 +93,14 @@ def wire_context(context, service, profile, exchanges):
     context.route("**/*", route_request)
 
 
-def submit(page, surface, case, profile):
+def submit(page, surface, case, profile, model_id):
     question = case["question"]
     if surface == "browser":
         page.locator("#query").fill(question)
         page.locator("#searchSubmit").click()
         return page.locator("#card [role=alert]" if case.get("urgent") else "#card .primary-medical-response")
     page.locator("#buddyLauncher").click()
-    provider = {"deepseek": "deepseek", "oss": "groq", "flash": "sarvam"}.get(profile, profile if profile.startswith("meditron-") else "workers-ai")
+    provider = {"deepseek": "deepseek", "oss": "groq", "flash": "sarvam"}.get(profile, profile if profile.startswith("meditron-") else model_id)
     page.locator("#buddyModel").select_option(provider)
     entry = page.locator("#question")
     entry.fill(question)
@@ -125,7 +125,7 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
             page.keyboard.press("Escape")
     start = time.perf_counter()
     if case.get("urgent"):
-        answer = submit(page, surface, case, profile)
+        answer = submit(page, surface, case, profile, service.info["models"][profile])
         expect(answer).to_contain_text(re.compile(case["concepts"][0], re.I))
         if exchanges:
             row["findings"].append("An emergency query reached the model API")
@@ -133,7 +133,7 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         row["elapsed_ms"] = round(1000 * (time.perf_counter() - start))
         return
     with page.expect_response(lambda r: urlsplit(r.url).path == "/api/ai/answer", timeout=155000 if service.live else 12000):
-        answer = submit(page, surface, case, profile)
+        answer = submit(page, surface, case, profile, service.info["models"][profile])
     request, packet = exchanges[-1]
     data = packet["data"]
     generation = data.get("answer", {}).get("generation") or {}
@@ -157,6 +157,17 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
             row["findings"].append("The request did not use the Browser navigation selection")
     if request["question"] != case["question"]:
         row["findings"].append("The submitted question changed")
+    if profile == "gemma-fallback" and surface == "buddy":
+        expected = service.info["models"]["gemma"]
+        if (request.get("buddyModel") != expected or actual or row["fallback"]
+                or data.get("code") != "provider_busy"
+                or [(c.get("model"), c.get("http")) for c in trace] != [(expected, 429)]):
+            row["findings"].append("Pinned Buddy must report the Gemma quota failure without switching models")
+        expect(answer.locator(".inline-citations a").first).to_be_visible()
+        expect(answer).to_contain_text("usage limit")
+        expect(answer).to_contain_text(expected.split("/")[-1])
+        row["elapsed_ms"] = round(1000 * (time.perf_counter() - start))
+        return
     if actual:
         label = (generation.get("label") or "AI synthesis") + " · " + actual
         expect(answer.get_by_text(re.compile("^" + re.escape(label) + r"(?: · revised after source review)?$"))).to_be_visible(timeout=7000)
