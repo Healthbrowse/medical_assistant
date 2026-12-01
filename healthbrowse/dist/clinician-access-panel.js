@@ -46,6 +46,9 @@ export function loadClinicianPanel(host,enabled,userId){
     };
    }else if(state.status==='pending')own.append(action('Refresh status',load));
    if(state.reviewer)setupReviews(reviews,userId);
+   const target=location.hash==='#clinician-review'?reviews:location.hash==='#clinician-access'?root:null;
+   const heading=target?.querySelector('h3');
+   if(heading){heading.tabIndex=-1;heading.focus()}
   }catch(error){notice.textContent=error.message;own.append(action('Retry access check',load));}
  }
  void load();

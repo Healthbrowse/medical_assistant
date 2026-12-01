@@ -1,5 +1,6 @@
 import {sessionIdFromVerifiedAccessToken} from './auth-session.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
+import {notificationsAPI} from './account-notifications.mjs';
 import {clinicianAccessAPI} from './clinician-access.mjs';
 import {prepareStagingWorkspace} from './staging-schema.mjs';
 import {workspaceAPI} from './workspace-api.mjs';
@@ -99,7 +100,7 @@ async function contact(env,base,headers,user,body){
   if(complete!==true)reject(503,'Delivery receipt pending. Retry with the same request ID.');
   return reply({status:'sent',requestId}); // Provider accepted the message. Inbox receipt is not implied.
 }
-export async function accountAPI(request,env){
+export async function accountAPI(request,env,ctx){
   try{
     const {pathname:path}=new URL(request.url),method=request.method;
     const token=request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
@@ -109,8 +110,10 @@ export async function accountAPI(request,env){
     if(!auth.ok)reject(auth.status===401||auth.status===403?401:503,'The account session could not be verified.');
     const identity=await auth.json(),user=identity.id;if(!uuid.test(user||''))reject(401,'Invalid account session.');
     await prepareStagingWorkspace(env);
+    if(path==='/api/me/notifications'||path.startsWith('/api/me/notifications/'))
+      return await notificationsAPI(request,env,identity,jsonBody,ctx);
     if(path==='/api/me/clinician-access'||path.startsWith('/api/me/clinician-access/'))
-      return await clinicianAccessAPI(request,env,identity,jsonBody);
+      return await clinicianAccessAPI(request,env,identity,jsonBody,ctx);
     if(env.DB&&['/api/feedback','/api/contact'].includes(path)){
       if(method!=='POST')return reply({error:'Use POST.'},405);
       return await saveSupport(env,identity,path.slice(5),await jsonBody(request),triageFeedback);
@@ -171,6 +174,7 @@ export async function accountAPI(request,env){
   }catch(error){
     if(error instanceof ClientError)return reply({error:error.message},error.status);
     if(new URL(request.url).pathname.startsWith('/api/me/clinician-access'))return reply({error:'Clinician access is temporarily unavailable.'},503);
+    if(new URL(request.url).pathname.startsWith('/api/me/notifications'))return reply({error:'Account notifications are temporarily unavailable.'},503);
     return reply({error:'Account service unavailable. If retrying contact delivery, reuse the same request ID.'},503);
   }
 }

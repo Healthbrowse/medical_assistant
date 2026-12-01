@@ -1,3 +1,4 @@
+import {startNotifications,detachAlerts} from './account-notifications.js';
 import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {authCallbackDestination} from './account-flows.js';
 import {searchUI} from './search-startup.js';
@@ -28,13 +29,15 @@ async function enterDesk(){
     location.replace('/account.html');
     return;
   }
+  const stopNotices=startNotifications(session.user.id);
   client.auth.onAuthStateChange(event=>{
-    if(event==='SIGNED_OUT'){clearResearchSession();location.replace('/account.html')}
+    if(event==='SIGNED_OUT'){stopNotices();void detachAlerts(session.user.id);clearResearchSession();location.replace('/account.html')}
   });
   const signOut=document.getElementById('deskSignOut');
   signOut.onclick=async()=>{
     signOut.disabled=true;
     try{
+      await detachAlerts(session.user.id);
       const {error}=await client.auth.signOut({scope:'local'});
       if(error)throw error;
       clearResearchSession();

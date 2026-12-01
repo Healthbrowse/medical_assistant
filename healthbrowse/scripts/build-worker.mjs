@@ -15,7 +15,7 @@ for(const entry of await readdir('dist',{withFileTypes:true})){
 await mkdir('dist/server',{recursive:true});
 await mkdir('dist/.openai',{recursive:true});
 await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
-const source="import {respond} from './worker/routes.mjs';\nconst assets="+JSON.stringify(assets)+";\nexport default {fetch(request,env){return respond(request,env,assets)}};";
+const source="import {respond} from './worker/routes.mjs';\nconst assets="+JSON.stringify(assets)+";\nexport default {fetch(request,env,ctx){return respond(request,env,assets,ctx)}};";
 // Workers Builds supplies the Git branch at build time. Only this public
 // identifier is embedded. Credentials and feature switches remain runtime bindings.
 const buildBranch=process.env.WORKERS_CI==='1' ? process.env.WORKERS_CI_BRANCH || '' : '';
