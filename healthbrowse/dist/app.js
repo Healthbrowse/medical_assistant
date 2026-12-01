@@ -323,19 +323,21 @@ async function terminology(term,signal){
 let searchSequence=0;
 async function search(input,chosenTopic,confirmed=false){
   const query=String(input||'').trim();if(!query)return;
+  const field=$('query'),submitted=field.value;
+  const clearSubmitted=()=>{if(submitted.trim()===query&&field.value===submitted)field.value=''};
   const buddyTask=buddyHealthTask(query);
   if(buddyTask && screenGeneralQuery(query).status==='ok'){
     const opener=document.activeElement;
-    if(buddy.show(opener))copilot.showHealthGuide(buddyTask,query);
+    if(buddy.show(opener)){copilot.showHealthGuide(buddyTask,query);clearSubmitted()}
     return;
   }
   if(synthesis?.key===synthesisKey(currentContext())&&prepareQuery(query).query===activeQuery&&(synthesis.status==='loading'||synthesis.retryAt>Date.now()))return;
   const sequence=++searchSequence;
   $('searchSubmit').textContent='Searching…';$('find').setAttribute('aria-busy','true');$('notice').textContent='Looking for a sourced answer…';
-  try{await performSearch(query,chosenTopic,confirmed)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Your question is still in the search box. Please try again.';}}
+  try{await performSearch(query,chosenTopic,confirmed,clearSubmitted)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
   finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search ↗';$('find').setAttribute('aria-busy','false')}}
 }
-async function performSearch(input,chosenTopic,confirmed=false){
+async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   // A publication lookup can time out while the same browser answer stays on screen.
   // Keep image freshness tied to replacing the question rather than that service's deadline.
   imageView?.abort();imageView=new AbortController();
@@ -364,7 +366,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
   }
   if(responseMode==='general'){
     activeQuery=input;topic=input;unresolved=false;live=null;codes=null;
-    $('card').hidden=false;$('query').value=input;render();$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
+    $('card').hidden=false;render();$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
     const timer=setTimeout(()=>request.abort(),16000);
     try{
       const response=await fetch('/api/browser/general',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:input,...(priorMode==='general'&&priorTopic&&priorTopic.length<=180?{topic:priorTopic}:{})}),signal:request.signal,cache:'no-store'});
@@ -372,6 +374,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
       if(searchRequest!==request)return;
       if(!['answered','insufficient','blocked'].includes(data.status))throw Error('Source service unavailable');
       generalResult=data;topic=data.topic||input;activeResearchReady=data.status==='answered';
+      if(data.status!=='blocked')clearSubmitted();
       $('notice').textContent=data.status==='answered'?'Your response and sources are ready.':'See the response below.';
     }catch{
       if(searchRequest!==request)return;
@@ -425,7 +428,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
   if(!code&&(!choices.length&&!exact||choices.length>1)){exact=retrievalTerms(corrected)||corrected.slice(0,160);exact=exact[0].toUpperCase()+exact.slice(1);choices=[];}
   unresolved=false;
   const results=$('results');results.hidden=false;$('resultsBody').replaceChildren();
-  $('query').value=choices.join(' / ')||exact;$('resultTitle').textContent='Research sources for '+$('query').value;
+  $('resultTitle').textContent='Research sources for '+(choices.join(' / ')||exact);
   $('resultTitle').focus({preventScroll:true});
   $('notice').textContent=corrected!==input?'Showing results for “'+corrected+'”.':'';
   if(choices.length>1){
@@ -441,7 +444,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
   $('notice').textContent=(corrected!==input?'Understood as “'+corrected+'”. ':'')+'Preparing your cited answer…';
   const target=questionDeck(corrected);
   if(target)copilot.activate(target);
-  $('query').value=input;
+  clearSubmitted();
   $('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
   if(match){
     const local=resultGroup('Medical sources · '+match);

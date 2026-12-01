@@ -2,7 +2,7 @@ import {asksPressureRoutine,pressureDecks,pressureAnswer,pressureSections,pressu
 import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
 import {buddyLearningQuestions} from './learning-questions.js';
 import {buddyDeckIntent} from './buddy-deck-intent.js';
-import {invitationTopic,invitationChoices,invitationReply} from './buddy-invitation.js';
+import {invitationTopic,invitationChoices,invitationReply,buddyEvidenceChoices} from './buddy-invitation.js';
 import {renderEducationalVisual} from './education-visual.js';
 import {loadBuddySnapshot} from './buddy-snapshot.js';
 import {localBuddyDecks,mergeBuddyDecks,renderBuddyDecks} from './buddy-decks.js';
@@ -124,7 +124,13 @@ export function setupCopilot(browserContext,actions={}){
     deckViews.set(t,response);
    }
    if(t.frameworkVersion!==frameworkVersion)response.append(node('small','Saved using the previous framework. Section numbers refer to that version.'));
-   renderInvitation(response,t,c);
+   if(t.evidenceChoices&&t===history.at(-1)&&!busy&&!$('scopeQuestion').childElementCount){
+    const choices=node('div','');
+    renderClarification(choices,t.evidenceChoices,query=>void ask(query),()=>{
+     $('question').value=t.question;$('question').focus();
+    });
+    response.append(choices);
+   }else renderInvitation(response,t,c);
    $('thread').append(turn);
   }
   $('followups').replaceChildren();
@@ -251,7 +257,7 @@ export function setupCopilot(browserContext,actions={}){
     sync();
    }
   }
-  let researchAnswer=null;
+  let researchAnswer=null, needsNarrowerQuestion=false;
   if(status==='ok'&&!report&&!help&&!general&&!audit&&!guidedDeck&&!prepared.ephemeral&&!fileMode&&(!clinicalQuestion||isRecordListing(q))){try{researchAnswer=await actions.research?.(q)}catch{}if(run!==sequence||identity!==scope)return}
   if(researchAnswer)answer=researchAnswer;
   else if(status==='ok'&&general&&!audit&&!help){
@@ -271,12 +277,18 @@ export function setupCopilot(browserContext,actions={}){
    }
    else if(['generated','sourced','blocked','platform'].includes(result.status)){
     const grounded=['sourced','generated'].includes(result.status);
+    needsNarrowerQuestion=grounded&&!result.answer?.generation&&!result.answer?.safety;
     if(grounded&&!general&&!fileMode&&result.learningMode)learningTopic=c.topic;
     const decks=report&&grounded?careDecks||mergeBuddyDecks(result.decks,answer.buddyDecks):null;
     answer=decks?{...result.answer,deck:active,buddyDecks:decks}:result.answer;
     if(grounded&&!fileMode&&result.visual)answer={...answer,visual:result.visual};
     if(clinicalQuestion&&!report&&grounded)answer={...answer,clinicalSynthesis:true};
-   }else answer={...answer,...(clinicalQuestion&&!report&&!answer.safety?{clinicalSynthesis:true}:{}),...(fileMode?{text:'Buddy could not complete the document review.'}:{}),modelNotice:result.message,code:result.code,retryAt:result.retryAt};
+   }else{
+    needsNarrowerQuestion=true;
+    answer={...answer,...(clinicalQuestion&&!report&&!answer.safety?{clinicalSynthesis:true}:{}),
+     ...(fileMode?{text:'Buddy could not complete the document review.'}:{}),
+     modelNotice:result.message,code:result.code,retryAt:result.retryAt};
+   }
   }
   if(run!==sequence||identity!==scope)return;
   if(general&&!audit&&answer?.topic&&answer?.blocks?.length){
@@ -289,8 +301,11 @@ export function setupCopilot(browserContext,actions={}){
   for(const key of Object.keys(turn))delete turn[key];
   const finalTopic=general&&!audit?answer.topic:c.topic;
   Object.assign(turn,answer,{...(careDecks?{pressureRoutine:true}:{}),frameworkVersion,topic:finalTopic||c.topic,question:status==='ok'?(clinicalTurn?enteredQuestion:q):'Input withheld',overview:report||isOverviewQuestion(c,q)});
-  if(status==='ok'&&!privateConversation&&!prepared.symptom&&!help&&!audit&&!guidedDeck&&!fileMode)
-   turn.inviteTopic=invitationTopic(answer,finalTopic,q);
+  if(status==='ok'&&!privateConversation&&!prepared.symptom&&!help&&!audit&&!guidedDeck&&!fileMode){
+   if(needsNarrowerQuestion&&!general&&!careDecks)
+    turn.evidenceChoices=buddyEvidenceChoices(finalTopic,q,c.role);
+   if(!turn.evidenceChoices)turn.inviteTopic=invitationTopic(answer,finalTopic,q);
+  }
   if(status==='ok'&&saveable){void actions.onChat?.(c,active);try{void actions.onTurn?.(turn)}catch{}}
   else if(status==='ok'&&(fileMode||privateConversation))$('chatSaveStatus').textContent=fileMode?'Document conversations stay in memory and are not saved to your account.':'Personal questions stay in this tab and are not saved to your account.';
  }
