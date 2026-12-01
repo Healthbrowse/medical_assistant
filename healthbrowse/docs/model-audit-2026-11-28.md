@@ -76,7 +76,7 @@ Classify results before changing availability: 401/403 concern access, 402 conce
 
 Local candidate verification completed: the application build and all **524 JavaScript tests** passed; the dependency audit reported no high or critical advisories; the staging deployment guard passed its fixtures and correctly refuses the deliberately unprovisioned staging database. The Wrangler configuration dry-run succeeded without uploading. These checks do not substitute for the deployed account tests below.
 
-1. Complete Cloudflare account sign-in, create the dedicated staging D1 database, and connect the staging Worker as described in [cloudflare-staging.md](cloudflare-staging.md).
+1. Complete Cloudflare account sign-in, verify the existing staging D1 binding, and connect the staging Worker as described in [cloudflare-staging.md](cloudflare-staging.md).
 2. Verify staging runtime authentication and provider secrets. A secret set on the private ChatGPT testing Site is not automatically set on a Cloudflare Worker.
 3. Run pinned live tests for the retained production account checkpoints and the full staged application flow. Production inference requires an authenticated application session; no such session was available during this audit.
 4. Record the tested staging revision and results, then merge the reviewed staging-to-main PR. Do not interpret a catalog entry, configured status, HTTP 200 source-only answer, or fallback success as a passing named-model test.

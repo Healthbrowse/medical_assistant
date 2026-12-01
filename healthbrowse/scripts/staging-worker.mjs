@@ -6,7 +6,7 @@ import {dirname,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const appRoot=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const workerName='staging-healthbrowse-ai',databaseName='healthbrowse-staging';
+const workerName='staging-healthbrowse-ai',databaseName='healthbrowse-preview';
 const actions=new Set(['check','deploy','migrations-list','migrations-apply']);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class StagingConfigurationError extends Error {}
@@ -25,13 +25,16 @@ export function stagingArguments(args,config,buildEnv={}){
   refuse('Staging must explicitly configure the tested Sarvam Flash checkpoint and AI binding.');
  const bindings=staging.d1_databases;
  if(!Array.isArray(bindings)||bindings.length!==1)
-  refuse('Staging is not configured: create the dedicated healthbrowse-staging D1 database and add its returned DB binding under env.staging. See docs/cloudflare-staging.md.');
+  refuse('Staging is not configured: set the existing healthbrowse-preview DB binding under env.staging. See docs/cloudflare-staging.md.');
  const db=bindings[0];
  if(db.binding!=='DB'||db.database_name!==databaseName||db.migrations_dir!=='drizzle'||!uuid.test(db.database_id||'')||/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(db.database_id))
-  refuse('Staging DB must name healthbrowse-staging, use its actual database UUID, bind as DB, and set migrations_dir to drizzle.');
- const shared=[...(config.d1_databases||[]),...(config.previews?.d1_databases||[])];
- if(shared.some(other=>String(other.database_id||'').toLowerCase()===db.database_id.toLowerCase()||other.database_name===db.database_name))
-  refuse('Staging must use a dedicated database, separate from production and the existing preview database.');
+  refuse('Staging DB must name healthbrowse-preview, use its actual database UUID, bind as DB, and set migrations_dir to drizzle.');
+ const production=config.d1_databases||[];
+ if(production.some(other=>String(other.database_id||'').toLowerCase()===db.database_id.toLowerCase()||other.database_name===db.database_name))
+  refuse('Staging must use a database separate from production.');
+ const preview=config.previews?.d1_databases?.find(binding=>binding.binding==='DB'&&binding.database_name===databaseName);
+ if(preview?.database_id?.toLowerCase()!==db.database_id.toLowerCase())
+  refuse('Staging DB must match the configured healthbrowse-preview database ID.');
  if(args[0]==='check')return [];
  const command=args[0]==='deploy'?['deploy']:['d1','migrations',args[0]==='migrations-list'?'list':'apply',databaseName,'--remote'];
  return [...command,'--config','wrangler.jsonc','--env','staging'];
@@ -39,7 +42,7 @@ export function stagingArguments(args,config,buildEnv={}){
 
 export function main(args=process.argv.slice(2)){
  if(args.length===1&&['--help','-h'].includes(args[0])){
-  console.log('Usage: node scripts/staging-worker.mjs <check|deploy|migrations-list|migrations-apply>\nRequires a dedicated staging D1 binding. Wrangler targets are fixed to --env staging; extra flags are rejected. Runtime credentials are configured separately.');
+  console.log('Usage: node scripts/staging-worker.mjs <check|deploy|migrations-list|migrations-apply>\nRequires the healthbrowse-preview D1 binding. Wrangler targets are fixed to --env staging; extra flags are rejected. Runtime credentials are configured separately.');
   return 0;
  }
  try{

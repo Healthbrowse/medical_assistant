@@ -39,3 +39,19 @@ The basic runtime safety intercept is a small defense for obvious unsafe request
 ## Promotion
 
 A completed training run is not approved for production. Do not wire this service into the live browser automatically. A future change needs measured answer-quality evidence, clinical review, access controls, monitoring, incident handling and a separate serving-cost decision. This initial project includes no automatic promotion or deployment mechanism.
+
+## Buddy DPO paired run reviewed on 1 December 2026
+
+The uploaded Colab run compared the pinned Llama 3 8B Instruct base with the same checkpoint plus the smoke DPO/LoRA adapter. It ran the pituitary function and hemoglobin questions in both General and Clinician search modes. Each pair used identical input and five retrieved passages. The benchmark, corpus and configuration hashes were checked against the supplied questions and repository files.
+
+| Measure | Base | With adapter |
+| --- | ---: | ---: |
+| Responses accepted by the application schema and citation checks | 0 of 4 | 0 of 4 |
+| Cases with retrieved evidence | 4 of 4 | 4 of 4 |
+| Mean elapsed time per attempt, including failures | 37.43 s | 51.33 s |
+
+The base recorded two `ValidationError`, one `JSONDecodeError` and one `ValueError`. The adapter recorded two `ValidationError` and two `ValueError`. The archive contains error types only, so the affected fields or citations cannot be determined from this run. All four adapted answers are null. Clinical quality and Buddy chat follow-ups remain unassessed.
+
+The training report recorded nonzero updates on all 224 LoRA projection pairs and preferred all four chosen validation examples. These measurements establish that the weights changed. The generation comparison supplies no evidence of a user-facing improvement. Keep this adapter experimental. For the next run, capture which validation rule failed and repeat these paired cases before expanding to Buddy chat.
+
+Comparison archive SHA-256 `af148ac31a42a98541a8042dea698411a034f22a28bb4e2cec287bef29782f3d`. Adapter SHA-256 `d591de80b0a63716b5a0fc971d9a9c52055d0fb499df5e7afe3854796e883f11`.

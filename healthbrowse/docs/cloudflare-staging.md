@@ -2,7 +2,7 @@
 
 ## Status and deployment boundary
 
-This configuration targets the existing **staging-healthbrowse-ai** Worker at [staging-healthbrowse-ai.abhaysrivastava518.workers.dev](https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/). It does not provision resources or verify the live deployment's bindings and credentials. The tracked `env.staging.d1_databases` array is intentionally empty. The staging commands refuse to run until an operator inserts the actual ID of a dedicated **healthbrowse-staging** D1 database. No production database, existing preview database, credentials, or invented resource IDs are copied into staging.
+The [staging Worker](https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/) binds `DB` to **healthbrowse-preview**. Staging and branch previews share this database, including schema and test records. Production uses **healthbrowse-db**.
 
 Use one GitHub repository, **Healthbrowse/medical_assistant**, with a persistent **staging** branch and the separate **staging-healthbrowse-ai** Worker. Production remains the existing top-level **healthbrowse-ai** Worker connected to **main**. The configuration matches the existing staging Worker; no external Worker rename is needed. Do not create an `env.production` merely for symmetry: that would change the target name unless separately configured.
 
@@ -16,12 +16,12 @@ Cloudflare's [Wrangler environments](https://developers.cloudflare.com/workers/w
 | Root directory | `healthbrowse` | `healthbrowse` |
 | Build command | `npm ci && npm run build && npm test` | Same verification command |
 | Deploy command | `npm run deploy:staging` | Existing `npx wrangler deploy` |
-| Database | New, dedicated `healthbrowse-staging` | Existing `healthbrowse-db` |
+| Database | Existing `healthbrowse-preview` | Existing `healthbrowse-db` |
 | Runtime provider | `sarvam` / `deepseekv4.1-flash-1017` | Retain current setting until the reviewed promotion decision |
 
 Staging uses the separately hosted Flash checkpoint. It is not an alias for the earlier DeepSeek R1 distill or V3.2 checkpoints. Its configured `AI` binding is explicit; that binding does not change the selected Sarvam default or establish model availability.
 
-`MODEL_DISABLED_MODELS` excludes `deepseek-ai/DeepSeek-R1-Distill-Llama-8B` and `deepseek-ai/DeepSeek-R1-Distill-Qwen-32B` at the top level, in staging, and in existing Previews. These exact IDs were absent from the Hugging Face router catalog checked on 28 November 2026. This records observed serving availability, not global model retirement. The production configuration still does not set `MODEL_PROVIDER`; `keep_vars: true` retains the existing dashboard-managed default. Re-enabling a route requires checking its actual serving availability and responses.
+`MODEL_DISABLED_MODELS` excludes `deepseek-ai/DeepSeek-R1-Distill-Llama-8B` and `deepseek-ai/DeepSeek-R1-Distill-Qwen-32B` at the top level, in staging, and in existing Previews. These exact IDs were absent from the Hugging Face router catalog checked on 28 November 2026. This records observed serving availability, not global model retirement. The tracked production default is Sarvam Flash. Re-enabling a route requires checking its actual serving availability and responses.
 
 ## 1. Prepare and verify the staging branch
 
@@ -38,38 +38,20 @@ npm audit --audit-level=high
 
 Wrangler is pinned to **4.169.0** in `package.json` and the lockfile. The deployment wrapper invokes that local installation and refuses a version mismatch; it does not download a different CLI during deployment. Current [Worker Previews setup](https://developers.cloudflare.com/workers/previews/get-started/) requires Wrangler 4.135.0 or later.
 
-## 2. Provision a dedicated staging database
+## 2. Check the staging database
 
-Sign in to the intended Cloudflare account, or supply its authorized deployment token through the local/CI secret manager. Confirm the account before creating a resource. Run this explicit setup command from `healthbrowse/`:
-
-```sh
-npx --no-install wrangler d1 create healthbrowse-staging --env staging
-```
-
-If Cloudflare reports that the database already exists, inspect that database and its ownership/use before continuing. Do not replace it with `healthbrowse-db` or `healthbrowse-preview`, and do not rerun creation expecting an independent copy.
-
-Copy the newly returned D1 binding into **`env.staging.d1_databases`** in `wrangler.jsonc`. Set:
-
-- `binding` to `DB`.
-- `database_name` to `healthbrowse-staging`.
-- `database_id` to the exact UUID returned by Cloudflare.
-- `migrations_dir` to `drizzle`.
-
-Leave the top-level production and existing `previews` bindings unchanged. Keep the file valid JSON; the staging guard parses data without evaluating configuration code. Commit the real resource configuration for review. Database IDs are configuration identifiers; provider keys and authentication credentials do not belong in the file.
-
-Then check the target and migration state:
+The account uses the existing **healthbrowse-preview** D1 database for staging. Its ID is `9ef3126c-c6fe-4571-ae39-78136741b970`. The staging command checks that the configured staging and preview bindings match and rejects the production database.
 
 ```sh
 npm run staging:check
 npm run db:staging:list
-npm run db:staging:migrate
 ```
 
-The migration scripts internally use `healthbrowse-staging --remote --config wrangler.jsonc --env staging`. They reject a production or existing-preview database ID. For an existing database, inspect its schema and applied migration state before applying changes; do not mark migrations applied merely to silence an error. Cloudflare documents [migration directory and tracking behavior](https://developers.cloudflare.com/d1/reference/migrations/). This repository's SQL migrations live in `drizzle/`, not Wrangler's default `migrations/` directory.
+Inspect pending migrations before running `npm run db:staging:migrate`. Changes apply to both staging and preview records. Migrations are read from `drizzle/`. [D1 migration tracking](https://developers.cloudflare.com/d1/reference/migrations/)
 
 ## 3. Deploy reviewed staging code and configure runtime secrets
 
-With the actual dedicated database configured and migrations applied:
+After checking the staging migration state, deploy the reviewed build.
 
 ```sh
 npm run deploy:staging
@@ -125,7 +107,7 @@ Before promotion, record the deployed staging commit and check:
 
 - CI, red-team and dependency/security gates succeed.
 - `/healthz` and `/readyz` respond; these only establish service/asset readiness.
-- Staging sign-in and an account-backed operation work against the dedicated database.
+- Staging sign-in and an account-backed operation work against healthbrowse-preview.
 - General and clinician/Buddy requests use the intended model, preserve cited source meaning, and disclose insufficient evidence correctly. Use synthetic inputs and inspect actual output; an HTTP success or mechanical score is not clinical validation.
 - Any provider evaluation is explicitly initiated and bounded. The opt-in `scripts/test-sarvam.mjs` harness may consume API credits and does not, by itself, test the deployed website's authentication or UI.
 
@@ -154,7 +136,7 @@ An administrator should configure branch rules for `main` and `staging` to requi
 
 Persistent staging and branch Previews can coexist. To add branch Previews under staging, first define **`env.staging.previews`** with its own variables, bindings and secrets, then use **`npx --no-install wrangler preview --env staging`**. The existing top-level `previews` block belongs to the production Worker and is not this staging environment.
 
-Previews do not inherit production settings. Two Previews using one D1 UUID share its rows and schema; database isolation requires separate resources. The existing `wrangler.preview-migrations.jsonc` targets the existing preview database and must not be used for the new persistent staging database. See [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/) and [resources and migrations](https://developers.cloudflare.com/workers/previews/resources/).
+Previews do not inherit production settings. Two Previews using one D1 UUID share its rows and schema; database isolation requires separate resources. The existing `wrangler.preview-migrations.jsonc` targets the same D1 database. Check applied migrations once before scheduling schema changes. See [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/) and [resources and migrations](https://developers.cloudflare.com/workers/previews/resources/).
 
 Older Workers Builds connections may require a one-time, irreversible switch to Worker Previews. Inspect the [current branch controls](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/) before changing that setting. Version URLs from `wrangler versions upload` use their configured Worker resources and are not a substitute for an isolated staging environment.
 
