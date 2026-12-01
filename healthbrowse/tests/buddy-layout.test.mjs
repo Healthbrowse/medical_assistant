@@ -208,17 +208,18 @@ test('Clinicians can discover the locked research model without it becoming a Bu
  assert.ok(!select.children.some(option=>option.value===researchOption.id));
 });
 
-test('research options use current account metadata and fail closed on lookup errors',async()=>{
- const id='aaditya/Llama3-OpenBioLLM-8B',session={access_token:'fixture-session',user:{id:'fixture',app_metadata:{healthbrowse_clinician:true}}};
- const check=user=>clinicianModelOption(id,{async getUser(token){
-  assert.equal(token,session.access_token);return {data:{user}};
- }},session);
- assert.equal((await check({id:'fixture',app_metadata:{healthbrowse_clinician:true}})).access,'verified');
- for(const user of [{id:'fixture'},{id:'fixture',user_metadata:{healthbrowse_clinician:true}},{id:'fixture',app_metadata:{healthbrowse_clinician:'true'}}]){
-  const option=await check(user);assert.equal(option.access,'unverified');assert.match(option.label,/verification required/);
+test('research pickers follow the authenticated access decision and fail closed',async()=>{
+ const id='aaditya/Llama3-OpenBioLLM-8B';
+ for(const [status,access,label] of [
+  ['approved','verified',/research only/],['pending','unverified',/verification pending/],
+  ...['none','denied','revoked'].map(status=>[status,'unverified',/verification required/]),
+  ['unrecognized','unknown',/check unavailable/]
+ ]){
+  const option=await clinicianModelOption(id,async(path,{signal})=>{
+   assert.equal(path,'/api/me/clinician-access');assert.ok(signal instanceof AbortSignal);return {status};
+  });
+  assert.equal(option.access,access);assert.match(option.label,label);
  }
- assert.equal((await check({id:'different',app_metadata:{healthbrowse_clinician:true}})).access,'unknown');
- const failed=await clinicianModelOption(id,{getUser(){throw Error('offline')}},session);
- assert.equal(failed.access,'unknown');assert.match(failed.label,/check unavailable/);
- assert.equal(await clinicianModelOption(null,null,session),null);
+ assert.equal((await clinicianModelOption(id,()=>{throw Error('offline')})).access,'unknown');
+ assert.equal(await clinicianModelOption(null,()=>assert.fail('unexpected request')),null);
 });

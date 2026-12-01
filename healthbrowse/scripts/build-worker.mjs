@@ -19,5 +19,6 @@ const source="import {respond} from './worker/routes.mjs';\nconst assets="+JSON.
 // identifier is embedded. Credentials and feature switches remain runtime bindings.
 const buildBranch=process.env.WORKERS_CI==='1' ? process.env.WORKERS_CI_BRANCH || '' : '';
 await build({stdin:{contents:source,resolveDir:process.cwd(),sourcefile:'worker-entry.mjs'},
-  define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(buildBranch)},
+  define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(buildBranch),
+    HEALTHBROWSE_CLINICIAN_SCHEMA:JSON.stringify(await readFile('drizzle/0006_clinician_access.sql','utf8'))},
   bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'dist/server/index.js',minify:true});

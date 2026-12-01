@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {accountAPI} from '../server/account-api.mjs';
+import {hasClinicianAccess} from '../server/clinician-access.mjs';
+import {openWorkspace} from '../server/sqlite-workspace.mjs';
+
+const migration=readFileSync(new URL('../drizzle/0006_clinician_access.sql',import.meta.url),'utf8');
+const settings={
+ HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',
+ SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:'22222222-2222-4222-8222-222222222222'
+};
+const people={
+ applicant:{id:'11111111-1111-4111-8111-111111111111',email:'applicant@example.test',user_metadata:{reviewer:true,healthbrowse_clinician:true}},
+ reviewer:{id:settings.CLINICIAN_REVIEWER_IDS,email:'reviewer@example.test'},
+ legacy:{id:'33333333-3333-4333-8333-333333333333',email:'legacy@example.test',app_metadata:{healthbrowse_clinician:true}}
+};
+const details={fullName:'Example Clinician',authority:'Example Licensing Council',registration:'DEMO-123',revision:0};
+const base='https://preview.example/api/me/clinician-access';
+function request(who,path,body){
+ return new Request(base+path,{method:body?'POST':'GET',
+  headers:{...(who?{authorization:'Bearer '+who}:{}),'content-type':'application/json'},
+  ...(body?{body:JSON.stringify(body)}:{})});
+}
+function fixture(t){
+ const DB=openWorkspace(':memory:');DB.exec(migration);t.after(()=>DB.close());
+ const users=structuredClone(people);
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  assert.equal(new URL(url).pathname,'/auth/v1/user');
+  const user=users[new Headers(init.headers).get('authorization').slice(7)];
+  return user?Response.json(user):Response.json({},{status:401});
+ });
+ const env={...settings,DB};
+ const call=(who,path='',body)=>accountAPI(request(who,path,body),env);
+ const state=async who=>(await call(who)).json();
+ const list=async(filter='pending')=>(await call('reviewer','/reviews?status='+filter)).json();
+ const decide=(who,target,decision,revision)=>call(who,'/reviews/'+users[target].id,{decision,revision});
+ const eligible=who=>hasClinicianAccess(env,users[who]);
+ return {DB,env,users,call,state,list,decide,eligible};
+}
+
+test('only verified sessions can request access, and only designated reviewers can decide',async t=>{
+ const {call,state,list,decide,eligible}=fixture(t);
+ assert.equal((await call(null)).status,401);
+ assert.equal((await call('expired')).status,401);
+ assert.deepEqual(await state('applicant'),{status:'none',reviewer:false,revision:0});
+ assert.equal(await eligible('applicant'),false);
+ for(const body of [{...details,status:'approved'},{...details,id:people.reviewer.id},{...details,registration:' '}]){
+  assert.equal((await call('applicant','',body)).status,400);
+ }
+ const submissions=await Promise.all([call('applicant','',details),call('applicant','',details)]);
+ assert.deepEqual(submissions.map(r=>r.status).sort(),[200,201]);
+ assert.equal((await state('applicant')).status,'pending');
+ assert.equal(await eligible('applicant'),false);
+ assert.equal((await call('applicant','/reviews')).status,403);
+ assert.equal((await decide('applicant','applicant','approved',1)).status,403);
+ assert.equal((await decide('reviewer','reviewer','approved',1)).status,403);
+ const {items}=await list();
+ assert.deepEqual(items.map(row=>[row.id,row.registration,row.email]),[[people.applicant.id,details.registration,people.applicant.email]]);
+ assert.equal((await call('reviewer','/reviews')).headers.get('cache-control'),'private, no-store');
+ assert.equal((await decide('reviewer','applicant','approved',1)).status,200);
+ assert.equal(await eligible('applicant'),true);
+ assert.deepEqual(await state('applicant'),{status:'approved',reviewer:false,revision:2});
+ assert.equal((await list()).items.length,0);
+ assert.equal((await list('approved')).items.length,1);
+ assert.equal((await decide('reviewer','applicant','denied',1)).status,409);
+ assert.equal((await decide('reviewer','applicant','revoked',2)).status,200);
+ assert.equal(await eligible('applicant'),false);
+ assert.equal((await call('applicant','',details)).status,409);
+ assert.equal((await call('applicant','',{...details,revision:3})).status,201);
+ assert.equal((await decide('reviewer','applicant','denied',4)).status,200);
+ assert.equal((await state('applicant')).status,'denied');
+ assert.equal(await eligible('applicant'),false);
+});
+
+test('shared Supabase legacy grants, local overrides and Auth project isolation',async t=>{
+ const {state,list,users,env,call,decide,eligible}=fixture(t);
+ assert.equal((await state('legacy')).status,'approved');
+ assert.equal((await list('approved')).items[0].id,people.legacy.id);
+ users.legacy.app_metadata.healthbrowse_clinician=false;
+ assert.equal(await eligible('legacy'),false);
+ assert.equal((await state('legacy')).status,'none');
+ assert.equal((await list('approved')).items.length,0);
+ users.legacy.app_metadata.healthbrowse_clinician=true;
+ await state('legacy');
+ assert.equal((await decide('reviewer','legacy','revoked',1)).status,200);
+ assert.equal(await eligible('legacy'),false);
+ assert.equal((await state('legacy')).status,'revoked');
+ assert.equal((await call('applicant','',details)).status,201);
+ assert.equal((await decide('reviewer','applicant','approved',1)).status,200);
+ env.SUPABASE_URL='https://different.example';
+ assert.equal((await state('applicant')).status,'none');
+ assert.equal(await eligible('applicant'),false);
+ env.HEALTHBROWSE_ENV='production';
+ assert.equal(await eligible('legacy'),false);
+ assert.equal((await call('applicant')).status,404);
+ assert.equal((await call('reviewer','/reviews')).status,404);
+});
+
+test('review lists page by stable account ID and a missing reviewer binding grants no review rights',async t=>{
+ const {DB,env,call}=fixture(t);
+ for(let i=1;i<=26;i++){
+  const id='aaaaaaaa-aaaa-4aaa-8aaa-'+String(i).padStart(12,'0');
+  await DB.prepare("INSERT INTO hb_clinician_access(issuer,user_id,email,status) VALUES(?,?,?,'pending')").bind(settings.SUPABASE_URL,id,'demo@example.test').run();
+ }
+ const first=await (await call('reviewer','/reviews')).json();
+ assert.equal(first.items.length,25);assert.equal(first.next,first.items.at(-1).id);
+ const last=await (await call('reviewer','/reviews?after='+first.next)).json();
+ assert.equal(last.items.length,1);assert.equal(last.next,null);
+ assert.equal(new Set([...first.items,...last.items].map(row=>row.id)).size,26);
+ env.CLINICIAN_REVIEWER_IDS='';
+ assert.equal((await call('reviewer','/reviews')).status,403);
+});
+
+test('the bundled access handler provisions an empty staging D1 database on first use in workerd',async t=>{
+ const {build}=await import('esbuild');
+ const {Miniflare,Response:RuntimeResponse}=await import('miniflare');
+ const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:
+  "import {accountAPI} from './server/account-api.mjs';export default {fetch:accountAPI};"},
+  define:{HEALTHBROWSE_CLINICIAN_SCHEMA:JSON.stringify(migration)},bundle:true,format:'esm',write:false});
+ const mf=new Miniflare({modules:true,script:outputFiles[0].text,compatibilityDate:'2026-08-06',cf:false,
+  d1Databases:['DB'],bindings:settings,outboundService:async req=>{
+   assert.equal(req.url,settings.SUPABASE_URL+'/auth/v1/user');
+   return RuntimeResponse.json(people[req.headers.get('authorization').slice(7)]);
+  }});
+ t.after(()=>mf.dispose());
+ async function send(who,path='',body){
+  const req=request(who,path,body);
+  return mf.dispatchFetch(req.url,{method:req.method,headers:Object.fromEntries(req.headers),...(body?{body:JSON.stringify(body)}:{})});
+ }
+ assert.deepEqual(await (await send('applicant')).json(),{status:'none',reviewer:false,revision:0});
+ assert.equal((await send('applicant','',details)).status,201);
+ assert.equal((await send('reviewer','/reviews/'+people.applicant.id,{decision:'approved',revision:1})).status,200);
+ assert.equal((await (await send('applicant')).json()).status,'approved');
+});

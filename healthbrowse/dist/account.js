@@ -1,7 +1,8 @@
+import {loadClinicianPanel} from './clinician-access-panel.js';
 import {authStorageKey} from './session-storage.js';
 import {setupAccountSettings} from './settings-ui.js';
 import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,completeAuthCallback,authErrorMessage,requestEmailChange} from './account-flows.js';
-import {accountRequest,getAuthClient,clearResearchSession} from './account-client.js';
+import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {readingModes,researchUrl,suggestedPassword,normalizeReadingRole,readingLabel} from './account-utils.js';
 
 const $=id=>document.getElementById(id);
@@ -92,6 +93,7 @@ async function loadAccount(){
   $('settingsForm').querySelector('button').disabled=true;
   $('privacyForm').querySelector('button').disabled=true;
   $('savedItems').replaceChildren();$('historyItems').replaceChildren();
+  loadClinicianPanel($('clinicianAccess'),active&&Boolean(publicConfig?.clinicianResearchModel),session?.user.id);
   if(!active)return;
   const loaders=[
     ['settingsStatus','/api/me/settings',data=>{

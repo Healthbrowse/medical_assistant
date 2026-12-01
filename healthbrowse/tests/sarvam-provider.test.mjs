@@ -54,7 +54,7 @@ test('public choices expose the exact configured Sarvam model without credential
 function fixture(t,config={}){
  const calls=[];let failStatus=0,wrongModel=false;
  const runtime={...env,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',
-  DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})},...config};
+  DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({meta:{changes:1}})})})},...config};
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   if(url==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
   assert.equal(url,SARVAM_API_BASE+'/chat/completions','No request may silently switch providers');

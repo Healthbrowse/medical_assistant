@@ -40,8 +40,8 @@ async function enterDesk(){
  try{
   const {enterResearchWorkspace}=await import('./entry.js');
   enterResearchWorkspace(client,session.user);
-  // The picker uses current account metadata. Inference verifies access independently.
-  publicConfig.researchOption=await clinicianModelOption(publicConfig.clinicianResearchModel,client.auth,session);
+  // The picker uses the current account access decision. Inference verifies access independently.
+  publicConfig.researchOption=await clinicianModelOption(publicConfig.clinicianResearchModel);
   await import('./app.js');
  }catch{searchUI.fail()}
 }

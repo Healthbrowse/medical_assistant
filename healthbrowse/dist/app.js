@@ -80,6 +80,7 @@ try{
  }
 }catch{}
 function updateResearchOption(){
+ $('clinicianAccessLink').hidden=!researchOption||!professionalRole(role)||researchOption.access==='verified';
  if(!researchOption)return;
  const option=[...browserPicker.options].find(item=>item.value===researchOption.id);
  if(professionalRole(role)&&!option)browserPicker.add(researchOptionElement(researchOption),1);

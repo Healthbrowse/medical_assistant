@@ -6,6 +6,7 @@ import {requestSynthesis} from '../dist/model-client.js';
 import {openBioEndpoint,openBioModel,openBioPrompt,completeOpenBio} from '../server/openbiollm.mjs';
 import {medicalTopicIndex} from '../server/live-evidence.mjs';
 import {publicResearchInput} from '../dist/openbiollm-research.js';
+import {openWorkspace} from '../server/sqlite-workspace.mjs';
 import {workersModels} from '../server/workers-ai.mjs';
 
 const origin='https://asrivastav-healthbrowse-openbiollm.hf.space';
@@ -14,7 +15,7 @@ const staging={
  HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',CLINICIAN_MODEL_PROVIDER:'huggingface-space',
  CLINICIAN_SPACE_URL:origin,CLINICIAN_MODEL:openBioModel,HB_API_KEY:'synthetic-space-credential',
  MODEL_PROVIDER:'workers-ai',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_fixture',
- RETRIEVAL_LIVE:'off',DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})}
+ RETRIEVAL_LIVE:'off',DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({meta:{changes:1}})})})}
 };
 const assets=Object.fromEntries(['medline-topics','clinical-passages','grounded-sources','topic-list'].map(name=>
  ['/'+name+'.json',{text:readFileSync(new URL('../dist/'+name+'.json',import.meta.url),'utf8')}]));
@@ -167,6 +168,31 @@ test('server rejects explicit Space selection from both surfaces for a self-sele
  assert.ok(calls.every(c=>c.kind==='auth'));
  const result=await (await request(input)).json();assert.equal(result.model,workersModels.professional);
  assert.ok(!calls.some(c=>c.kind==='submit'));
+});
+
+test('Browser and Buddy enforce current staging approvals and revocations before inference',async t=>{
+ const DB=openWorkspace(':memory:');t.after(()=>DB.close());
+ const journal=JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url)));
+ for(const {tag} of journal.entries)DB.exec(readFileSync(new URL('../drizzle/'+tag+'.sql',import.meta.url),'utf8'));
+ const user={id:clinician.id};
+ const {request,calls}=gateway(t,{user,settings:{DB}});
+ const search={...input,browserModel:openBioModel},chat={...input,mode:'chat',buddyModel:openBioModel};
+ assert.equal((await request(search)).status,403);
+ await DB.prepare("INSERT INTO hb_clinician_access(issuer,user_id,email,status) VALUES(?,?,?,'approved')")
+  .bind(staging.SUPABASE_URL,user.id,'fixture@example.test').run();
+ for(const body of [search,chat]){
+  const response=await request(body);assert.equal(response.status,200);
+  assert.equal((await response.json()).model,openBioModel);
+ }
+ await DB.prepare("UPDATE hb_clinician_access SET status='revoked' WHERE issuer=? AND user_id=?").bind(staging.SUPABASE_URL,user.id).run();
+ const submissions=calls.filter(c=>c.kind==='submit').length;
+ for(const body of [search,chat])assert.equal((await request(body)).status,403);
+ assert.equal(calls.filter(c=>c.kind==='submit').length,submissions);
+});
+test('an unavailable verification store fails closed before retrieval or generation',async t=>{
+ const {request,calls}=gateway(t,{settings:{DB:{prepare(){throw Error('offline')}}}});
+ assert.equal((await request({...input,browserModel:openBioModel})).status,503);
+ assert.deepEqual(calls.map(c=>c.kind),['auth']);
 });
 
 test('case text, attachments, identifiers, and emergency inputs stop before provider or retrieval egress',async t=>{
