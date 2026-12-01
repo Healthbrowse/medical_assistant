@@ -3,7 +3,7 @@ import {accountRequest} from './account-client.js';
 const base='/api/me/clinician-access';
 const messages={
  none:'Request access to use OpenBioLLM in Medical Browser and Buddy.',
- pending:'Your request is awaiting review.',
+ pending:'Your request is awaiting review. A designated HealthBrowse reviewer must verify your registration before OpenBioLLM is available.',
  approved:'You have clinician research access. Open the research desk and choose Clinicians.',
  denied:'Your request was declined. You can submit corrected registration details.',
  revoked:'Your access was revoked. You can request a new review.'
@@ -27,7 +27,7 @@ export function loadClinicianPanel(host,enabled,userId){
   try{
    const state=await accountRequest(base);
    if(!root.isConnected)return;
-   notice.textContent=messages[state.status];
+   notice.textContent=state.reviewerSetupRequired?'Your request is saved. A staging administrator needs to designate another account to review it.':messages[state.status];
    if(['none','denied','revoked'].includes(state.status)){
     const form=node('form');
     form.append(node('p','Use the details on your public professional register. These are visible to HealthBrowse reviewers. Do not enter patient information.'));

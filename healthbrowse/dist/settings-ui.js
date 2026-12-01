@@ -1,11 +1,12 @@
 import {accountRequest,getAccessToken} from './account-client.js';
 import {changeAccountPassword,authErrorMessage} from './account-flows.js';
-import {readingLabel} from './account-utils.js';
+import {normalizeReadingRole} from './account-utils.js';
 export const settingsSections=['profile','security','notifications','settings','privacy','chats','saved','help'];
 export const settingsSection=hash=>({workspace:'profile',history:'chats',contact:'help',feedback:'help',deleteHistory:'privacy'}[hash.replace(/^#/,'')]|| (settingsSections.includes(hash.replace(/^#/,''))?hash.replace(/^#/,''):'profile'));
 export function passwordCriteria(password,confirmation){return {length:Array.from(password).length>=12,bytes:password.length>0&&new TextEncoder().encode(password).length<=72,match:password.length>0&&password===confirmation}}
 export function setupAccountSettings({getClient,getSession}){
  const $=id=>document.getElementById(id);let enabled=false,avatar='',originalEmail='',timezone='UTC',toastTimer;
+ let savedReadingMode;
  const message=(id,value)=>{$(id).textContent=value};
  function toast(value){clearTimeout(toastTimer);$('settingsToast').textContent=value;$('settingsToast').hidden=false;toastTimer=setTimeout(()=>$('settingsToast').hidden=true,4500)}
  function select(hash=location.hash,focus=false){
@@ -44,15 +45,24 @@ export function setupAccountSettings({getClient,getSession}){
   try{
    if(phone&&!/^\+[1-9]\d{6,14}$/.test(phone)){$('profilePhone').setAttribute('aria-invalid','true');throw Error('Enter a phone number with country code, such as +919876543210.')}
    $('profilePhone').removeAttribute('aria-invalid');
-   const {profile:data}=await accountRequest('/api/me/profile',{method:'PATCH',body:{firstName:$('firstName').value.trim(),lastName:$('lastName').value.trim(),phone,avatar}});
+   const selected=$('profileRole').value;
+   const changedMode=Boolean(selected)&&selected!==savedReadingMode;
+   const {profile:data}=await accountRequest('/api/me/profile',{method:'PATCH',body:{firstName:$('firstName').value.trim(),lastName:$('lastName').value.trim(),phone,avatar,...(changedMode?{readingMode:selected}:{})}});
    if(owner!==getSession()?.user.id)return;
-   profile(data);message('nameStatus','Profile updated successfully.');toast('Profile updated');
-  }catch(error){if(owner===getSession()?.user.id)message('nameStatus',error.message)}finally{button.disabled=false}
+   profile(data);
+   if(changedMode){$('readingMode').value=data.readingMode;sessionStorage.setItem('hb-reader',JSON.stringify(data.readingMode));}
+   message('nameStatus','Profile updated successfully.');toast('Profile updated');
+  }catch(error){if(owner===getSession()?.user.id)message('nameStatus',error.message)}finally{if(owner===getSession()?.user.id)button.disabled=false}
  };
  function editEmail(edit){$('profileEmail').disabled=!edit;$('emailEditActions').hidden=!edit;$('editEmail').hidden=edit;if(edit)$('profileEmail').focus();else {$('profileEmail').value=originalEmail;$('profileEmail').removeAttribute('aria-invalid')}}
  $('editEmail').onclick=()=>editEmail(true);$('cancelEmailEdit').onclick=()=>editEmail(false);
  $('profileEmail').oninput=()=>{$('profileEmail').setAttribute('aria-invalid',String(!$('profileEmail').validity.valid));message('emailStatus',$('profileEmail').validity.valid?'':'Enter a valid email address.')};
+ function setReadingMode(value){
+  savedReadingMode=normalizeReadingRole(value);
+  $('profileRole').value=savedReadingMode;$('profileRole').disabled=false;
+ }
  function profile(data){
+  setReadingMode(data.readingMode);$('nameForm').querySelector('button[type=submit]').disabled=false;
   const parts=(data.name||'').trim().split(/\s+/);
   $('firstName').value=data.firstName||parts[0]||'';$('lastName').value=data.lastName||(!data.firstName?parts.slice(1).join(' '):'');
   $('displayName').value=data.name||'';$('phoneCountry').value='';$('profilePhone').value=data.phone||'';avatar=data.avatar||'';paintAvatar();
@@ -61,7 +71,7 @@ export function setupAccountSettings({getClient,getSession}){
  }
  const timezones=[...new Set(['UTC',Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.('timeZone')||[])])];
  timezones.forEach(zone=>$('settingsTimezone').append(new Option(zone.replaceAll('_',' '),zone)));
- function preferences(data){timezone=data.timezone||'UTC';if(!timezones.includes(timezone))$('settingsTimezone').append(new Option(timezone,timezone));$('settingsTimezone').value=timezone;$('profileRole').value=readingLabel(data.readingMode)}
+ function preferences(data){timezone=data.timezone||'UTC';if(!timezones.includes(timezone))$('settingsTimezone').append(new Option(timezone,timezone));$('settingsTimezone').value=timezone}
  function formatTime(value){try{return new Date(value).toLocaleString(undefined,{timeZone:timezone})}catch{return 'Time unavailable'}}
  const updateStrength=()=>{
   const password=$('newPassword').value,criteria=passwordCriteria(password,$('confirmPassword').value);
@@ -101,5 +111,18 @@ export function setupAccountSettings({getClient,getSession}){
    message('exportStatus','Download prepared. Keep this file private; it contains your saved account and research data.');toast('Research data export ready');
   }catch(error){message('exportStatus',error.message)}finally{button.disabled=false}
  };
- return {profile,preferences,formatTime,toast,select,security,activate(active){enabled=active;$('settingsShell').hidden=!active;for(const id of ['chats','history'])$(id).hidden=!active;select();if(!active){avatar='';$('avatarPreview').removeAttribute('src');for(const id of ['nameForm','emailForm','changePasswordForm'])$(id).reset();$('settingsToast').hidden=true;clearTimeout(toastTimer)}}};
+ function activate(active){
+  enabled=active;savedReadingMode=undefined;
+  $('profileRole').value='';$('profileRole').disabled=true;
+  $('nameForm').querySelector('button[type=submit]').disabled=true;
+  $('settingsShell').hidden=!active;
+  for(const id of ['chats','history'])$(id).hidden=!active;
+  select();
+  if(!active){
+   avatar='';$('avatarPreview').removeAttribute('src');
+   for(const id of ['nameForm','emailForm','changePasswordForm'])$(id).reset();
+   $('settingsToast').hidden=true;clearTimeout(toastTimer);
+  }
+ }
+ return {profile,preferences,setReadingMode,formatTime,toast,select,security,activate};
 }
