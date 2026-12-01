@@ -19,6 +19,7 @@ import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
 import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
+import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
@@ -66,7 +67,7 @@ async function identity(request,env){
  if(!authConfig.configured||!base.startsWith('https://'))fail(503,'auth_unavailable','The sign-in service is not configured.');
  const res=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(8000)});
  if(!res.ok)fail(res.status===401||res.status===403?401:503,'auth_unavailable','Sign-in could not be verified.');
- const user=await res.json();if(!/^[a-f\d-]{36}$/i.test(user.id||''))fail(401,'sign_in','Invalid sign-in session.');return {id:user.id,clinician:user.app_metadata?.healthbrowse_clinician===true};
+ const user=await res.json();if(!/^[a-f\d-]{36}$/i.test(user.id||''))fail(401,'sign_in','Invalid sign-in session.');return user;
 }
 async function reserve(env,user){
  if(!env.DB)fail(503,'quota_unavailable','AI request limits are not configured.');
@@ -210,11 +211,15 @@ export async function modelAPI(request,env,assets){
   phase='authentication';
   const user=await identity(request,env);
   const researchEnabled=openBioEnabled(env);
-  if(requestedResearch&&(route!=='professional'||!user.clinician))
-   fail(403,'clinician_required','OpenBioLLM research requires a verified clinician account in clinician mode.');
-  if(requestedResearch&&!researchEnabled)fail(503,'model_not_configured','The clinician research Space is unavailable.');
   const userSelected=!!(b.browserModel||b.buddyModel);
-  const research=researchEnabled&&route==='professional'&&user.clinician&&(!userSelected||requestedResearch);
+  const checkAccess=researchEnabled&&route==='professional'&&(!userSelected||requestedResearch);
+  let research=false;
+  if(checkAccess){
+   try{research=await hasClinicianAccess(env,user)}
+   catch{fail(503,'clinician_access_unavailable','Clinician research access could not be verified.')}
+  }
+  if(requestedResearch&&!researchEnabled)fail(503,'model_not_configured','The clinician research Space is unavailable.');
+  if(requestedResearch&&!research)fail(403,'clinician_required','OpenBioLLM research requires a verified clinician account in clinician mode.');
   const clinicianQuestion=evidenceOnly?null:clinicalClarification(b);
   if(clinicianQuestion&&!research)return reply({status:'clarification',clarification:clinicianQuestion,decks:[]});
   const help=b.mode==='chat'&&!documentMode?buddyHelpAnswer(b.question):null;

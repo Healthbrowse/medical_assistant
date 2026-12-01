@@ -65,6 +65,7 @@ export function setupBuddyLayout(modelNames){
  shown.setAttribute('aria-hidden','true');
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
  const researchOption=modelNames?.researchOption;
+ const accessLink=el('a','Manage clinician access');accessLink.href='/account.html#profile';accessLink.hidden=true;
  let options=[], pinned='', previousRole='';
  try{pinned=localStorage.getItem('hb-buddy-model')||''}catch{}
  function showSelection(){
@@ -73,6 +74,7 @@ export function setupBuddyLayout(modelNames){
  }
  function setModelRole(role){
   const route=role==='Medical professional'?'professional':'general';
+  accessLink.hidden=route!=='professional'||!researchOption||researchOption.access==='verified';
   if(route===previousRole)return;
   const previousChoice=model.value;
   previousRole=route;
@@ -128,7 +130,7 @@ export function setupBuddyLayout(modelNames){
  picker.append(shown,model);
  actions.append(picker,voiceTools,send);form.append(actions);
  const progress=el('div','','buddy-progress');progress.append($('copilotHint'),$('buddyStop'));
- composer.append(consent,progress,form,footer);panel.append(composer);
+ footer.append(accessLink);composer.append(consent,progress,form,footer);panel.append(composer);
  const greeting=el('section','','buddy-empty');const greetingTitle=el('h3','A little clarity, one question at a time.');greeting.append(Object.assign(el('img'),{src:'/buddy-avatar.svg',alt:'',width:64,height:64}),greetingTitle);
  const greetingText=el('p');greeting.append(greetingText);inner.prepend(greeting);
  let active='',opener;

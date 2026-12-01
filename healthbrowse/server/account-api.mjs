@@ -1,5 +1,6 @@
 import {sessionIdFromVerifiedAccessToken} from './auth-session.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
+import {clinicianAccessAPI} from './clinician-access.mjs';
 import {workspaceAPI} from './workspace-api.mjs';
 import {saveSupport} from './support-api.mjs';
 // No service key, authorization header, contact body or feedback body is logged.
@@ -106,6 +107,8 @@ export async function accountAPI(request,env){
     const auth=await freshFetch(base+'/auth/v1/user',{headers});
     if(!auth.ok)reject(auth.status===401||auth.status===403?401:503,'The account session could not be verified.');
     const identity=await auth.json(),user=identity.id;if(!uuid.test(user||''))reject(401,'Invalid account session.');
+    if(path==='/api/me/clinician-access'||path.startsWith('/api/me/clinician-access/'))
+      return await clinicianAccessAPI(request,env,identity,jsonBody);
     if(env.DB&&['/api/feedback','/api/contact'].includes(path)){
       if(method!=='POST')return reply({error:'Use POST.'},405);
       return await saveSupport(env,identity,path.slice(5),await jsonBody(request),triageFeedback);
@@ -165,6 +168,7 @@ export async function accountAPI(request,env){
     return reply({error:'Method not supported.'},405);
   }catch(error){
     if(error instanceof ClientError)return reply({error:error.message},error.status);
+    if(new URL(request.url).pathname.startsWith('/api/me/clinician-access'))return reply({error:'Clinician access is temporarily unavailable.'},503);
     return reply({error:'Account service unavailable. If retrying contact delivery, reuse the same request ID.'},503);
   }
 }
