@@ -31,12 +31,16 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   const data=await abortable(response.json(),controller.signal);
   if(data.status==='clarification'&&data.clarification)return data;
   if(['blocked','platform'].includes(data.status)&&data.answer)return {...data,decks:[]};
+  const failedModel=data.modelFailure?.model;
+  const failureText=data.message||data.error;
+  const modelNotice=typeof failedModel==='string' && failureText
+   ? failedModel.split('/').pop()+' — '+failureText : failureText;
   const retryable=['provider_busy','rate_limited','evidence_unavailable'].includes(data.code);
   const delay=Number.isFinite(data.retryAfterSeconds)&&data.retryAfterSeconds>=0&&data.retryAfterSeconds<=604800?data.retryAfterSeconds:null;
   const retry=retryable?{retryAt:delay===null?null:Date.now()+delay*1000}:{};
   if(!response.ok||data.status==='unavailable'){
    const packet=evidencePacket(data.retrieval?.evidencePacket);
-   return {status:'unavailable',message:data.error||'AI synthesis could not finish. Source excerpts are shown below.',code:data.code,...retry,...(packet?{retrieval:{evidencePacket:packet}}:{})};
+   return {status:'unavailable',message:modelNotice||'AI synthesis could not finish. Source excerpts are shown below.',code:data.code,...retry,...(packet?{retrieval:{evidencePacket:packet}}:{})};
   }
   if(!['generated','sourced'].includes(data.status)||!data.answer||typeof data.answer!=='object'||Array.isArray(data.answer))throw Error('Invalid AI response');
   // Full reports have a version-independent shape. Browser and focused chat
@@ -48,8 +52,8 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   const routingNotice=describeFallback(data.modelFallback);
   const answer={...data.answer};
   if(routingNotice)answer.routingNotice=routingNotice;
-  if(data.status==='sourced'&&data.code==='model_timeout'&&data.message)answer.modelNotice=data.message;
-  return {...data,answer,decks:fullReport?decks:[],...retry};
+  if(data.status==='sourced' && modelNotice)answer.modelNotice=modelNotice;
+  return {...data,...(data.status==='sourced' && modelNotice?{message:modelNotice}:{}),answer,decks:fullReport?decks:[],...retry};
  }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}
  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }

@@ -89,6 +89,9 @@ export function buddyModelRoutes(env,route){
 }
 // Buddy accepts named choices only. Credentials and endpoints stay server-side.
 export function buddyEndpoint(env,choice,route){
+ if(typeof choice==='string' && choice.startsWith('@cf/')){
+  return ['general','professional'].map(role=>workersEndpoint(env,role)).find(config=>config?.model===choice)||null;
+ }
  return choice===undefined?modelEndpoint(env,route):buddyModelRoutes(env,route).get(choice)||null;
 }
 // Only expose model IDs with a configured, server-owned cited-answer endpoint.

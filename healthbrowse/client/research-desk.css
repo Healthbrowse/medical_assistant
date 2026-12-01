@@ -234,8 +234,8 @@ body.workspace { transition: color 200ms, background-color 200ms, border-color 2
 @media (max-width: 767px) {
   body.workspace,.workspace.rail-collapsed { --rail-size: 0rem; --gutter: clamp(.8rem,4vw,1.5rem); }
   .workspace .desk-utilities { min-height: 62px; justify-content: space-between; padding: .3rem var(--gutter); }
-  .mobile-brand { @apply inline-flex items-center justify-center; min-width: 48px; min-height: 48px; }
-  .desk-utilities nav { gap: .55rem; }
+  .mobile-brand { @apply inline-flex items-center; gap: .3rem; font-size: clamp(.88rem,3.9vw,1.1rem); white-space: nowrap; min-height: 48px; }
+  .desk-utilities nav { gap: clamp(.08rem,1.3vw,.55rem); }
   .desk-utilities .theme-controls button,.workspace .desk-utilities .account-avatar { width: 48px; height: 48px; }
   .utility-popup :is(a,button,select,summary) { min-height: 48px; }
   #accountMenu { max-height: calc(100dvh - 5rem); overflow-y: auto; width: min(20rem,calc(100vw - 1.6rem)); }
@@ -251,13 +251,13 @@ body.workspace { transition: color 200ms, background-color 200ms, border-color 2
   .workspace .buddy-action:enabled:hover { transform: none; background: var(--tag); color: var(--link); }
   .workspace.keyboard-open .desk-rail { display: none; }
   .workspace #main { padding: .85rem var(--gutter) calc(5rem + env(safe-area-inset-bottom)); }
-  .workspace .desk-hero { min-height: 108px; padding: 1rem; margin-bottom: .8rem; border-radius: 1rem; }
-  .desk-hero .intro { width: 73%; }
+  .workspace .desk-hero { display: grid; grid-template-columns: minmax(0,1fr) clamp(60px,20vw,110px); align-items: center; gap: .5rem; min-height: 108px; padding: clamp(.7rem,3vw,1rem); margin-bottom: .8rem; border-radius: 1rem; }
+  .desk-hero .intro { width: auto; min-width: 0; }
   .workspace .desk-hero h1 { font-size: clamp(2.55rem,8vw,3.3rem); }
   .workspace .desk-hero p { margin: .25rem 0 0; font-size: .84rem; line-height: 1.45; }
-  .hero-art { width: 27%; }
-  .hero-art img { width: 100%; max-width: 110px; height: auto; }
-  .orbit { height: 63%; }
+  .hero-art { position: relative; inset: auto; width: 100%; aspect-ratio: 1; }
+  .hero-art img { position: static; width: 92%; height: auto; max-width: 100%; }
+  .orbit { width: 96%; height: auto; aspect-ratio: 1.4; }
   .orbit-inner,.orbit-glyph { display: none; }
   .workspace .command-card { padding: .95rem; border-radius: 1rem; }
   .command-heading { display: grid; grid-template-columns: minmax(0,1fr); gap: .65rem; margin-bottom: .8rem; }
