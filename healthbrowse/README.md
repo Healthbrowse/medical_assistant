@@ -4,7 +4,18 @@ HealthBrowse is an educational research browser with two reading modes. General 
 
 **17 November 2026 architecture decision:** React JS frontend and FastAPI backend are the selected migration target. The running browser still uses the JavaScript/Worker implementation below. See the [AAI-590 capstone plan](docs/capstone/README.md), [migration architecture](docs/capstone/ARCHITECTURE.md) and [setup guide](../setup.md). This documentation update does not complete the migration or a new training run.
 
-The DeepSeek profile routes General to `deepseek-ai/DeepSeek-R1-Distill-Llama-8B`, Clinicians to `deepseek-ai/DeepSeek-R1-Distill-Qwen-32B`, and medical search planning to `deepseek-ai/DeepSeek-V3.2`. The audience model checks generated claims against the retrieved passages in a second call. The server verifies publication identities, resolves citations and returns source excerpts or evidence gaps when synthesis is unavailable. Model availability depends on the serving provider and account. [Configuration, evidence API and acceptance checks](docs/model-integration.md)
+The production Worker defaults to **Sarvam Flash** (`deepseekv4.1-flash-1017`) for both Browser and Buddy. Set `SARVAM_API_KEY` as a runtime secret on the production Worker. Readers can choose Workers AI Gemma or Qwen in the Browser and the corresponding audience model in Buddy when the Workers AI binding is available. Groq GPT-OSS is available with its own key. The production catalog retires the older Hugging Face DeepSeek R1/V3 routes. The server checks each generated claim against retrieved passages and resolves its citations. Readers can inspect source excerpts when generation or verification fails. [Sarvam chat API](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2)
+
+### Biomedical models for Buddy
+
+| Model ID to serve | Worker endpoint variable | Worker secret |
+| --- | --- | --- |
+| `EPFLiGHT/Apertus-8B-MeditronFO` | `MEDITRON_APERTUS_URL` | `MEDITRON_APERTUS_API_KEY` |
+| `EPFLiGHT/EuroLLM-9B-MeditronFO` | `MEDITRON_EUROLLM_URL` | `MEDITRON_EUROLLM_API_KEY` |
+
+Each URL points to an operator-managed HTTPS endpoint ending in `/v1/chat/completions`. It must accept Bearer authentication and OpenAI-compatible strict JSON-schema requests, and return the exact model ID shown above. A shared gateway may serve both IDs. Configure each model on the production Worker to make it selectable in Buddy. Both reading modes use the selected model for generation and a second pass for checking source support. The model picker indicates configuration. To establish availability, run one signed-in Buddy question and check the returned model and citations.
+
+Both medical models have Apache 2.0 weights and can run on your own hardware. Hosted inference costs depend on your endpoint. Evaluate medical accuracy on representative questions before using either model in clinical work. [Apertus model card](https://huggingface.co/EPFLiGHT/Apertus-8B-MeditronFO) · [EuroLLM model card](https://huggingface.co/EPFLiGHT/EuroLLM-9B-MeditronFO)
 
 The browser and Buddy show citations alongside answers. The authenticated evidence API exposes the executed searches, verified records and evidence gaps. The independent Llama/QLoRA research lab has its own training and evaluation workflow. [Medical Model Lab notebook](https://github.com/abby2395/medical_chatbot/blob/research/healthbrowse-medical-model/healthbrowse_model_lab/notebooks/HealthBrowse_Medical_Model_Lab.ipynb)
 
@@ -41,6 +52,14 @@ Europe PMC retrieval now includes eligible CC BY/CC0 open-access full text. A se
 Educational searches explain the requested concept in everyday language for General readers and in clinical and educational terms for Clinicians. Buddy can expand on the answer using the cited evidence. Licensed textbook illustrations include original-source links and alt text. The Help menu opens Feedback at `/feedback.html` and Contact us at `/contact.html`. [Educational visuals and support](docs/education-and-support.md)
 
 ## Automated response QA
+
+With Python Playwright and Chromium installed, run the Browser and Buddy regression from this directory:
+
+```sh
+python qa/general-playwright.py --models flash,meditron-apertus,meditron-eurollm --case daily-bp --case heart-attack
+```
+
+The default run uses simulated model responses and the real UI, authentication fixture, source retrieval and citation checks. Add `--live --max-calls 4` with the provider credentials in the test environment for a bounded inference check. Medical specialist profiles run only on Buddy.
 
 The [dual-persona QA bot](docs/QA_BOT.md) checks both audiences, clinical report sections, Buddy follow-ups, citations, safety handling and response timing. Run `npm run qa:bot -- --limit=4` for the initial four public-example cases.
 

@@ -17,7 +17,7 @@ test('disease and document domains remain stable and Buddy stays in depth withou
  const evidence={sources:[{sourceType:'foundational medical education',deck:0,text:'An example.'}]};
  assert.equal(learningDecks(evidence,{question:'What is leukemia?',topic:'Leukemia'}, {sources:[{title:'Leukemia · MedlinePlus'}]}),evidence);assert.equal(learningDecks({...evidence,documentMode:true},{},null).learningMode,undefined);
  const input={role:'General reader',topic:'bilirubin',question:'Explain how the liver processes it.',mode:'chat',deck:2},e=learningDecks(addEducation(null,educationEvidence(assets,{...input,question:'What is bilirubin?'}),input),input,null),p=prepareCited(input,e);
- assert.deepEqual(Object.keys(p.schema.properties),['answer']);assert.match(p.messages[0].content,/2–4 short paragraphs/);
+ assert.deepEqual(Object.keys(p.schema.properties),['answer']);assert.match(p.messages[0].content,/up to six distinct, source-supported points/);
 });
 
 test('Buddy keeps diabetes subtypes in disease decks and returns a cited excerpt for each supported section',()=>{
