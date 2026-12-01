@@ -88,7 +88,9 @@ function updateResearchOption(){
  updateModelHint();
 }
 function updateModelHint(){
- $('modelChoice').textContent=browserPicker.selectedOptions[0].text;
+ const selected=browserPicker.selectedOptions[0];
+ $('modelChoice').textContent=selected.value&&selected.value===researchOption?.id?'OpenBioLLM-8B':selected.text;
+ $('browserModelMenu').querySelector('summary').title='Browser model · '+selected.text;
  $('browserModelHint').textContent=browserPicker.options.length===1?'Only automatic routing is configured.':
   (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':researchOption?.access==='verified'&&professionalRole(role)?'Automatic uses OpenBioLLM for public clinician research questions.':'Automatic follows your reading mode and can use a backup.')+
   ' Changing this setting regenerates the open medical answer.';

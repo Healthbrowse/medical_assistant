@@ -87,7 +87,7 @@ export function renderClinicalSynthesis(parent, answer = {}, renderCheck, onRetr
   report.append(section);
  }
  renderFollowUps(report,answer.followUpQuestions);
- renderAnswerFooter(report,answer,onRetry);
  if(answer.clinicalInteraction)renderClinicalResponseExtras(report,answer);
  parent.append(report);
+ renderAnswerFooter(parent,answer,onRetry);
 }

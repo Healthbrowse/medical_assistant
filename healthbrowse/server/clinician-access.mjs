@@ -11,17 +11,7 @@ const ownStatus='SELECT status,revision FROM hb_clinician_access WHERE issuer=? 
 function store(env){
  const db=env.DB?.withSession?.('first-primary')??env.DB;
  const issuer=resolveAuthConfig(env).url;
- async function query(sql,params,action){
-  const execute=()=>db.prepare(sql).bind(issuer,...params)[action]();
-  try{return await execute()}
-  catch(error){
-   // New Previews may receive traffic before migrations run. Use the tracked,
-   // idempotent migration and retry once, only when this table is missing.
-   if(typeof HEALTHBROWSE_CLINICIAN_SCHEMA!=='string'||!String(error?.message).includes('no such table: hb_clinician_access'))throw error;
-   await db.prepare(HEALTHBROWSE_CLINICIAN_SCHEMA).bind().run();
-   return execute();
-  }
- }
+ const query=(sql,params,action)=>db.prepare(sql).bind(issuer,...params)[action]();
  return {query,read:userId=>query(ownStatus,[userId],'first')};
 }
 
@@ -35,7 +25,7 @@ export async function hasClinicianAccess(env,user){
  return effectiveStatus(await store(env).read(user.id),user)==='approved';
 }
 
-async function currentAccess(db,user,reviewer){
+async function currentAccess(db,user,reviewer,reviewers){
  let row=await db.read(user.id);
  // Import existing grants into the review roster. A local decision always wins.
  if(!row&&user.app_metadata?.healthbrowse_clinician===true){
@@ -45,7 +35,9 @@ async function currentAccess(db,user,reviewer){
   await db.query("DELETE FROM hb_clinician_access WHERE issuer=? AND user_id=? AND status='legacy'",[user.id],'run');
   row=await db.read(user.id);
  }
- return reply({status:effectiveStatus(row,user),revision:row?.revision??0,reviewer});
+ const status=effectiveStatus(row,user);
+ const needsReviewer=status==='pending'&&!reviewers.some(id=>id!==user.id.toLowerCase());
+ return reply({status,revision:row?.revision??0,reviewer,...(needsReviewer?{reviewerSetupRequired:true}:{})});
 }
 
 function validField(value,max){
@@ -102,10 +94,11 @@ async function recordDecision(db,reviewer,target,body){
 export async function clinicianAccessAPI(request,env,user,readBody){
  if(!openBioEnabled(env))return problem(404,'Clinician research is unavailable here.');
  const {pathname,searchParams}=new URL(request.url);
- const reviewer=(env.CLINICIAN_REVIEWER_IDS||'').toLowerCase().split(',').some(id=>id.trim()===user.id.toLowerCase());
+ const reviewers=(env.CLINICIAN_REVIEWER_IDS||'').toLowerCase().split(',').map(id=>id.trim()).filter(id=>uuid.test(id));
+ const reviewer=reviewers.includes(user.id.toLowerCase());
  const db=store(env);
  if(pathname===base){
-  if(request.method==='GET')return currentAccess(db,user,reviewer);
+  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers);
   if(request.method==='POST')return apply(db,user,await readBody(request),reviewer);
   return problem(405,'Method not supported.');
  }

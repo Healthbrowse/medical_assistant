@@ -19,6 +19,7 @@ import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
 import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
+import {prepareStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice} from '../dist/openbiollm-research.js';
@@ -212,6 +213,8 @@ export async function modelAPI(request,env,assets){
   const user=await identity(request,env);
   const researchEnabled=openBioEnabled(env);
   const userSelected=!!(b.browserModel||b.buddyModel);
+  phase='quota';
+  await prepareStagingWorkspace(env);
   const checkAccess=researchEnabled&&route==='professional'&&(!userSelected||requestedResearch);
   let research=false;
   if(checkAccess){

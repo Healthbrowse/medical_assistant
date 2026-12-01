@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {stagingMigrations} from '../scripts/staging-schema.mjs';
 import {accountAPI} from '../server/account-api.mjs';
 import {hasClinicianAccess} from '../server/clinician-access.mjs';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
@@ -98,7 +99,7 @@ test('shared Supabase legacy grants, local overrides and Auth project isolation'
 });
 
 test('review lists page by stable account ID and a missing reviewer binding grants no review rights',async t=>{
- const {DB,env,call}=fixture(t);
+ const {DB,env,call,state}=fixture(t);
  for(let i=1;i<=26;i++){
   const id='aaaaaaaa-aaaa-4aaa-8aaa-'+String(i).padStart(12,'0');
   await DB.prepare("INSERT INTO hb_clinician_access(issuer,user_id,email,status) VALUES(?,?,?,'pending')").bind(settings.SUPABASE_URL,id,'demo@example.test').run();
@@ -108,8 +109,13 @@ test('review lists page by stable account ID and a missing reviewer binding gran
  const last=await (await call('reviewer','/reviews?after='+first.next)).json();
  assert.equal(last.items.length,1);assert.equal(last.next,null);
  assert.equal(new Set([...first.items,...last.items].map(row=>row.id)).size,26);
- env.CLINICIAN_REVIEWER_IDS='';
- assert.equal((await call('reviewer','/reviews')).status,403);
+ await call('applicant','',details);
+ assert.equal((await state('applicant')).reviewerSetupRequired,undefined);
+ for(const ids of ['',people.applicant.id,'invalid']){
+  env.CLINICIAN_REVIEWER_IDS=ids;
+  assert.equal((await state('applicant')).reviewerSetupRequired,true);
+  assert.equal((await call('reviewer','/reviews')).status,403);
+ }
 });
 
 test('the bundled access handler provisions an empty staging D1 database on first use in workerd',async t=>{
@@ -117,7 +123,7 @@ test('the bundled access handler provisions an empty staging D1 database on firs
  const {Miniflare,Response:RuntimeResponse}=await import('miniflare');
  const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:
   "import {accountAPI} from './server/account-api.mjs';export default {fetch:accountAPI};"},
-  define:{HEALTHBROWSE_CLINICIAN_SCHEMA:JSON.stringify(migration)},bundle:true,format:'esm',write:false});
+  define:{HEALTHBROWSE_STAGING_MIGRATIONS:JSON.stringify(await stagingMigrations())},bundle:true,format:'esm',write:false});
  const mf=new Miniflare({modules:true,script:outputFiles[0].text,compatibilityDate:'2026-08-06',cf:false,
   d1Databases:['DB'],bindings:settings,outboundService:async req=>{
    assert.equal(req.url,settings.SUPABASE_URL+'/auth/v1/user');
