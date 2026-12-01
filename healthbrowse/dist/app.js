@@ -7,6 +7,7 @@ import {setupAttachments,clearAttachments} from './attachments.js';
 import {researchResources} from './research-resources.js';
 import {publicResearchInput,researchTopicNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
+import {researchOptionElement} from './clinician-model-option.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
 import {notifySafety} from './safety-notification.js';
 import {personalDiagnosisNotice} from './safety-policy.js';
@@ -57,7 +58,10 @@ let responseMode='medical',generalResult=null,displayedEvidence=null;
 let synthesis=null,synthesisController=null,aiRequested=false;
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
-const researchModel=publicConfig?.clinicianResearchModel;
+const researchOption=publicConfig?.researchOption;
+// Automatic can still resolve to the clinician route on the server if the
+// UI's identity lookup failed. Keep its public-topic privacy checks in place.
+const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
@@ -70,22 +74,22 @@ for(const id of publicConfig?.browserModels||[]){
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
- if(saved && saved!==researchModel){
+ if(saved && saved!==researchOption?.id){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
 }catch{}
 function updateResearchOption(){
- if(!researchModel)return;
- const option=[...browserPicker.options].find(item=>item.value===researchModel);
- if(professionalRole(role)&&!option)browserPicker.add(new Option(researchModel+' · research only',researchModel));
- if(!professionalRole(role)&&option){if(browserPicker.value===researchModel)browserPicker.value='';option.remove()}
+ if(!researchOption)return;
+ const option=[...browserPicker.options].find(item=>item.value===researchOption.id);
+ if(professionalRole(role)&&!option)browserPicker.add(researchOptionElement(researchOption),1);
+ if(!professionalRole(role)&&option){if(browserPicker.value===researchOption.id)browserPicker.value='';option.remove()}
  updateModelHint();
 }
 function updateModelHint(){
  $('modelChoice').textContent=browserPicker.selectedOptions[0].text;
  $('browserModelHint').textContent=browserPicker.options.length===1?'Only automatic routing is configured.':
-  (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':researchModel&&professionalRole(role)?'Automatic uses OpenBioLLM for public clinician research questions.':'Automatic follows your reading mode and can use a backup.')+
+  (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':researchOption?.access==='verified'&&professionalRole(role)?'Automatic uses OpenBioLLM for public clinician research questions.':'Automatic follows your reading mode and can use a backup.')+
   ' Changing this setting regenerates the open medical answer.';
 }
 updateModelHint();
@@ -139,7 +143,7 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
-const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchModel}});
+const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchOption}});
 setupAttachments();
 const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}
