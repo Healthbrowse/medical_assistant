@@ -81,9 +81,9 @@ function fixture(t,config={}){
  return {calls,call,fail(status){failStatus=status},wrongModel(){wrongModel=true}};
 }
 
-test('the branch Preview defaults to Flash for Browser and Buddy in both reading modes',async t=>{
- const {previews}=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
- const runtime={...previews.vars,SARVAM_API_KEY:key};
+for(const target of ['production','staging','preview'])test(target+' defaults to Flash for Browser and Buddy in both reading modes',async t=>{
+ const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const runtime={...({production:config,staging:config.env.staging,preview:config.previews})[target].vars,SARVAM_API_KEY:key};
  assert.equal(modelStatus(runtime).provider,'sarvam');
  assert.equal(buddyModelNames(runtime).preferred,'sarvam');
  const f=fixture(t,runtime);
@@ -144,3 +144,56 @@ test('the API rejects unavailable named Sarvam choices and unrequested returned 
  assert.equal(result.answer.generation,undefined);
  assert.equal(f.calls.length,1);
 });
+
+test('production hides retired routes even if old credentials and the AI binding are present',()=>{
+ const {vars}=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const production={...env,...vars,AI:{run(){}},MEDITRON_APERTUS_API_KEY:'only-a-key'};
+ assert.deepEqual([...browserModelRoutes(production).keys()],[SARVAM_FLASH_MODEL,'@cf/google/gemma-4-26b-a4b-it','@cf/qwen/qwen3.8-27b','openai/gpt-oss-120b']);
+ const choices=buddyModelNames(production);
+ assert.equal(choices.general,null);
+ assert.deepEqual(choices.workers,{general:'@cf/google/gemma-4-26b-a4b-it',professional:'@cf/qwen/qwen3.8-27b'});
+ assert.equal(choices['meditron-apertus'],undefined);
+ assert.equal(choices.preferred,'sarvam');
+});
+
+for(const [choice,model,setting] of [
+ ['meditron-apertus','EPFLiGHT/Apertus-8B-MeditronFO','MEDITRON_APERTUS'],
+ ['meditron-eurollm','EPFLiGHT/EuroLLM-9B-MeditronFO','MEDITRON_EUROLLM']
+]){
+ test(choice+' uses its dedicated endpoint for cited Buddy generation and review',async t=>{
+  const url='https://inference.example/v1/chat/completions',calls=[];
+  const runtime={...env,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',
+   DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})},
+   [setting+'_URL']:url,[setting+'_API_KEY']:'specialist-test-only'};
+  let mismatch=false;
+  t.mock.method(globalThis,'fetch',async(destination,options)=>{
+   if(destination==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
+   assert.equal(destination,url);assert.equal(options.redirect,'manual');
+   assert.equal(options.headers.Authorization,'Bearer specialist-test-only');
+   const body=JSON.parse(options.body),payload=JSON.parse(body.messages[1].content);
+   assert.equal(body.model,model);calls.push(body);
+   const schema=body.response_format.json_schema.schema.properties;
+   const source=payload.evidence?.[0];
+   const output=payload.claims?{checks:payload.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,
+    ...(schema.checks.items.properties.quotes?{quotes:c.sources.map(id=>payload.sources.find(s=>s.id===id).text)}:{})}))}
+    :{answer:[{text:source.text.split(/(?<=[.!?])\s+/)[0],sources:[source.id],...(schema.answer.items.properties.section?{section:'synthesis'}:{})}],...(payload.deckEvidence?{deckClaims:[]}:{})};
+   return Response.json({model:mismatch?'unexpected-model':model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(output)}}]});
+  });
+  const run=role=>modelAPI(new Request('https://site.test/api/ai/answer',{method:'POST',
+   headers:{'Content-Type':'application/json',Authorization:'Bearer test-session-token'},
+   body:JSON.stringify({...input,mode:'chat',role,buddyModel:choice})}),runtime,assets).then(response=>response.json());
+  assert.deepEqual(buddyModelNames(runtime)[choice],{general:model,professional:model});
+  assert.equal(browserModelRoutes(runtime).has(model),false);
+  for(const role of ['General','Clinicians']){
+   const result=await run(role);
+   assert.equal(result.status,'generated');assert.equal(result.model,model);assert.equal(result.reviewModel,model);
+   assert.ok(result.answer.blocks.some(block=>block.references?.some(ref=>ref.url&&ref.quote)));
+   assert.equal(calls.length,2);
+   assert.match(calls[0].messages[0].content,role==='General'?/everyday words/:/clinical interpretation first/);
+   assert.doesNotMatch(JSON.stringify(result),/specialist-test-only/);calls.length=0;
+  }
+  mismatch=true;
+  const result=await run('General');assert.notEqual(result.status,'generated');assert.equal(calls.length,1);
+  assert.equal(buddyModelNames({...runtime,[setting+'_URL']:'http://wrong.example/v1/chat/completions'})[choice],undefined);
+ });
+}

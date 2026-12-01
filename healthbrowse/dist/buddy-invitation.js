@@ -34,3 +34,24 @@ export function invitationChoices(turn, choices, general, role) {
     return [{...choice,label}];
   });
 }
+
+export function buddyEvidenceChoices(topic, question, role) {
+  const subject=String(topic||'').trim();
+  if(!subject||subject.length>100||!/[a-z]{2}/i.test(subject)||/[?!.]$/.test(subject))return null;
+  const clinical=roleIndex(role)===1;
+  const options=clinical?[
+    ['Clinical features','What are the clinical features of '],
+    ['Diagnostic approach','What is the diagnostic approach to '],
+    ['Management evidence','What is the evidence for managing '],
+    ['Evidence limitations','What limitations are reported in studies of ']
+  ]:[
+    ['What it means','What is '],
+    ['Common signs and symptoms','What are the symptoms of '],
+    ['How it is checked','How do clinicians test for '],
+    ['Care and next steps','What are common care options for ']
+  ];
+  const normalize=text=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const choices=options.map(([label,prefix])=>({label,query:prefix+subject+'?'}))
+    .filter(choice=>normalize(choice.query)!==normalize(question));
+  return {title:'Which part of '+subject+' would you like to explore?',text:'Choose a narrower question so Buddy can look for more specific sources.',choices,allowEdit:true};
+}

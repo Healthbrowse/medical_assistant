@@ -5,11 +5,10 @@
     try { return localStorage.getItem(key); } catch { return null; }
   }
   let preference = saved();
-  if(preference===null&&matchMedia('(max-width: 640px)').matches)preference='dark';
   function apply() {
     const dark = preference === 'dark' || (preference !== 'light' && media.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() || (dark ? '#121820' : '#f8f9f3'));
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B1211' : '#F8FAF9');
     document.querySelectorAll('[data-mode]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.mode === (dark ? 'dark' : 'light')));
     });

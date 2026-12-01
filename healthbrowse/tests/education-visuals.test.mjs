@@ -44,3 +44,14 @@ test('frequently requested diagrams retain their citations and serve real bundle
  }
  assert.equal(network.mock.callCount(),0);
 });
+
+test('Buddy includes attributed anatomy illustrations where appropriate and leaves documents alone',()=>{
+ for(const role of ['General reader','Medical professional']){
+  for(const question of ['Show the chambers of the heart','How does the heart pump blood?']){
+   const figure=educationalVisual(assets,{mode:'chat',role,topic:'Heart',question});
+   assert.ok(figure.alt&&figure.attribution&&figure.license&&figure.licenseUrl&&figure.sourceUrl);
+  }
+  assert.equal(educationalVisual(assets,{mode:'chat',role,topic:'Heart',question:'What questions should I ask at my appointment?'}),null);
+  assert.equal(educationalVisual(assets,{mode:'chat',role,topic:'Heart',question:'Show the chambers of the heart',attachments:[{}]}),null);
+ }
+});

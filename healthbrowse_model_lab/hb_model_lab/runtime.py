@@ -39,11 +39,11 @@ def adapter_manifest(adapter, config, allow_smoke=False):
     return manifest
 
 class ModelRunner:
-    def __init__(self, config_path, adapter=None, baseline=False):
+    def __init__(self, config_path, adapter=None, baseline=False, *, allow_smoke=False):
         if not adapter and not baseline:
             raise ValueError('Select an adapter or explicitly request the unmodified base-model baseline')
         self.config = c = load_config(config_path)
-        self.manifest = adapter_manifest(adapter, c) if adapter else None
+        self.manifest = adapter_manifest(adapter, c, allow_smoke=allow_smoke) if adapter else None
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
         if not torch.cuda.is_available():

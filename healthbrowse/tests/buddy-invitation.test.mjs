@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {invitationTopic,invitationReply,invitationChoices} from '../dist/buddy-invitation.js';
+import {invitationTopic,invitationReply,invitationChoices,buddyEvidenceChoices} from '../dist/buddy-invitation.js';
 import {roleQuestions} from '../dist/reading-profiles.js';
 
 const cited = {text:'Example passage',references:[{id:'S1',url:'https://medlineplus.gov/leukemia.html'}]};
@@ -32,4 +32,13 @@ test('offered choices use the audience and the contributions with cited coverage
     assert.ok(invitationChoices({deck:2},choices,false,role).every(choice=>choice.deck!==2));
   }
   assert.ok(invitationChoices({},[],true).every(choice=>!choice.deck&&choice.prompt));
+});
+
+test('a narrower follow-up includes the named topic, respects the audience and avoids repeating the failed question',()=>{
+  const general=buddyEvidenceChoices('Leukemia','What is Leukemia?','General reader');
+  assert.deepEqual(general.choices.map(choice=>choice.label),['Common signs and symptoms','How it is checked','Care and next steps']);
+  assert.ok(general.choices.every(choice=>choice.query.includes('Leukemia')));
+  const clinical=buddyEvidenceChoices('Leukemia','What is the diagnostic approach to Leukemia?','Medical professional');
+  assert.deepEqual(clinical.choices.map(choice=>choice.label),['Clinical features','Management evidence','Evidence limitations']);
+  assert.equal(buddyEvidenceChoices('','Tell me more','General reader'),null);
 });

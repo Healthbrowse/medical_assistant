@@ -29,6 +29,23 @@ test('explicit Buddy model failures never invoke an alternate provider',async t=
  }
 });
 
+test('named Workers models stay pinned in both audiences on Browser and Buddy even during provider failure',async t=>{
+ let calls=[];
+ const AI={async run(model){calls.push(model);return new Response(null,{status:503})}};
+ t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'https://auth.example/auth/v1/user');return Response.json({id:'11111111-1111-4111-8111-111111111111'});
+ });
+ for(const model of [workersModels.general,workersModels.professional]){
+  for(const role of ['General','Clinicians']){
+   for(const mode of ['search','chat']){
+    const selected=mode==='chat'?{buddyModel:model}:{browserModel:model};
+    const body=await (await call({...input,role,mode,deck:mode==='chat'?1:0,...selected},{...env,AI})).json();
+    assert.deepEqual(calls.splice(0),[model]);
+    assert.notEqual(body.status,'generated');assert.equal(body.modelFallback,undefined);
+   }
+  }
+ }
+});
 test('stale Buddy selections fail before authentication or billable inference',async t=>{
  t.mock.method(globalThis,'fetch',()=>assert.fail('Unavailable choice must not call a provider'));
  const response=await call({...input,buddyModel:'deepseek'},{...env,HF_TOKEN:''});

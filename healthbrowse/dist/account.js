@@ -1,3 +1,4 @@
+import {authStorageKey} from './session-storage.js';
 import {setupAccountSettings} from './settings-ui.js';
 import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,completeAuthCallback,authErrorMessage,requestEmailChange} from './account-flows.js';
 import {accountRequest,getAuthClient,clearResearchSession} from './account-client.js';
@@ -152,7 +153,10 @@ $('authForm').onsubmit=async e=>{
   try{
     if(challenge){
       const kind=challenge.kind;
-      session=await confirmEmailChallenge(client.auth,challenge,$('code').value);challenge=null;$('code').value='';
+      if(kind==='recovery')sessionStorage.setItem('hb-account-recovery','1');
+      try{session=await confirmEmailChallenge(client.auth,challenge,$('code').value)}
+      catch(error){if(kind==='recovery')sessionStorage.removeItem('hb-account-recovery');throw error}
+      challenge=null;$('code').value='';
       if(kind==='recovery'){recovering=true;sessionStorage.setItem('hb-account-recovery','1');status('authStatus','Code verified. Choose a new password.')}
     }else if(recovering){
       await updateRecoveredPassword(client.auth,password);await finishRecovery();
@@ -236,7 +240,14 @@ async function init(){
     client=await getAuthClient();
     const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1));
     if(url.searchParams.has('code')||url.searchParams.has('error')||fragment.has('error'))history.replaceState(null,'',url.pathname);
-    const callback=await completeAuthCallback(client.auth,url);
+    const flowId=url.searchParams.get('sb_flow_id');
+    const verifierKey=authStorageKey+(flowId?'-flow-'+flowId:'')+'-code-verifier';
+    const recoveryCallback=url.searchParams.has('code')&&(url.searchParams.get('flow')==='recovery'||
+      /\/recovery"?$/.test(sessionStorage.getItem(verifierKey)||''));
+    if(recoveryCallback)sessionStorage.setItem('hb-account-recovery','1');
+    let callback;
+    try{callback=await completeAuthCallback(client.auth,url)}
+    catch(error){if(recoveryCallback)sessionStorage.removeItem('hb-account-recovery');throw error}
     if(callback&&sessionStorage.getItem('hb-email-change')){sessionStorage.removeItem('hb-email-change');history.replaceState(null,'','/account.html#profile')}
     if(callback?.recovering){recovering=true;sessionStorage.setItem('hb-account-recovery','1')}
     session=checked(await client.auth.getSession()).session;

@@ -17,7 +17,7 @@ import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedRev
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
@@ -35,6 +35,7 @@ export function retryDelay(value,now=Date.now()){
  const raw=value.trim();const seconds=/^\d+(?:\.\d+)?$/.test(raw)?Number(raw):(Date.parse(raw)-now)/1000;
  return Number.isFinite(seconds)&&seconds>=0&&seconds<=604800?Math.ceil(seconds):undefined;
 }
+const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',...Object.values(workersModels),...Object.keys(medicalBuddyModels)]);
 export function modelStatus(env){
  const roleModels=usesRoleModels(env);
  function routeStatus(route){
@@ -116,7 +117,8 @@ async function requestCompletion(config,messages,signal,maxTokens,schema,validat
   const reported=typeof data?.model==='string'?data.model.toLowerCase():'';
   if(reported!==config.model.toLowerCase()&&reported!==wireModel.toLowerCase())throw new CompletionError('provider_model_mismatch');
  }
- if(hostedRetry||deepseek||config.protocol==='groq-cited-v1'||validateBackup)return {response:res,value:readStructuredResult(data,config.model,schema)};
+ if(config.protocol===medicalProtocol&&data.model!==config.model)throw new CompletionError('provider_model_mismatch');
+ if(hostedRetry||deepseek||config.protocol===medicalProtocol||config.protocol==='groq-cited-v1'||validateBackup)return {response:res,value:readStructuredResult(data,config.model,schema)};
  const content=data.choices?.[0]?.message?.content;
  if(data.choices?.[0]?.finish_reason==='length'||typeof content!=='string')throw Error('Incomplete model response');
  return {response:res,value:JSON.parse(content.replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''))};
@@ -126,6 +128,7 @@ async function checkedCompletion(primary,backup,messages,signal,maxTokens,schema
   abortable(requestCompletion(config,messages,attemptSignal,maxTokens,schema,validateModel||config===backup),attemptSignal),onFallback),signal);
  const {response:res,config}=result;
  if(!res.ok){
+  if(config.protocol===workersProtocol && [408,504].includes(res.status))throw new DOMException('Workers AI request timed out','TimeoutError');
   if(res.status===401||res.status===403)fail(503,'provider_access','The AI provider rejected access. The site owner must check the token and model access.');
   if(res.status===402)fail(503,'provider_credits','AI provider credits are unavailable. Showing source excerpts instead.');
   if(res.status===429)fail(503,'provider_busy','The AI service has reached a usage limit. '+(config.protocol==='groq-cited-v1'?'The reading modes share this provider quota. ':'')+'Cited source excerpts remain available.',retryDelay(res.headers.get('retry-after')));
@@ -150,7 +153,7 @@ export async function modelAPI(request,env,assets){
   if(!request.headers.get('content-type')?.startsWith('application/json'))fail(415,'body','Use JSON.');
   let b;try{b=await boundedJSON(request.body,450000)}catch{fail(400,'body','Invalid or oversized question or document.')}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['topic','question','role','mode','deck','history','searchQuery','browserContext','attachments','buddyModel','browserModel','clinicalContext'].includes(k)))fail(400,'body','Unexpected input.');
-  if(b.buddyModel!==undefined&&(b.mode!=='chat'||!['deepseek','groq','workers-ai','sarvam'].includes(b.buddyModel)))
+  if(b.buddyModel!==undefined&&(b.mode!=='chat'||(!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,'general'))))
    fail(400,'body','Choose a supported model for Buddy chat.');
   const selectedBrowserModel=b.browserModel===undefined?null:browserModelRoutes(env).get(b.browserModel);
   if(b.browserModel!==undefined&&(b.mode!=='search'||evidenceOnly||!selectedBrowserModel))
@@ -165,7 +168,7 @@ export async function modelAPI(request,env,assets){
   if(documentMode){try{validateDocuments(b.attachments)}catch(error){fail(400,'document_input',error.message)}}
   else if(JSON.stringify(b).length>12000)fail(400,'body','Invalid or oversized question.');
   if(typeof b.topic!=='string'||b.topic.length>160||typeof b.question!=='string'||!b.question.trim()||b.question.length>1600||!isReadingRole(b.role)||!['search','chat'].includes(b.mode)||!Number.isInteger(b.deck)||b.deck<0||b.deck>6)fail(400,'body','Check the topic, question and reading mode.');
-  if(b.buddyModel!==undefined&&!buddyModelRoutes(env,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general').has(b.buddyModel))
+  if(b.buddyModel!==undefined&&!buddyEndpoint(env,b.buddyModel,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general'))
    fail(400,'buddy_model_unavailable','The selected Buddy model is no longer configured. Choose an available model.');
   if(b.history!==undefined&&(!Array.isArray(b.history)||b.history.length>4||b.history.some(q=>typeof q!=='string'||q.length>1600)))fail(400,'body','Invalid follow-up context.');
   if(b.searchQuery!==undefined&&(typeof b.searchQuery!=='string'||b.searchQuery.length>1600))fail(400,'body','Invalid browser context.');
@@ -291,7 +294,14 @@ export async function modelAPI(request,env,assets){
    // review and an actual provider failure inside the existing request deadline.
    const primaryWait=config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
    phase='generation';attemptedModel=config.model;
-   const draft=await checkedCompletion(primary,backup,prepared.messages,signal,prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
+   // Without a backup the failover helper uses its caller's signal for the whole attempt.
+   const workersOnly=config.protocol===workersProtocol && !backup;
+   // A pinned Buddy model can spend more time writing than an automatic route
+   // that reserves time for failover. The 24s chat deadline still covers retrieval and review.
+   const generationSignal=workersOnly
+    ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?16000:primaryWait)])
+    :signal;
+   const draft=await checkedCompletion(primary,backup,prepared.messages,generationSignal,prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
    const clinicalBrowser=b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
    const check=prepareCitedReview(draft.value,prepared,b,{sentenceReferences:clinicalBrowser});
@@ -302,9 +312,10 @@ export async function modelAPI(request,env,assets){
    let review=null;
    if(check.claims.length){
     attemptedModel=reviewAt.model;
-    // Clinical Browser search used the 35-second generation allowance a second time here.
-    // Give Qwen the first review attempt, then share the remaining time with the backup.
-    const reviewSignal=clinicalBrowser?AbortSignal.any([signal,AbortSignal.timeout(20000)]):signal;
+    // The review has its own ceiling and still respects the overall deadline.
+    const reviewSignal=clinicalBrowser||workersOnly
+     ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?8000:20000)])
+     :signal;
     const attemptMs=clinicalBrowser?8000:quickChat?Math.max(1,Math.min(primaryWait,budget-(Date.now()-started)-3500)):primaryWait;
     review=await checkedCompletion(reviewAt,backup,check.messages,reviewSignal,check.maxTokens,check.schema,userSelected,recordFallback,attemptMs);
    }

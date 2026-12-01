@@ -103,9 +103,11 @@ test('Workers AI picker follows the reading role and retains an explicit DeepSee
  const {form}=fixture(t);
  const names={general:'DeepSeek 8B',professional:'DeepSeek 32B',groq:'GPT-OSS',preferred:'workers-ai',workers:{general:'@cf/google/gemma-4-26b-a4b-it',professional:'@cf/qwen/qwen3.8-27b'}};
  const layout=setupBuddyLayout(names),select=form.querySelector('#buddyModel');
- assert.deepEqual(select.children.map(option=>option.value),['workers-ai','deepseek','groq']);
- assert.equal(select.value,'workers-ai');assert.equal(select.title,names.workers.general);
+ assert.deepEqual(select.children.map(option=>option.value),[names.workers.general,names.workers.professional,'deepseek','groq']);
+ assert.equal(select.value,names.workers.general);assert.equal(select.title,names.workers.general);
  layout.setModelRole('Medical professional');assert.equal(select.title,names.workers.professional);
+ select.value=names.workers.professional;select.dispatchEvent({type:'change'});
+ layout.setModelRole('General reader');assert.equal(select.value,names.workers.professional);
  select.value='deepseek';select.dispatchEvent({type:'change'});
  layout.setModelRole('General reader');assert.equal(select.title,names.general);
 });

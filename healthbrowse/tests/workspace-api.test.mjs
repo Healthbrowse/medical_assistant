@@ -19,6 +19,22 @@ function fixture(t){
 }
 const chat=()=>({id:crypto.randomUUID(),topic:'Leukemia',readingMode:'General reader',historyEpoch:0});
 const turn=()=>({id:crypto.randomUUID(),question:'What is leukemia?',text:'Section 1 · A saved research answer.',deck:1,citations:[{title:'Leukemia · MedlinePlus',url:'https://medlineplus.gov/leukemia.html'}],overview:true,historyEpoch:0});
+test('favourites survive repeated saves, list navigation and owner-scoped removal',async t=>{
+ const {call}=fixture(t);
+ const body={topic:'Leukemia',kind:'favourite',title:'Leukemia',url:''};
+ const replies=await Promise.all([call('saved','POST',body),call('saved','POST',body)]);
+ assert.deepEqual(replies.map(r=>r.status).sort(),[200,201]);
+ const [first,second]=await Promise.all(replies.map(r=>r.json()));
+ assert.ok(first.item.id);assert.equal(first.item.id,second.item.id);
+ const list=async(path,user='a')=>(await (await call(path,'GET',undefined,user)).json()).items;
+ assert.equal((await list('saved?topic=Leukemia')).length,1);
+ assert.equal((await list('saved?topic=Diabetes')).length,0);
+ assert.equal((await list('saved','b')).length,0);
+ await call('saved/'+first.item.id,'DELETE',undefined,'b');
+ assert.deepEqual((await list('saved')).map(row=>row.id),[first.item.id]);
+ await call('saved/'+first.item.id,'DELETE');
+ assert.equal((await list('saved')).length,0);
+});
 test('workspace trusts verified auth, keeps emails in Supabase, and denies owner/role injection',async t=>{
  const {call,DB}=fixture(t);
  assert.equal((await call('profile','GET',undefined,'invalid')).status,401);assert.equal((await DB.prepare('SELECT count(*) AS n FROM hb_accounts').bind().first()).n,0);

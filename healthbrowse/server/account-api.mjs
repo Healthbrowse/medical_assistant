@@ -121,7 +121,12 @@ export async function accountAPI(request,env){
         const rows=await db('rpc/hb_update_settings','POST',{p_history:b.saveHistory??null,p_mode:b.readingMode??null,p_theme:b.theme??null});
         return reply({settings:settings(rows[0])});}
     }else if(path==='/api/me/saved'){
-      if(method==='GET')return reply({items:await db('hb_saved?'+owner+'&select=id,topic,kind,title,url,created_at&order=created_at.desc&limit=200')});
+      if(method==='GET'){
+        const topic=new URL(request.url).searchParams.get('topic');
+        const filter=new URLSearchParams({select:'id,topic,kind,title,url,created_at',order:'created_at.desc',limit:'200',user_id:'eq.'+user});
+        if(topic!==null){filter.set('topic','eq.'+bounded(topic,160,'topic'));filter.set('url','eq.')}
+        return reply({items:await db('hb_saved?'+filter)});
+      }
       if(method==='POST'){
         const b=await jsonBody(request);only(b,['topic','title','url','kind']);
         const topic=bounded(b.topic,160,'topic'),url=publicUrl(b.url),title=bounded(b.title||topic,300,'title');

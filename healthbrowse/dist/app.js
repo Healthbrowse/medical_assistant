@@ -37,7 +37,7 @@ function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.
 function button(text,fn,cls='act'){let b=el('button',text,cls);b.onclick=fn;return b}
 const roles=readingRoles;
 let taxonomy, depts, assignments;
-let catalog,topic='Leukemia',role=0,live=null,controller=null;
+let catalog,topic='',role=0,live=null,controller=null;
 const provenance='Document B · inventory dated 31 Oct 2026 · independent clinical review pending';
 function linkRecord(r){const box=el('div',undefined,'item'),a=el('a',r.title+' ↗');let u=new URL(r.url);if(!['http:','https:'].includes(u.protocol))return box;a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';box.append(el('div',(r.publisher||'Europe PMC')+' · '+(r.kind||'Publication'),'meta'),a);if(r.detail)box.append(el('p',r.detail));return box}
 const filtered=(...k)=>(Object.hasOwn(catalog,topic)?catalog[topic]:[]).filter(r=>k.includes(r.kind));
@@ -57,6 +57,7 @@ let synthesis=null,synthesisController=null,aiRequested=false;
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
 const modelLabels={
+ 'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
  '@cf/qwen/qwen3.8-27b':'Qwen3.8 27B',
  'openai/gpt-oss-120b':'GPT-OSS 120B',
@@ -67,11 +68,15 @@ for(const id of publicConfig?.browserModels||[]){
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
- if([...browserPicker.options].some(option=>option.value===saved))browserPicker.value=saved;
+ if(saved){
+  if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
+  browserPicker.value=saved;
+ }
 }catch{}
 function updateModelHint(){
+ $('modelChoice').textContent=browserPicker.selectedOptions[0].text;
  $('browserModelHint').textContent=browserPicker.options.length===1?'Only automatic routing is configured.':
-  (browserPicker.value?'Uses this model for writing and source review.':'Automatic follows your reading mode and can use a backup.')+
+  (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':'Automatic follows your reading mode and can use a backup.')+
   ' Changing this setting regenerates the open medical answer.';
 }
 updateModelHint();
@@ -86,8 +91,8 @@ browserPicker.addEventListener('change',()=>{
 function openBrowserModels(event){
  // The navigation otherwise dismisses itself on clicks outside its header.
  event.stopPropagation();
- const toggle=document.querySelector('.nav-toggle');
- if(toggle.getClientRects().length&&toggle.getAttribute('aria-expanded')==='false')toggle.click();
+ const account=$('browserModelMenu').parentElement.closest('details');
+ if(account)account.open=true;
  $('browserModelMenu').open=true;
  browserPicker.focus();
 }
@@ -97,7 +102,7 @@ function refreshSynthesis(context){
  const pending=requestSynthesis(context,context.query||context.topic,{signal:controller.signal});
  void pending.then(result=>{
   if(controller!==synthesisController||key!==synthesisKey(currentContext()))return;
-  synthesis={key,...result};$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?'Retrieved sources are ready. The AI explanation could not finish.':result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
+  synthesis={key,...result};$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
  }).catch(()=>{});
 }
 function currentContext(){
@@ -125,12 +130,11 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
-$('railBuddy')?.addEventListener('click',event=>buddy.show(event.currentTarget));
 const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:publicConfig?.buddyModels});
 setupAttachments();
-const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.id='readingLibrary';resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
+const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}
-$('clinicalNotice').after(resourceGuide);
+document.querySelector('.desk-library').append(resourceGuide);
 document.addEventListener('healthbrowse-session-cleared',()=>{
  synthesisController?.abort();synthesisController=null;synthesis=null;aiRequested=false;
 });
@@ -189,6 +193,7 @@ function renderGeneral(){
   card.append(body);
   displayedEvidence=direct?answerHandoff(direct,answerReferences(direct)):null;
   if(data?.status==='answered'){
+    if(topic && canSaveResearchQuestion(activeQuery,topic))card.append(saveControls(topic));
     enrichResult(body,{readingParent:card,mode:'general',topic,query:activeQuery,answer:direct,articles:sources,visual:data.visual,illustrationPageId:data.illustrationPageId,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
     card.append(verificationCallout());
   }
@@ -215,8 +220,17 @@ function renderCodes(body){
 function render(){
   mobile.setModelRole(roles[role]);
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
-  $('deskIntro').textContent=role===1?'Search clinical questions, compare published evidence, and review cited passages with Buddy.':'Ask a health question, explore the evidence, or discuss a source with Buddy.';
+  $('deskIntro').textContent=professionalRole(role)
+    ? 'Search clinical questions, compare published evidence, and review cited passages with Buddy.'
+    : 'Explore health questions and the evidence behind them.';
   $('roleHint').textContent=readingProfile(role).guide;
+  if(!topic && !searchRequest){
+    $('card').hidden=true;$('clinicalNotice').hidden=true;
+    mobile.update({responseMode,topic:'',role:roles[role],responses:[]});
+    buddy.sync(true,false);copilot.sync();
+    return;
+  }
+  $('card').hidden=false;
   if(responseMode==='general'){renderGeneral();return;}
   $('clinicalNotice').hidden=false;$('buddyResearch').hidden=false;
   if(synthesis?.status==='clarification'){renderClarification($('card'),synthesis.clarification,q=>search(q,null,true),draft=>{if(draft!==undefined)$('query').value=draft;$('query').focus()});$('notice').textContent='Choose a meaning or add the missing subject.';return;}
@@ -328,19 +342,21 @@ async function terminology(term,signal){
 let searchSequence=0;
 async function search(input,chosenTopic,confirmed=false){
   const query=String(input||'').trim();if(!query)return;
+  const field=$('query'),submitted=field.value;
+  const clearSubmitted=()=>{if(submitted.trim()===query&&field.value===submitted)field.value=''};
   const buddyTask=buddyHealthTask(query);
   if(buddyTask && screenGeneralQuery(query).status==='ok'){
     const opener=document.activeElement;
-    if(buddy.show(opener))copilot.showHealthGuide(buddyTask,query);
+    if(buddy.show(opener)){copilot.showHealthGuide(buddyTask,query);clearSubmitted()}
     return;
   }
   if(synthesis?.key===synthesisKey(currentContext())&&prepareQuery(query).query===activeQuery&&(synthesis.status==='loading'||synthesis.retryAt>Date.now()))return;
   const sequence=++searchSequence;
   $('searchSubmit').textContent='Searching…';$('find').setAttribute('aria-busy','true');$('notice').textContent='Looking for a sourced answer…';
-  try{await performSearch(query,chosenTopic,confirmed)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Your question is still in the search box. Please try again.';}}
-  finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search ↗';$('find').setAttribute('aria-busy','false')}}
+  try{await performSearch(query,chosenTopic,confirmed,clearSubmitted)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
+  finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
 }
-async function performSearch(input,chosenTopic,confirmed=false){
+async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   // A publication lookup can time out while the same browser answer stays on screen.
   // Keep image freshness tied to replacing the question rather than that service's deadline.
   imageView?.abort();imageView=new AbortController();
@@ -369,7 +385,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
   }
   if(responseMode==='general'){
     activeQuery=input;topic=input;unresolved=false;live=null;codes=null;
-    $('card').hidden=false;$('query').value=input;render();$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
+    $('card').hidden=false;render();$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
     const timer=setTimeout(()=>request.abort(),16000);
     try{
       const response=await fetch('/api/browser/general',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:input,...(priorMode==='general'&&priorTopic&&priorTopic.length<=180?{topic:priorTopic}:{})}),signal:request.signal,cache:'no-store'});
@@ -377,6 +393,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
       if(searchRequest!==request)return;
       if(!['answered','insufficient','blocked'].includes(data.status))throw Error('Source service unavailable');
       generalResult=data;topic=data.topic||input;activeResearchReady=data.status==='answered';
+      if(data.status!=='blocked')clearSubmitted();
       $('notice').textContent=data.status==='answered'?'Your response and sources are ready.':'See the response below.';
     }catch{
       if(searchRequest!==request)return;
@@ -430,7 +447,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
   if(!code&&(!choices.length&&!exact||choices.length>1)){exact=retrievalTerms(corrected)||corrected.slice(0,160);exact=exact[0].toUpperCase()+exact.slice(1);choices=[];}
   unresolved=false;
   const results=$('results');results.hidden=false;$('resultsBody').replaceChildren();
-  $('query').value=choices.join(' / ')||exact;$('resultTitle').textContent='Research sources for '+$('query').value;
+  $('resultTitle').textContent='Research sources for '+(choices.join(' / ')||exact);
   $('resultTitle').focus({preventScroll:true});
   $('notice').textContent=corrected!==input?'Showing results for “'+corrected+'”.':'';
   if(choices.length>1){
@@ -446,7 +463,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
   $('notice').textContent=(corrected!==input?'Understood as “'+corrected+'”. ':'')+'Preparing your cited answer…';
   const target=questionDeck(corrected);
   if(target)copilot.activate(target);
-  $('query').value=input;
+  clearSubmitted();
   $('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
   if(match){
     const local=resultGroup('Medical sources · '+match);
@@ -454,7 +471,7 @@ async function performSearch(input,chosenTopic,confirmed=false){
     sources.forEach(r=>local.append(linkRecord(r)));local.append(button('View answer',()=>$('card').scrollIntoView()));
   }else panel($('resultsBody'),'Searching medical education and published evidence beyond the local topic catalog.');
   const papers=resultGroup('Additional indexed publications'),figures=resultGroup('Published figures');
-  $('searchSubmit').textContent='Search ↗';$('find').setAttribute('aria-busy','false');
+  $('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false');
   const timeout=setTimeout(()=>request.abort(),12000);
   async function fill(container,load,empty){
     container.replaceChildren(el('p','Searching Europe PMC…','meta'));
@@ -493,29 +510,14 @@ try{
   medlineLookup=medlineIndex(feed);
   for(const item of feed.topics)if(!allowedTopics.has(item.title.toLowerCase()))allowedTopics.set(item.title.toLowerCase(),item.title);
   lookupIndex=topicIndex([...feed.topics.map(t=>({name:t.title,aliases:(t.aliases||[]).filter(a=>medlineLookup.find(a)===t)})),...taxonomy.entities],allowedTopics.values());
-  const prompts=el('section',undefined,'desk-prompts');
-  prompts.setAttribute('aria-label','Suggested health questions');
-  prompts.append(el('h2','Try asking'));
-  const promptGrid=el('div',undefined,'desk-prompt-grid');
-  for(const [label,question] of [
-    ['Signs and symptoms','What are the symptoms of dengue?'],
-    ['Everyday health','How can I improve my heart health?'],
-    ['Understanding a condition','What is type 2 diabetes?'],
-    ['Daily management','How do I manage high blood pressure day to day?']
-  ]){
-    const choice=button('',()=>searchUI.send(question),'desk-prompt');
-    choice.type='button';choice.append(el('small',label),el('span',question));
-    promptGrid.append(choice);
-  }
-  prompts.append(promptGrid);document.querySelector('.searchbox').after(prompts);
   const examples=el('details',undefined,'focus-directory health-question-examples');
-  examples.append(el('summary','Try a health question'));
+  examples.append(el('summary','More example questions'));
   const exampleList=el('div');
   for(const question of healthQuestions){
     const choice=button(question,()=>searchUI.send(question));
     choice.type='button';exampleList.append(choice);
   }
-  examples.append(exampleList);$('searchSwitch').before(examples);
+  examples.append(exampleList);resourceGuide.before(examples);
   Object.keys(catalog).forEach(name=>$('focusTopics').append(button(name,()=>search(name))));
   attachQueryCompletion({input:$('query'),popup:$('querySuggestionPopup'),list:$('querySuggestions'),status:$('querySuggestionStatus'),form:$('find'),suggest:createQuerySuggestions([...Object.keys(catalog).map(name=>({name,aliases:medicalRecord(name)?.aliases||[]})),...feed.topics])});
 

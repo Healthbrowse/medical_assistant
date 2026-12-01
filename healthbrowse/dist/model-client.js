@@ -25,14 +25,7 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length?35000:150000);
- let statusTimer;
  try{
-  if(mode!=='chat'){
-   statusTimer=setTimeout(abort,5000);
-   const status=await abortable(Promise.resolve().then(()=>fetcher('/api/ai/status',{signal:controller.signal,cache:'no-store'})),controller.signal);
-   if(!status.ok)throw Error('AI synthesis is temporarily unavailable.');
-   await abortable(status.json(),controller.signal);clearTimeout(statusTimer);
-  }
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};
   if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
@@ -41,12 +34,16 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   const data=await abortable(response.json(),controller.signal);
   if(data.status==='clarification'&&data.clarification)return data;
   if(['blocked','platform'].includes(data.status)&&data.answer)return {...data,decks:[]};
+  const failedModel=data.modelFailure?.model;
+  const failureText=data.message||data.error;
+  const modelNotice=typeof failedModel==='string' && failureText
+   ? failedModel.split('/').pop()+' — '+failureText : failureText;
   const retryable=['provider_busy','rate_limited','evidence_unavailable'].includes(data.code);
   const delay=Number.isFinite(data.retryAfterSeconds)&&data.retryAfterSeconds>=0&&data.retryAfterSeconds<=604800?data.retryAfterSeconds:null;
   const retry=retryable?{retryAt:delay===null?null:Date.now()+delay*1000}:{};
   if(!response.ok||data.status==='unavailable'){
    const packet=evidencePacket(data.retrieval?.evidencePacket);
-   return {status:'unavailable',message:data.error||'AI synthesis could not finish. Source excerpts are shown below.',code:data.code,...retry,...(packet?{retrieval:{evidencePacket:packet}}:{})};
+   return {status:'unavailable',message:modelNotice||'AI synthesis could not finish. Source excerpts are shown below.',code:data.code,...retry,...(packet?{retrieval:{evidencePacket:packet}}:{})};
   }
   if(!['generated','sourced'].includes(data.status)||!data.answer||typeof data.answer!=='object'||Array.isArray(data.answer))throw Error('Invalid AI response');
   // Full reports have a version-independent shape. Browser and focused chat
@@ -56,11 +53,12 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
     Array.isArray(decks) && decks.length===6 && decks.every((entry,i)=>
       entry?.deck===i+1 && typeof entry.title==='string' && entry.title.trim() && Array.isArray(entry.blocks));
   const routingNotice=describeFallback(data.modelFallback);
-  const answer=routingNotice?{...data.answer,routingNotice}:data.answer;
-  if(mode==='chat'&&data.status==='sourced'&&data.modelFallback?.provider==='huggingface')answer.modelNotice=data.message;
-  return {...data,answer,decks:fullReport?decks:[],...retry};
+  const answer={...data.answer};
+  if(routingNotice)answer.routingNotice=routingNotice;
+  if(data.status==='sourced' && modelNotice)answer.modelNotice=modelNotice;
+  return {...data,...(data.status==='sourced' && modelNotice?{message:modelNotice}:{}),answer,decks:fullReport?decks:[],...retry};
  }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}
- finally{clearTimeout(timer);clearTimeout(statusTimer);signal?.removeEventListener('abort',abort)}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 export const synthesisKey=c=>JSON.stringify([c?.topic,c?.role,c?.query,...(c?.browserModel?[{browserModel:c.browserModel}]:[]),...(c?.attachmentVersion?[c.attachmentVersion]:[])]);
 

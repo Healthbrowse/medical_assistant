@@ -65,8 +65,8 @@ test('both search and Buddy reject unsafe intent before auth, retrieval or any m
 });
 test('browser retains the safe guidance returned by server without attempting deck generation',async()=>{
  const answer=safetyAnswer('unsafe_procedure');let count=0;
- const data=await requestSynthesis({topic:'Wounds',role:'Clinicians'},unsafe[0][0],{tokenProvider:async()=>'test-token',fetcher:async()=>++count===1?Response.json({professional:{configured:true}}):Response.json({status:'blocked',answer,decks:[]},{status:422})});
- assert.equal(data.status,'blocked');assert.deepEqual(data.answer,answer);assert.equal(count,2);
+ const data=await requestSynthesis({topic:'Wounds',role:'Clinicians'},unsafe[0][0],{tokenProvider:async()=>'test-token',fetcher:async path=>{count++;assert.equal(path,'/api/ai/answer');return Response.json({status:'blocked',answer,decks:[]},{status:422})}});
+ assert.equal(data.status,'blocked');assert.deepEqual(data.answer,answer);assert.equal(count,1);
 });
 
 test('personal diagnosis requests retain education with a clear limitation, without blocking conditionals',()=>{
