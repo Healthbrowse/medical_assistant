@@ -14,8 +14,11 @@ function describeFallback(detail){
  const http={401:'access was rejected',402:'provider credits were unavailable',403:'access was denied',404:'model was unavailable',410:'model was retired',429:'provider rate or usage limit was reached'};
  const reason=detail.reason==='timeout'?'request timed out':detail.reason==='network_error'?'connection failed':
   detail.reason==='provider_output_invalid'?'the response format was invalid':detail.reason==='provider_output_truncated'?'the response was incomplete':
+  detail.reason==='provider_model_mismatch'?'the provider returned another model':
   detail.reason==='primary_unconfigured'?'binding or credentials unavailable':
   (http[detail.httpStatus]||'provider unavailable')+(Number.isInteger(detail.httpStatus)?' (HTTP '+detail.httpStatus+')':'');
+ if(detail.provider==='huggingface'&&detail.inferenceProvider==='deepinfra')
+  return primary+' — '+reason+'. Retried '+backup+' via Hugging Face (DeepInfra) for '+action+'.';
  return primary+' — '+reason+'. Switched to '+backup+' for '+action+'.';
 }
 export async function requestSynthesis(context,question,{mode='search',buddyModel,deck=0,history=[],signal,fetcher=fetch,tokenProvider=getAccessToken}={}){
@@ -53,7 +56,9 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
     Array.isArray(decks) && decks.length===6 && decks.every((entry,i)=>
       entry?.deck===i+1 && typeof entry.title==='string' && entry.title.trim() && Array.isArray(entry.blocks));
   const routingNotice=describeFallback(data.modelFallback);
-  return {...data,answer:routingNotice?{...data.answer,routingNotice}:data.answer,decks:fullReport?decks:[],...retry};
+  const answer=routingNotice?{...data.answer,routingNotice}:data.answer;
+  if(mode==='chat'&&data.status==='sourced'&&data.modelFallback?.provider==='huggingface')answer.modelNotice=data.message;
+  return {...data,answer,decks:fullReport?decks:[],...retry};
  }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}
  finally{clearTimeout(timer);clearTimeout(statusTimer);signal?.removeEventListener('abort',abort)}
 }

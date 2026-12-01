@@ -157,3 +157,22 @@ Persistent staging and branch Previews can coexist. To add branch Previews under
 Previews do not inherit production settings. Two Previews using one D1 UUID share its rows and schema; database isolation requires separate resources. The existing `wrangler.preview-migrations.jsonc` targets the existing preview database and must not be used for the new persistent staging database. See [Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/) and [resources and migrations](https://developers.cloudflare.com/workers/previews/resources/).
 
 Older Workers Builds connections may require a one-time, irreversible switch to Worker Previews. Inspect the [current branch controls](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/) before changing that setting. Version URLs from `wrangler versions upload` use their configured Worker resources and are not a substitute for an isolated staging environment.
+
+## Optional same-model retry for staging
+
+The Browser and Buddy can retry an explicitly selected Gemma or Qwen checkpoint through Hugging Face if Workers AI times out, returns a different model, or encounters a retryable upstream error. The default is off. Setting an HF token alone does not enable the retry.
+
+| Workers AI selection | Hugging Face request |
+| --- | --- |
+| `@cf/google/gemma-4-26b-a4b-it` | `google/gemma-4-26B-A4B-it:deepinfra` |
+| `@cf/qwen/qwen3.8-27b` | `Qwen/Qwen3.8-27B:deepinfra` |
+
+For a zero-cost Browser and Buddy check, run this from `healthbrowse/` with Playwright and its Chromium browser installed:
+
+```sh
+python qa/general-playwright.py --models gemma,qwen,gemma-hf-retry,qwen-hf-retry
+```
+
+The two retry profiles inject a wrong-model response and check the model and provider displayed to the reader. For a later funded trial, set the secret `HF_TOKEN` on the staging Worker, with inference-provider permission and credits, and change `HF_SAME_MODEL_RETRY` to `on` in the named staging environment. This opt-in sends eligible questions and their retrieved evidence to DeepInfra via the Hugging Face router. Use public educational questions. Uploads, recognized personal context and explicit clinical cases are excluded. A retry during generation can make two hosted requests, one to draft and one to review. A retry during review sends only the review. Set the flag back to `off` to stop further hosted retries.
+
+Check the response for the generation model, review model, and `modelFallback.phase`. If the router returns HTTP 402 or an unverified model ID, an answer with retrieved evidence uses the labeled source-excerpt response. Tests use synthetic credentials and provider responses.

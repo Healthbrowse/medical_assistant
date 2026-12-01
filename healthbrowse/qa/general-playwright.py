@@ -190,6 +190,12 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         if actual != service.info["models"]["oss"] or detail.get("httpStatus") != 429 or detail.get("phase") != "generation":
             row["findings"].append("The simulated 429 did not activate the documented backup")
         expect(answer).to_contain_text("429")
+    elif profile in ("gemma-hf-retry", "qwen-hf-retry"):
+        canonical = {"gemma-hf-retry": "google/gemma-4-26B-A4B-it", "qwen-hf-retry": "Qwen/Qwen3.8-27B"}[profile]
+        detail = row["fallback"] or {}
+        if actual != canonical or row["review_model"] != canonical or detail.get("reason") != "provider_model_mismatch":
+            row["findings"].append("The hosted retry did not verify the selected checkpoint")
+        expect(answer).to_contain_text("via Hugging Face (DeepInfra)")
     elif row["fallback"] or actual != row["requested_model"]:
         row["findings"].append("The requested primary model did not complete the route")
     if surface == "buddy" and case["id"] == "daily-bp" and len(cards) == 6:
@@ -250,7 +256,7 @@ def main():
         selected = args.models or ("gemma" if args.live else "all")
         profiles = list(names) if selected == "all" else list(dict.fromkeys(selected.split(",")))
         if args.live and selected == "all":
-            profiles.remove("gemma-fallback")
+            profiles = [name for name in profiles if name not in ("gemma-fallback", "gemma-hf-retry", "qwen-hf-retry")]
         if any(k not in names for k in profiles):
             raise SystemExit("Choose from: " + ", ".join(names))
         browser = p.chromium.launch(executable_path=args.chromium)
