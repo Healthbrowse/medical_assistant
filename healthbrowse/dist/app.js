@@ -126,11 +126,16 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
+const railBuddy=$('railBuddy');
+railBuddy.addEventListener('click',()=>buddy.show(railBuddy));
+railBuddy.disabled=false;
 const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:publicConfig?.buddyModels});
 setupAttachments();
 const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}
+resourceGuide.querySelector('summary').id='readingLibrary';
 $('clinicalNotice').after(resourceGuide);
+$('railLibrary').addEventListener('click',()=>{resourceGuide.open=true});
 document.addEventListener('healthbrowse-session-cleared',()=>{
  synthesisController?.abort();synthesisController=null;synthesis=null;aiRequested=false;
 });
@@ -215,7 +220,9 @@ function renderCodes(body){
 function render(){
   mobile.setModelRole(roles[role]);
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
-  $('deskTitle').textContent='HealthBrowse research desk';$('deskIntro').textContent='Search medical topics, research, and enterprise documentation.';
+  $('deskIntro').textContent=professionalRole(role)
+    ? 'Search clinical questions, compare published evidence, and review cited passages with Buddy.'
+    : 'Ask a health question, explore the evidence, or discuss a source with Buddy.';
   $('roleHint').textContent=readingProfile(role).guide;
   if(responseMode==='general'){renderGeneral();return;}
   $('clinicalNotice').hidden=false;$('buddyResearch').hidden=false;
@@ -481,7 +488,6 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
 }
 async function runLive(){controller?.abort();const c=new AbortController();controller=c;live={message:'Searching Europe PMC…'};render();const timer=setTimeout(()=>c.abort(),15000);try{const result=await searchEvidence(topic,c.signal,!Object.hasOwn(catalog,topic));if(controller!==c)return;live={...result,message:result.records.length+' qualifying records · metadata retrieved '+result.queriedAt+' · clinical appraisal pending.'}}catch{if(controller!==c)return;live={message:'The live search could not be completed. The cataloged reading list remains available. Retry the search or open the publisher directly.'}}finally{clearTimeout(timer)}render()}
 function download(){const url=URL.createObjectURL(new Blob([JSON.stringify({topic,source:'Europe PMC',...live},null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='healthbrowse-evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-for(let i=0;i<20;i++){let p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d','M 0 '+(95-i*2)+' C 42 '+(125-i*4)+' 62 '+(8+i)+' 100 '+(18+i*3)+' S 159 '+(145-i*3)+' 210 '+(80-i*2));$('waves').append(p)}
 try{
   const files=['catalog.json','taxonomy.json','clinical-passages.json','topic-list.json','medline-topics.json'];
   const loaded=await Promise.allSettled(files.map(file=>fetchJSON(file)));
@@ -492,14 +498,32 @@ try{
   medlineLookup=medlineIndex(feed);
   for(const item of feed.topics)if(!allowedTopics.has(item.title.toLowerCase()))allowedTopics.set(item.title.toLowerCase(),item.title);
   lookupIndex=topicIndex([...feed.topics.map(t=>({name:t.title,aliases:(t.aliases||[]).filter(a=>medlineLookup.find(a)===t)})),...taxonomy.entities],allowedTopics.values());
+  const prompts=el('section',undefined,'desk-prompts');
+  const promptTitle=el('h2','Try asking');
+  promptTitle.id='deskPromptsTitle';
+  prompts.setAttribute('aria-labelledby',promptTitle.id);
+  const promptGrid=el('div',undefined,'desk-prompt-grid');
+  for(const [label,question] of [
+    ['Signs and symptoms','What are the symptoms of dengue?'],
+    ['Everyday health','How can I improve my heart health?'],
+    ['Understanding a condition','What is type 2 diabetes?'],
+    ['Daily management','How do I manage high blood pressure day to day?']
+  ]){
+    const choice=button('',()=>searchUI.send(question),'desk-prompt');
+    choice.type='button';
+    choice.append(el('small',label),el('span',question));
+    promptGrid.append(choice);
+  }
+  prompts.append(promptTitle,promptGrid);
+  document.querySelector('.searchbox').after(prompts);
   const examples=el('details',undefined,'focus-directory health-question-examples');
-  examples.append(el('summary','Try a health question'));
+  examples.append(el('summary','More example questions'));
   const exampleList=el('div');
   for(const question of healthQuestions){
     const choice=button(question,()=>searchUI.send(question));
     choice.type='button';exampleList.append(choice);
   }
-  examples.append(exampleList);$('searchSwitch').before(examples);
+  examples.append(exampleList);prompts.append(examples);
   Object.keys(catalog).forEach(name=>$('focusTopics').append(button(name,()=>search(name))));
   attachQueryCompletion({input:$('query'),popup:$('querySuggestionPopup'),list:$('querySuggestions'),status:$('querySuggestionStatus'),form:$('find'),suggest:createQuerySuggestions([...Object.keys(catalog).map(name=>({name,aliases:medicalRecord(name)?.aliases||[]})),...feed.topics])});
 
