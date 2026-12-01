@@ -19,7 +19,7 @@ test('clinical search and Buddy deliver only reviewed claims with verbatim spans
   t.after(() => DB.close());
   for (const entry of JSON.parse(read('../drizzle/meta/_journal.json')).entries)
     DB.exec(read('../drizzle/' + entry.tag + '.sql'));
-  const env = {DB, RETRIEVAL_LIVE:'off', SUPABASE_URL:'https://auth.example', SUPABASE_ANON_KEY:'fixture-public', MODEL_PROVIDER:'groq', GROQ_API_KEY:'fixture'};
+  const env = {DB, RETRIEVAL_LIVE:'off', SUPABASE_URL:'https://auth.example', SUPABASE_ANON_KEY:'sb_publishable_test_fixture', MODEL_PROVIDER:'groq', GROQ_API_KEY:'fixture'};
   const fetched = new Map();
   let clinical = false;
   let generated = 0;

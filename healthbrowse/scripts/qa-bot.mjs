@@ -29,7 +29,7 @@ const DB=target?null:openWorkspace(':memory:');
 if(DB)for(const e of JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url))).entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));
 const realFetch=globalThis.fetch;
 if(!target)globalThis.fetch=(url,options)=>url==='https://auth.example/auth/v1/user'?Promise.resolve(Response.json({id:'11111111-1111-4111-8111-111111111111'})):realFetch(url,options);
-const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'fixture',MODEL_PROVIDER:provider,[secretName]:key,DEEPSEEK_GENERAL_MODEL:process.env.DEEPSEEK_GENERAL_MODEL,DEEPSEEK_CLINICIAN_MODEL:process.env.DEEPSEEK_CLINICIAN_MODEL};
+const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:provider,[secretName]:key,DEEPSEEK_GENERAL_MODEL:process.env.DEEPSEEK_GENERAL_MODEL,DEEPSEEK_CLINICIAN_MODEL:process.env.DEEPSEEK_CLINICIAN_MODEL};
 const records=[];
 const matrix=cases.flatMap(testCase=>['General','Clinicians'].map(role=>({testCase,role}))).slice(0,limit);
 const spacing=Math.max(0,Math.min(120000,Number(args['spacing-ms']??45000)));

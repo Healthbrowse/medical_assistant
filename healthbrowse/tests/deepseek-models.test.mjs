@@ -9,7 +9,7 @@ import {workersModels} from '../server/workers-ai.mjs';
 import {asksPressureRoutine,pressureRequest,pressureSections,pressureTopic} from '../dist/blood-pressure-routine.js';
 import {requestSynthesis} from '../dist/model-client.js';
 
-const env={MODEL_PROVIDER:'deepseek',HF_TOKEN:'server-hf-only',RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public'};
+const env={MODEL_PROVIDER:'deepseek',HF_TOKEN:'server-hf-only',RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture'};
 const assets=Object.fromEntries(['medline-topics','clinical-passages','grounded-sources'].map(name=>['/'+name+'.json',{text:readFileSync(new URL('../dist/'+name+'.json',import.meta.url),'utf8')}]));
 const input={question:'What is the main function of the pituitary gland?',topic:'Pituitary gland',role:'General',mode:'search',deck:0};
 const database=changes=>({prepare:()=>({bind:()=>({run:async()=>({meta:{changes}})})})});

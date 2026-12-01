@@ -1,4 +1,5 @@
 import {sessionIdFromVerifiedAccessToken} from './auth-session.mjs';
+import {resolveAuthConfig} from './auth-config.mjs';
 import {workspaceAPI} from './workspace-api.mjs';
 import {saveSupport} from './support-api.mjs';
 // No service key, authorization header, contact body or feedback body is logged.
@@ -14,11 +15,9 @@ const reject=(status,message)=>{throw new ClientError(status,message)};
 function bounded(value,max,label){if(typeof value!=='string'||!value.trim()||value.trim().length>max)reject(400,'Invalid '+label+'.');return value.trim()}
 function oneOf(value,allowed,label){if(!allowed.includes(value))reject(400,'Invalid '+label+'.');return value}
 function config(env){
-  let url;try{url=new URL(env.SUPABASE_URL)}catch{reject(503,'Accounts are not configured.')}
-  if(url.username||url.password||url.search||url.hash||url.pathname!=='/' ||
-     (url.protocol!=='https:' && !(url.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))))reject(503,'Invalid account service configuration.');
-  if(!env.SUPABASE_ANON_KEY)reject(503,'Accounts are not configured.');
-  return url.origin;
+  const resolved=resolveAuthConfig(env);
+  if(!resolved.authConfig.configured)reject(503,resolved.authConfig.urlStatus==='invalid'?'Invalid account service configuration.':'Accounts are not configured.');
+  return resolved;
 }
 async function jsonBody(request){
   if(!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))reject(415,'Use application/json.');
@@ -103,7 +102,7 @@ export async function accountAPI(request,env){
     const {pathname:path}=new URL(request.url),method=request.method;
     const token=request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1];
     if(!token)reject(401,'Sign in to access your account.');
-    const base=config(env),headers=credentials(env.SUPABASE_ANON_KEY,token);
+    const {url:base,key}=config(env),headers=credentials(key,token);
     const auth=await freshFetch(base+'/auth/v1/user',{headers});
     if(!auth.ok)reject(auth.status===401||auth.status===403?401:503,'The account session could not be verified.');
     const identity=await auth.json(),user=identity.id;if(!uuid.test(user||''))reject(401,'Invalid account session.');

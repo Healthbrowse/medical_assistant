@@ -91,7 +91,7 @@ test('Buddy and browser reviews must cover every claim and select known sources'
 test('both modes and Buddy generate once and review support once through the API contract',async t=>{
  const DB=openWorkspace(':memory:');t.after(()=>DB.close());
  for(const e of JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url))).entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));
- const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
+ const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
  const calls=[];let providerStatus=200;
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   if(url==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
@@ -134,7 +134,7 @@ test('diagnosis lead survives the complete API and client path for browser, Budd
  const {requestSynthesis}=await import('../dist/model-client.js');
  const DB=openWorkspace(':memory:');t.after(()=>DB.close());
  for(const e of JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url))).entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));
- const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
+ const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   if(url==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
   assert.equal(url,GROQ_CHAT_URL);const body=JSON.parse(opts.body),data=JSON.parse(body.messages[1].content);
@@ -157,7 +157,7 @@ test('diagnosis lead survives the complete API and client path for browser, Budd
 test('pituitary search and Buddy complete the authenticated API contract for both audiences',async t=>{
  const DB=openWorkspace(':memory:');t.after(()=>DB.close());
  for(const e of JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url))).entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));
- const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
+ const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
  let providerCalls=0;
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   if(url==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});

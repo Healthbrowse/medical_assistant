@@ -82,7 +82,7 @@ Set staging runtime values through interactive secret input, not command argumen
 ```sh
 npx --no-install wrangler secret put SARVAM_API_KEY --env staging
 npx --no-install wrangler secret put SUPABASE_URL --env staging
-npx --no-install wrangler secret put SUPABASE_ANON_KEY --env staging
+npx --no-install wrangler secret put SUPABASE_PUBLISHABLE_KEY --env staging
 ```
 
 In the dashboard, set these values in **Variables and Secrets for the existing staging-healthbrowse-ai Worker**. Values entered only under **Builds → Build variables/secrets** are available during the build and are not automatically supplied to the running Worker. This app reads its authentication configuration from the request-time Worker `env`; its build scripts do not embed these values. A key stored in the private ChatGPT testing Site or another Worker is not automatically present here. Ensure the runtime changes are active before rechecking sign-in.
@@ -92,17 +92,20 @@ Use the exact variable names below, with values from the intended staging authen
 | Runtime name | Accepted value |
 | --- | --- |
 | `SUPABASE_URL` | The HTTPS project origin, such as `https://<project-ref>.supabase.co`, with no `/auth/v1`, `/rest/v1`, dashboard path, query, fragment, or embedded credentials. |
-| `SUPABASE_ANON_KEY` | The project's public `sb_publishable_…` key, or a legacy anon JWT whose payload has `role: "anon"`. Keep this variable name even when using a publishable key. |
+| `SUPABASE_PUBLISHABLE_KEY` | Preferred name for the project's public `sb_publishable_…` key. The same browser-safe validation also accepts a legacy anon JWT whose payload has `role: "anon"`. |
+| `SUPABASE_ANON_KEY` | Supported legacy name for either accepted public-key format; used when `SUPABASE_PUBLISHABLE_KEY` is absent or blank. |
 | `SARVAM_API_KEY` | The staging Sarvam credential. This is independent of account setup. |
 
-`SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_*`, and `NEXT_PUBLIC_SUPABASE_*` are not read by this application. Paste raw key values without surrounding quotes or leading whitespace. The browser bootstrap deliberately rejects `sb_secret_…` and legacy `service_role` keys; do not use them as `SUPABASE_ANON_KEY`. The validated project URL and public key are returned to the browser through `/api/config`.
+A nonblank `SUPABASE_PUBLISHABLE_KEY` takes precedence when both names are present. An invalid selected value fails closed; it does not silently fall back to a different key. Leading and trailing whitespace is normalized consistently for the browser bootstrap, account authentication, Supabase REST calls, and AI request authentication. Paste raw values without surrounding quotes. `VITE_SUPABASE_*` and `NEXT_PUBLIC_SUPABASE_*` are not read by this application. Both public-key names reject `sb_secret_…` and legacy `service_role` keys. `SUPABASE_SERVICE_ROLE_KEY` remains separate and is never used as a browser-key fallback.
+
+The validated project URL and public key are returned to the browser through `/api/config`, retaining the existing `supabaseUrl` and `supabaseAnonKey` response fields regardless of which runtime name was selected. The added `authConfig` object contains only `configured` plus `urlStatus` and `keyStatus`; each status is exactly `valid`, `missing`, or `invalid`. `valid` means the value passed local format checks, not that the remote service has confirmed key activation or project membership. Publishable keys require a nonempty suffix without whitespace, quotes, or control characters; no exact key length is assumed. For example, `{"configured":false,"urlStatus":"valid","keyStatus":"missing"}` identifies a missing runtime public key without revealing a value. Share only this diagnostic object when reporting setup issues. The sign-in screen keeps its normal user-facing message; fixed `Error.code` values distinguish URL/key setup failures from bootstrap HTTP or JSON failures.
 
 Allow the app's exact staging callback URLs in the staging authentication project's redirect URL configuration:
 
 - `https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/account.html`
 - `https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/account.html?flow=recovery`
 
-Check [the staging `/api/config` endpoint](https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/api/config) before attempting sign-in. It should return nonempty `supabaseUrl` and `supabaseAnonKey` fields. Empty fields mean the runtime values are missing or failed the public-config validation; HTTP 200 alone does not establish account readiness. The account page's setup error can also result from a non-success response from this endpoint, so check its HTTP status before assuming credentials are missing. A valid-looking public key does not prove that it belongs to the configured project, so complete a staging sign-in after fixing the bootstrap. `/healthz` and `/readyz` check service/assets, not authentication or database configuration.
+Check [the staging `/api/config` endpoint](https://staging-healthbrowse-ai.abhaysrivastava518.workers.dev/api/config) before attempting sign-in. Successful local validation returns `authConfig.configured: true` and nonempty `supabaseUrl` and `supabaseAnonKey` fields. When either dimension is missing or invalid, both public fields are blank and `authConfig` identifies the affected dimension. HTTP 200 alone does not establish account readiness. The account page's setup error can also result from a non-success response from this endpoint, so check its HTTP status before assuming credentials are missing. A valid-looking public key does not prove that it belongs to the configured project, so complete a staging sign-in after fixing the bootstrap. `/healthz` and `/readyz` check service/assets, not authentication or database configuration.
 
 Protect staging with Cloudflare Access before sharing private test content. Use synthetic cases and test accounts. Do not import production account data, patient material or outbound email credentials to make a smoke test pass.
 

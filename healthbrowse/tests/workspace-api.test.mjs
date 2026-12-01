@@ -13,7 +13,7 @@ function fixture(t){
  t.after(()=>DB.close());t.mock.method(globalThis,'fetch',async(url,options)=>{
   assert.equal(url,'https://auth.example/auth/v1/user');const user=verifiedTokens.get(options.headers.Authorization.slice(7));return user?Response.json(user):Response.json({error:'invalid'},{status:401});
  });
- const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public'};
+ const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture'};
  const call=(path,method='GET',body,token='a')=>accountAPI(new Request('https://site.test/api/me/'+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token==='invalid'?'invalid':tokenFor(token))},body:body===undefined?undefined:JSON.stringify(body)}),env);
  return {DB,call};
 }

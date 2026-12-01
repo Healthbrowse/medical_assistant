@@ -17,7 +17,7 @@ function draftFor(e=evidence){
 function fixture(t,provider,sourceAssets=assets){
  const DB=openWorkspace(':memory:');const journal=JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url)));
  for(const e of journal.entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));t.after(()=>DB.close());
- const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_GENERAL_URL:'https://llama.example/v1/chat/completions',MODEL_GENERAL_KEY:'server-secret',MODEL_GENERAL_ID:'llama-adapter',MODEL_PROFESSIONAL_URL:'https://medgemma.example/v1/chat/completions',MODEL_PROFESSIONAL_KEY:'other-server-secret',MODEL_PROFESSIONAL_ID:'medgemma'};
+ const env={RETRIEVAL_LIVE:'off',DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_GENERAL_URL:'https://llama.example/v1/chat/completions',MODEL_GENERAL_KEY:'server-secret',MODEL_GENERAL_ID:'llama-adapter',MODEL_PROFESSIONAL_URL:'https://medgemma.example/v1/chat/completions',MODEL_PROFESSIONAL_KEY:'other-server-secret',MODEL_PROFESSIONAL_ID:'medgemma'};
  const calls=[];
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   if(url==='https://auth.example/auth/v1/user')return opts.headers.Authorization.endsWith('invalid-token')?Response.json({}, {status:401}):Response.json({id:'11111111-1111-4111-8111-111111111111'});

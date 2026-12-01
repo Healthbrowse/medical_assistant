@@ -7,7 +7,7 @@ import {workersModels} from '../server/workers-ai.mjs';
 
 const assets=Object.fromEntries(['medline-topics','clinical-passages','grounded-sources'].map(name=>['/'+name+'.json',{text:readFileSync(new URL('../dist/'+name+'.json',import.meta.url),'utf8')}]));
 const input={topic:'Pituitary gland',question:'What is the main function of the pituitary gland?',role:'General',mode:'chat',deck:1};
-const env={MODEL_PROVIDER:'deepseek',HF_TOKEN:'fixture-hf',GROQ_API_KEY:'fixture-groq',MODEL_FALLBACK_PROVIDER:'groq',RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})}};
+const env={MODEL_PROVIDER:'deepseek',HF_TOKEN:'fixture-hf',GROQ_API_KEY:'fixture-groq',MODEL_FALLBACK_PROVIDER:'groq',RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})}};
 const call=(body,config)=>modelAPI(new Request('https://site.test/api/ai/answer',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer synthetic-session'},body:JSON.stringify(body)}),config,assets);
 
 test('explicit Buddy model failures never invoke an alternate provider',async t=>{

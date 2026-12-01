@@ -54,7 +54,7 @@ function fixture(t){
   })}));
   return Response.json({model:body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(out)}}]});
  });
- const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
+ const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'};
  return {calls,prompts,busy:()=>busy=true,call:(patch={},auth=true)=>modelAPI(new Request('https://test.example/api/ai/answer',{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer test-only-session'}:{})},body:JSON.stringify({...input,...patch})}),env,{})};
 }
 test('Buddy reviews document claims for both audiences without public source lookup',async t=>{

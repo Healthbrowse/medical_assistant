@@ -34,7 +34,7 @@ test('a slow rejected generation does not trigger another full cycle beyond the 
  const assets=Object.fromEntries(['medline-topics','clinical-passages','grounded-sources'].map(n=>['/'+n+'.json',{text:readFileSync(new URL('../dist/'+n+'.json',import.meta.url),'utf8')}]));
  const input={topic:'Sore Throat',question:'What causes sore throat?',role:'General reader',mode:'chat',deck:1};
  const p=prepareGrounded(input,groundedEvidence(assets,input)),source=p.evidence.sources.find(s=>s.intent==='risk');
- const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_GENERAL_URL:'https://gpu.example/v1/chat/completions',MODEL_GENERAL_KEY:'test-key',MODEL_GENERAL_ID:'adapter',MODEL_GENERAL_REVIEW_ID:'base',MODEL_GENERAL_CONTEXT_TOKENS:'8192',MODEL_GENERAL_PROTOCOL:'grounded-v2',DB:{prepare(){return {bind(){return {run:async()=>({meta:{changes:1}})}}}}}};
+ const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_GENERAL_URL:'https://gpu.example/v1/chat/completions',MODEL_GENERAL_KEY:'test-key',MODEL_GENERAL_ID:'adapter',MODEL_GENERAL_REVIEW_ID:'base',MODEL_GENERAL_CONTEXT_TOKENS:'8192',MODEL_GENERAL_PROTOCOL:'grounded-v2',DB:{prepare(){return {bind(){return {run:async()=>({meta:{changes:1}})}}}}}};
  let clock=1000000,calls=0;t.mock.method(Date,'now',()=>clock);
  t.mock.method(globalThis,'fetch',async(url)=>{
   if(String(url).includes('/auth/v1/user'))return Response.json({id:'11111111-1111-4111-8111-111111111111'});

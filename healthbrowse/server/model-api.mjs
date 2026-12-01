@@ -1,4 +1,5 @@
 import {abortable} from '../dist/request-deadline.js';
+import {resolveAuthConfig} from './auth-config.mjs';
 import {withModelFallback} from './model-failover.mjs';
 import {educationalVisual} from './education-visuals.mjs';
 import {learningDecks} from './learning-decks.mjs';
@@ -57,8 +58,9 @@ async function boundedJSON(stream,max){
 async function identity(request,env){
  const token=request.headers.get('authorization')?.match(/^Bearer ([^\s]{10,8192})$/i)?.[1];
  if(!token)fail(401,'sign_in','Sign in to use AI synthesis.');
- let base;try{base=new URL(env.SUPABASE_URL);if(base.protocol!=='https:'||base.username||base.password||base.pathname!=='/'||base.search||base.hash)throw Error()}catch{fail(503,'auth_unavailable','The sign-in service is not configured.')}
- const res=await fetch(base.origin+'/auth/v1/user',{headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(8000)});
+ const {url:base,key,authConfig}=resolveAuthConfig(env);
+ if(!authConfig.configured||!base.startsWith('https://'))fail(503,'auth_unavailable','The sign-in service is not configured.');
+ const res=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(8000)});
  if(!res.ok)fail(res.status===401||res.status===403?401:503,'auth_unavailable','Sign-in could not be verified.');
  const user=await res.json();if(!/^[a-f\d-]{36}$/i.test(user.id||''))fail(401,'sign_in','Invalid sign-in session.');return user.id;
 }
