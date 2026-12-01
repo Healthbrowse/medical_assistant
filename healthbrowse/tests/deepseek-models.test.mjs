@@ -451,6 +451,59 @@ test('Buddy serves cited local decks for both roles when live literature retriev
  assert.ok(liveLookups>=2);
 });
 
+test('selected Workers models time out by stage and show only cited excerpts in Browser and Buddy',async t=>{
+ const scheduled=new Map();
+ t.mock.method(AbortSignal,'timeout',ms=>{
+  const timer=new AbortController();
+  scheduled.set(ms,timer);
+  return timer.signal;
+ });
+ t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'https://auth.example/auth/v1/user');
+  return Response.json({id:'11111111-1111-4111-8111-111111111111'});
+ });
+ for(const mode of ['search','chat'])for(const model of [workersModels.general,workersModels.professional]){
+  // Browser users can choose Qwen in General mode. Buddy uses the audience's Workers model.
+  const clinical=mode==='chat' && model===workersModels.professional;
+  const role=clinical?'Clinicians':'General';
+  const gemma=model===workersModels.general;
+  const writeMs=mode==='chat'?16000:(gemma?50000:35000);
+  const reviewMs=mode==='chat'?8000:20000;
+  for(const stalled of ['generation','support_review']){
+   const calls=[];
+   const config={...env,MODEL_PROVIDER:'workers-ai',MODEL_FALLBACK_PROVIDER:'groq',
+    GROQ_API_KEY:'fixture',DB:database(1),AI:{run(id,payload,{signal}){
+     assert.equal(id,model);
+     const data=JSON.parse(payload.messages[1].content);
+     const phase=data.claims?'support_review':'generation';calls.push(phase);
+     const timer=scheduled.get(phase==='generation'?writeMs:reviewMs);
+     assert.ok(timer,'missing stage deadline');
+     if(phase===stalled){
+      timer.abort(new DOMException('Test stage expired','TimeoutError'));
+      assert.equal(signal.aborted,true);
+      return new Promise(()=>{}); // Exercise bindings that complete late or ignore abort.
+     }
+     const source=data.evidence[0],text=source.text.split(/(?<=[.!?])\s+/)[0];
+     const answer=[{text,sources:[source.id],...(clinical?{section:'synthesis'}:{})}];
+     return Response.json({response:{answer,...(data.deckEvidence?{deckClaims:[]}:{})}});
+    }}};
+   scheduled.clear();
+   const context={...input,role,...(mode==='search'?{browserModel:model}:{})};
+   const result=await requestSynthesis(context,input.question,{
+    mode,deck:mode==='chat'?1:0,...(mode==='chat'?{buddyModel:'workers-ai'}:{}),
+    tokenProvider:async()=>'session-test-token',
+    fetcher:(path,init)=>modelAPI(new Request('https://site.test'+path,init),config,assets)
+   });
+   assert.deepEqual(calls,stalled==='generation'?['generation']:['generation','support_review']);
+   assert.deepEqual(result.modelFailure,{phase:stalled,model,code:'model_timeout'});
+   assert.equal(result.modelFallback,undefined);assert.equal(result.status,'sourced');
+   assert.equal(result.answer.generation,undefined);
+   assert.ok(result.answer.blocks.some(block=>block.references?.length));
+   assert.match(result.answer.modelNotice,stalled==='generation'?/generation timed out/i:/review timed out/i);
+  }
+ }
+});
+
 test('a stalled clinical Browser review hands the original draft to Groq once and withholds it if both reviewers stall',async t=>{
  const nativeTimeout=AbortSignal.timeout.bind(AbortSignal);
  let afterDraft=false,expireBackup=false,primaryTimer,reviewTimer,reviewInput;
