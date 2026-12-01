@@ -1,6 +1,7 @@
 import {copyFile, readFile, writeFile} from 'node:fs/promises';
 
-const html = await readFile('dist/index.html', 'utf8');
+const pages = await Promise.all(['dist/index.html', 'dist/account.html'].map(path => readFile(path, 'utf8')));
+const html = pages.join('\n');
 const names = new Set([...html.matchAll(/href="\/desk-icons\.svg#([a-z-]+)"/g)].map(match => match[1]));
 const symbols = [];
 for (const name of names) {
