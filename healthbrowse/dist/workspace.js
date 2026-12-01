@@ -46,7 +46,7 @@ export function setupCopilot(browserContext,actions={}){
  let sequence=0,active=1,history=[],identity='',publicTurns=[],busy=false,modelRequest=null,privateConversation=false,conversationTopic='',learningTopic='',generalConversation=null;
  let pendingClinical=null,clinicalCase='',clinicianPreferences={};
  const deckViews=new WeakMap();
- const expandedInvitations=new WeakSet();
+ const collapsedInvitations=new WeakSet();
  document.addEventListener('healthbrowse-session-cleared',()=>{sequence++;modelRequest?.abort();busy=false;pendingClinical=null;clinicalCase='';clinicianPreferences={}});
  const questions=c=>c?.deckQuestions?.length===6?c.deckQuestions.map((label,i)=>({deck:i+1,label,prompt:label})):roleQuestions(c?.role);
  const controls=[$('deckSelect'),$('question'),$('ask').querySelector('button[type=submit]')];
@@ -73,15 +73,15 @@ export function setupCopilot(browserContext,actions={}){
  function renderInvitation(response,turn,c) {
   if(!turn.inviteTopic)return;
   const prompt='Would you like to know more about '+turn.inviteTopic+'?';
-  if(turn!==history.at(-1)||busy||$('scopeQuestion').childElementCount){
-   response.append(node('p',prompt));return;
-  }
+  if(turn!==history.at(-1)||busy||$('scopeQuestion').childElementCount)return;
+  const choices=invitationChoices(turn,questions(c),c.responseMode==='general',c.role);
+  if(!choices.length)return;
   const details=node('details','');details.className='buddy-invitation';
-  details.open=expandedInvitations.has(turn);
-  details.ontoggle=()=>{if(details.isConnected){if(details.open)expandedInvitations.add(turn);else expandedInvitations.delete(turn)}};
+  details.open=!collapsedInvitations.has(turn);
+  details.ontoggle=()=>{if(details.isConnected){if(details.open)collapsedInvitations.delete(turn);else collapsedInvitations.add(turn)}};
   details.append(node('summary',prompt));
   const buttons=node('div','');
-  for(const choice of invitationChoices(turn,questions(c),c.responseMode==='general',c.role)){
+  for(const choice of choices){
    const b=node('button',choice.label);b.type='button';b.className='act';
    b.onclick=()=>void ask(choice.prompt,true,choice.deck);buttons.append(b);
   }
@@ -301,7 +301,7 @@ export function setupCopilot(browserContext,actions={}){
   for(const key of Object.keys(turn))delete turn[key];
   const finalTopic=general&&!audit?answer.topic:c.topic;
   Object.assign(turn,answer,{...(careDecks?{pressureRoutine:true}:{}),frameworkVersion,topic:finalTopic||c.topic,question:status==='ok'?(clinicalTurn?enteredQuestion:q):'Input withheld',overview:report||isOverviewQuestion(c,q)});
-  if(status==='ok'&&!privateConversation&&!prepared.symptom&&!help&&!audit&&!guidedDeck&&!fileMode){
+  if(status==='ok'&&!privateConversation&&!prepared.symptom&&!help&&!audit&&!fileMode){
    if(needsNarrowerQuestion&&!general&&!careDecks)
     turn.evidenceChoices=buddyEvidenceChoices(finalTopic,q,c.role);
    if(!turn.evidenceChoices)turn.inviteTopic=invitationTopic(answer,finalTopic,q);
@@ -316,7 +316,7 @@ export function setupCopilot(browserContext,actions={}){
   if(reply){
    $('question').value='';
    if(reply==='open'){
-    invite.open=true;expandedInvitations.add(history.at(-1));invite.querySelector('button')?.focus();
+    invite.open=true;collapsedInvitations.delete(history.at(-1));invite.querySelector('button')?.focus();
    }else{
     history.at(-1).inviteTopic='';sync();$('question').focus();
    }

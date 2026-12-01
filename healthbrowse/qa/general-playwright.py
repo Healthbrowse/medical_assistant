@@ -194,11 +194,13 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         row["findings"].append("The requested primary model did not complete the route")
     if surface == "buddy" and case["id"] == "daily-bp" and len(cards) == 6:
         previous = len(exchanges)
-        page.get_by_role("button", name="Explore", exact=True).click()
-        page.locator("#buddyQuestions").get_by_text("Build movement into your day", exact=True).click()
+        choices = answer.locator(".buddy-invitation").get_by_role("button")
+        expect(choices.first).to_be_visible()
+        answer.locator(".buddy-invitation").get_by_role("button", name="Build movement into your day", exact=True).click()
         followup = page.locator("#thread .turn .buddy-response").last
         expect(followup).to_contain_text(re.compile("walk|activity", re.I))
         expect(page.locator("#question")).to_be_enabled()
+        expect(followup.locator(".buddy-invitation").get_by_role("button").first).to_be_visible()
         if not followup.locator(".inline-citations a").count() or followup.locator(".buddy-deck").count():
             row["findings"].append("The selected deck did not open a focused, cited reply")
         if len(exchanges) != previous:

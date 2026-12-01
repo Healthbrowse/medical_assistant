@@ -97,8 +97,8 @@ Return JSON matching the schema. Use one independently supported medical point p
   ...(input.mode==='chat'?{activeDeck:input.deck,priorQuestions:(input.history||[]).slice(-3).map(s=>s.slice(0,500)),browserContext:(input.browserContext||'').slice(0,1200)}:{}),
   ...(clinical?{clinicalContext:input.clinicalContext||{}}:{}),evidence:sources.map(sourceContext),...(overviewDecks.length?{deckEvidence}:{})};
  const chatStyle=input.mode!=='chat'?'':input.role==='Medical professional'
-  ? ' Give the clinical interpretation first and address the specific decision. Use separate claims for the decision, its rationale, the evidence that would change it, and relevant limitations when the passages support them. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
-  : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
+  ? ' Give the clinical interpretation first and address the specific decision. Use distinct cited evidence points to explain the rationale and applicable limitations. Use separate claims for the decision, its rationale, the evidence that would change it, and relevant limitations when the passages support them. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
+  : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Use 3–6 distinct cited points for broad explanations when the sources cover them. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
  const deckRules=overviewDecks.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
  return {evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules},{role:'user',content:JSON.stringify(payload)}],schema,maxTokens:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
@@ -224,7 +224,7 @@ const excerptIntents=[
  [/\b(?:risk|prevalence|incidence|prognosis)\b/i,/\b(?:risk|prevalence|incidence|prognos\w*|survival)\b/i]
 ];
 const framing=/\b(?:which|in|by|did|most|may|happens?|happen|options?|possible|available|evidence|clinical|research|studies|study|show|found|reported|regarding|about|normal|effect|effects?|risk|possible|symptoms?|signs?|caus\w*|what|medical|role|functions?|mechanisms?|therapy|therapies|management|treat\w*|diagnos\w*|tests?|screen\w*|trials?|outcomes?|endpoints?|results?|guidelines?|recommended|recommendations?|primary|secondary|compared|versus|placebo-controlled)\b/gi;
-function fallbackExcerpt(evidence,input,clinical){
+function fallbackExcerpts(evidence,input,clinical){
  const question=input.question;
  const intents=excerptIntents.filter(([ask])=>ask.test(question));
  const definition=!evidence.documentMode&&!intents.length&&definitionSubject(question,input.topic);
@@ -233,7 +233,7 @@ function fallbackExcerpt(evidence,input,clinical){
  const anchors=terms.length?terms:topic;
  const docOverview=/\b(?:summari[sz]e|overview|what (?:is|are) (?:in|these)|key (?:points|findings))\b/i.test(question);
  // Never construct a medication protocol from one unreviewed excerpt.
- if(!evidence.documentMode&&/\b(?:dos(?:e|age|ing)|interactions?|off[- ]label|contraindications?|prescri\w*)\b/i.test(question))return null;
+ if(!evidence.documentMode&&/\b(?:dos(?:e|age|ing)|interactions?|off[- ]label|contraindications?|prescri\w*)\b/i.test(question))return [];
  const asksGuidance=/\b(?:guidelines?|recommended|recommendations?)\b/i.test(question);
  const ranked=[];
  for(const source of evidence.sources){
@@ -258,11 +258,17 @@ function fallbackExcerpt(evidence,input,clinical){
   }
   ranked.push({source,score});
  }
- const source=ranked.sort((a,b)=>b.score-a.score)[0]?.source;
- if(!source)return null;
- const text=definition?definitionExcerpt(source,question,input.topic):source.text;
- const ref={...source,quote:text};
- return {...(clinical?{section:'evidence'}:{}),title:'From the source',text,citation:ref,references:[ref],verification:'Exact retrieved excerpt.'};
+ const limit=input.mode==='chat'&&!evidence.documentMode?3:1;
+ const blocks=[];
+ for(const {source} of ranked.sort((a,b)=>b.score-a.score)){
+  const text=definition?definitionExcerpt(source,question,input.topic):source.text;
+  if(blocks.some(block=>block.text.includes(text)||text.includes(block.text)))continue;
+  const ref={...source,quote:text};
+  blocks.push({...clinical&&{section:'evidence'},title:'From the source',text,citation:ref,
+   references:[ref],verification:'Exact retrieved excerpt.'});
+  if(blocks.length===limit)break;
+ }
+ return blocks;
 }
 export function presentCited(raw,prepared,input,model){
  if(!Array.isArray(raw?.answer))throw Error('Invalid response structure');
@@ -281,7 +287,7 @@ export function presentCited(raw,prepared,input,model){
  }
  if(!blocks.length&&!raw.unverifiedConflict){
   if(evidence.dailyPressure)blocks.push(...pressureAnswer(pressureDecks(),input.deck).blocks);
-  else {const excerpt=fallbackExcerpt(evidence,input,clinical);if(excerpt)blocks.push(excerpt);}
+  else blocks.push(...fallbackExcerpts(evidence,input,clinical));
  }
  const gap=evidence.documentMode?'The attached documents do not provide enough information to answer this question.':insufficientClinicalContext;
  const citations=[...new Map(blocks.flatMap(b=>b.references).map(r=>[r.id,r])).values()];
