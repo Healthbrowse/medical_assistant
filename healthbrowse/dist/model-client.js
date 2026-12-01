@@ -24,13 +24,15 @@ function describeFallback(detail){
 export async function requestSynthesis(context,question,{mode='search',buddyModel,deck=0,history=[],signal,fetcher=fetch,tokenProvider=getAccessToken}={}){
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
- const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length?35000:150000);
+ const selected=mode==='chat'?buddyModel:context.browserModel;
+ const research=normalizeReadingRole(context.role)==='Medical professional'&&context.researchModel&&(!selected||selected===context.researchModel);
+ const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length&&!research?35000:150000);
  try{
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};
   if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
   const response=await abortable(fetcher('/api/ai/answer',{method:'POST',redirect:'error',signal:controller.signal,cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify({topic:context.topic||'Research question',question,searchQuery:context.query||context.topic,role:normalizeReadingRole(context.role),mode,deck,history:history.slice(-4).map(t=>typeof t==='string'?t:t.question),...(mode==='chat'&&context.attachments?.length?{attachments:context.attachments}:{}),...(mode==='chat'&&normalizeReadingRole(context.role)==='Medical professional'&&context.clinicalContext?{clinicalContext:context.clinicalContext}:{}),...(mode==='chat'?{buddyModel,browserContext:browserSummary(context,history)}:context.browserModel?{browserModel:context.browserModel}:{})})}),controller.signal);
+   body:JSON.stringify({topic:context.topic||'Research question',question,searchQuery:research?question:context.query||context.topic,role:normalizeReadingRole(context.role),mode,deck,history:research?[]:history.slice(-4).map(t=>typeof t==='string'?t:t.question),...(mode==='chat'&&context.attachments?.length?{attachments:context.attachments}:{}),...(mode==='chat'&&normalizeReadingRole(context.role)==='Medical professional'&&!research&&context.clinicalContext?{clinicalContext:context.clinicalContext}:{}),...(mode==='chat'?{buddyModel,browserContext:research?'':browserSummary(context,history)}:context.browserModel?{browserModel:context.browserModel}:{})})}),controller.signal);
   const data=await abortable(response.json(),controller.signal);
   if(data.status==='clarification'&&data.clarification)return data;
   if(['blocked','platform'].includes(data.status)&&data.answer)return {...data,decks:[]};
@@ -55,6 +57,11 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   const routingNotice=describeFallback(data.modelFallback);
   const answer={...data.answer};
   if(routingNotice)answer.routingNotice=routingNotice;
+  if(data.researchOnly){
+   answer.researchNotice='Research use only · Clinical validation pending.';
+   if(data.status==='generated'&&!answer.generation)answer.researchNotice+=' Draft model: '+data.model+'. Showing source evidence only.';
+   if(data.reviewModel)answer.researchNotice+=' Support review: '+data.reviewModel+'.';
+  }
   if(data.status==='sourced' && modelNotice)answer.modelNotice=modelNotice;
   return {...data,...(data.status==='sourced' && modelNotice?{message:modelNotice}:{}),answer,decks:fullReport?decks:[],...retry};
  }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}

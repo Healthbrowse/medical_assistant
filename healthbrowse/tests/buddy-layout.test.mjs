@@ -178,3 +178,18 @@ test('Enter submits the Buddy form once and leaves Shift+Enter and composition t
  assert.equal(press('Enter',{repeat:true}),true);
  assert.equal(sends,1);
 });
+
+test('clinician research defaults to OpenBioLLM and its selection stays out of General',t=>{
+ const {form}=fixture(t);
+ const researchModel='aaditya/Llama3-OpenBioLLM-8B';
+ const layout=setupBuddyLayout({researchModel,preferred:'sarvam',sarvam:{general:'flash',professional:'flash'}});
+ const select=form.querySelector('#buddyModel');
+ assert.equal(select.value,'sarvam');
+ layout.setModelRole('Medical professional');
+ assert.equal(select.value,researchModel);
+ assert.match(select.title,/research only/);
+ select.dispatchEvent({type:'change'});
+ layout.setModelRole('General reader');
+ assert.equal(select.value,'sarvam');
+ assert.ok(!select.children.some(option=>option.value===researchModel));
+});

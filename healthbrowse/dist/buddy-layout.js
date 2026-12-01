@@ -76,6 +76,7 @@ export function setupBuddyLayout(modelNames){
   previousRole=route;
   for(const option of options)option.remove();
   options=[
+   ...(route==='professional'&&modelNames?.researchModel?[[modelNames.researchModel,modelNames.researchModel]]:[]),
    ['sarvam',modelNames?.sarvam?.[route]],
    ['meditron-apertus',modelNames?.['meditron-apertus']?.[route]],
    ['meditron-eurollm',modelNames?.['meditron-eurollm']?.[route]],
@@ -83,24 +84,26 @@ export function setupBuddyLayout(modelNames){
    ['deepseek',modelNames?.[route]],
    ['groq',modelNames?.groq]
   ].filter(([,id])=>typeof id==='string'&&id.trim()).map(([value,id])=>{
-   const option=el('option',id+(value==='sarvam'?' · Sarvam':''));option.value=value;return option;
+   const option=el('option',id+(value==='sarvam'?' · Sarvam':value===modelNames?.researchModel?' · research only':''));option.value=value;return option;
   });
   model.disabled=!options.length;
-  if(!options.length && !pinned){const option=el('option','No model configured');option.value='';options=[option];}
+  if(!options.length && (!pinned||pinned===modelNames?.researchModel)){const option=el('option','No model configured');option.value='';options=[option];}
   model.append(...options);
-  const preferred=modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred;
-  if(pinned && !options.some(option=>option.value===pinned)){
+  const researchDefault=route==='professional'&&modelNames?.researchModel;
+  const rolePin=pinned===modelNames?.researchModel&&!researchDefault?'':pinned;
+  const preferred=researchDefault|| (modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred);
+  if(rolePin && !options.some(option=>option.value===rolePin)){
    const unavailable=el('option',pinned+' · unavailable');unavailable.value=pinned;
    options.push(unavailable);model.append(unavailable);model.disabled=false;
   }
-  const keepChoice=modelNames?.preferred!=='workers-ai'&&options.some(option=>option.value===previousChoice);
-  model.value=pinned || (keepChoice?previousChoice:options.find(option=>option.value===preferred)?.value??options[0].value);
+  const keepChoice=!researchDefault&&modelNames?.preferred!=='workers-ai'&&options.some(option=>option.value===previousChoice);
+  model.value=rolePin || (keepChoice?previousChoice:options.find(option=>option.value===preferred)?.value??options[0].value);
   showSelection();
  }
  setModelRole('General reader');
  function pin(choice){
   pinned=choice;
-  try{localStorage.setItem('hb-buddy-model',choice)}catch{}
+  try{localStorage.setItem('hb-buddy-model',choice===modelNames?.researchModel?'':choice)}catch{}
   model.value=choice;
   showSelection();
  }

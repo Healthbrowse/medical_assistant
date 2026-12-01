@@ -28,6 +28,10 @@
       "routes": [],
       "vars": {
         "HEALTHBROWSE_ENV": "staging",
+        "OPENBIOLLM_ENABLED": "true",
+        "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
+        "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",
+        "CLINICIAN_SPACE_URL": "https://asrivastav-healthbrowse-openbiollm.hf.space",
         "HF_SAME_MODEL_RETRY": "off",
         "MODEL_PROVIDER": "sarvam",
         "SARVAM_MODEL": "deepseekv4.1-flash-1017",
