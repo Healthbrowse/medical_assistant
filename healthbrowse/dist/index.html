@@ -30,10 +30,12 @@
     </div>
     <details id="deskAccount" class="utility-group"><summary class="account-avatar" aria-label="Account" title="Account"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="/desk-icons.svg#user-round"></use></svg></summary>
       <div class="utility-popup" id="accountMenu"><a href="/account.html#profile">My profile</a><a href="/account.html#settings">Preferences</a>
+        <a href="/account.html#notifications" id="deskNotices" hidden>Notifications <span id="notificationCount"></span></a>
         <button id="deskSignOut" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="/desk-icons.svg#log-out"></use></svg>Sign out</button></div>
     </details>
   </nav>
 </header>
+<div id="welcomeNotice" role="status"></div>
 <div id="deskAuthStatus" role="status"></div>
 <main id="main" tabindex="-1">
   <section class="desk-hero hero" aria-labelledby="deskTitle">

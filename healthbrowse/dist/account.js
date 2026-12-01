@@ -1,3 +1,4 @@
+import {startNotifications,detachAlerts,passwordChangedAlert} from './account-notifications.js';
 import {loadClinicianPanel} from './clinician-access-panel.js';
 import {authStorageKey} from './session-storage.js';
 import {setupAccountSettings} from './settings-ui.js';
@@ -28,7 +29,7 @@ function accountViewUrl(href) {
   return url.pathname + url.search;
 }
 let client,session,mode='login',challenge=null,recovering=false,authBusy=false,userGeneration=0;
-let hasSettings=false;
+let hasSettings=false,stopNotices=()=>{};
 const settingsUI=setupAccountSettings({getClient:()=>client,getSession:()=>session});
 
 const modes={
@@ -76,7 +77,7 @@ async function loadAccount(){
   const generation=++userGeneration;
   const active=Boolean(session)&&!recovering&&mode!=='forgot';
   if(recovering&&session?.user.email)$('email').value=session.user.email;
-  if(active && !['#workspace','#help','#saved','#settings','#history','#profile','#chats','#security','#notifications','#privacy'].includes(location.hash)){
+  if(active && !['#workspace','#help','#saved','#settings','#history','#profile','#chats','#security','#notifications','#privacy','#clinician-review','#clinician-access'].includes(location.hash)){
     sessionStorage.removeItem(supportReturnKey);
     location.replace(returnTo || '/');
     return;
@@ -94,7 +95,11 @@ async function loadAccount(){
   $('privacyForm').querySelector('button').disabled=true;
   $('savedItems').replaceChildren();$('historyItems').replaceChildren();
   loadClinicianPanel($('clinicianAccess'),active&&Boolean(publicConfig?.clinicianResearchModel),session?.user.id);
-  if(!active)return;
+  stopNotices();stopNotices=startNotifications(active&&session.user.id);
+  if(!active){
+    if(recovering&&session&&publicConfig?.accountNotifications)void accountRequest('/api/me/notifications').catch(()=>{});
+    return;
+  }
   const loaders=[
     ['settingsStatus','/api/me/settings',data=>{
       const s=data.settings;$('saveChats').checked=s.saveChats??true;$('readingMode').value=normalizeReadingRole(s.readingMode);$('savedTheme').value=s.theme;$('saveHistory').checked=s.saveHistory;
@@ -147,6 +152,7 @@ function clearTabData(){
   recovering=false;challenge=null;
 }
 async function finishRecovery(){
+  await passwordChangedAlert(session?.user.id);await detachAlerts(session?.user.id);
   checked(await client.auth.signOut({scope:'local'}));session=null;
   sessionStorage.removeItem('hb-account-recovery');recovering=false;clearTabData();
   switchMode('login');status('authStatus','Password updated. Sign in with your new password.');
@@ -197,7 +203,7 @@ $('google').onclick=async()=>{
   }
 };
 const signOut=async()=>{
-  try{checked(await client.auth.signOut({scope:'local'}));session=null;clearTabData();switchMode('login');await loadAccount()}
+  try{await detachAlerts(session?.user.id);checked(await client.auth.signOut({scope:'local'}));session=null;clearTabData();switchMode('login');await loadAccount()}
   catch(error){status('settingsStatus',failure(error,'Sign-out failed. Try again.'))}
 };
 $('accountSignOut').onclick=signOut;
@@ -224,6 +230,10 @@ $('clearHistory').onclick=async()=>{
 async function init(){
   if (forwardLegacySupportLink()) return;
   window.addEventListener('hashchange', forwardLegacySupportLink);
+  window.addEventListener('hashchange',()=>{
+    if(session&&['#clinician-review','#clinician-access'].includes(location.hash))
+      loadClinicianPanel($('clinicianAccess'),Boolean(publicConfig?.clinicianResearchModel),session.user.id);
+  });
   const entry = new URL(location.href);
   let requested = entry.searchParams.get('returnTo');
   if (!requested && entry.searchParams.has('code')) requested = sessionStorage.getItem(supportReturnKey);
@@ -259,7 +269,7 @@ async function init(){
     recovering=Boolean(session)&&sessionStorage.getItem('hb-account-recovery')==='1';
     client.auth.onAuthStateChange((event,newSession)=>{
       if(authBusy)return;
-      if(event==='SIGNED_OUT'){clearTabData();session=null;setTimeout(()=>loadAccount(),0)}
+      if(event==='SIGNED_OUT'){void detachAlerts(session?.user.id);clearTabData();session=null;setTimeout(()=>loadAccount(),0)}
       else if(newSession?.user.id===session?.user.id){session=newSession;if(event==='USER_UPDATED')setTimeout(()=>{if(!authBusy)loadAccount()},0)}
     });
     status('authStatus','');await loadAccount();

@@ -21,6 +21,7 @@
     "db:staging:migrate": "node scripts/staging-worker.mjs migrations-apply"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "@supabase/supabase-js": "2.118.0",
     "fast-xml-parser": "5.12.1",
     "fflate": "0.8.3",

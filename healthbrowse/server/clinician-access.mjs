@@ -1,5 +1,7 @@
 // Professional registration details belong only to the applicant and designated reviewers.
 import {resolveAuthConfig} from './auth-config.mjs';
+import {clinicianReviewers} from './account-notifications.mjs';
+import {deliverNotices} from './notification-push.mjs';
 import {openBioEnabled} from './openbiollm.mjs';
 
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -8,11 +10,25 @@ const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Contro
 const problem=(status,error)=>reply({error},status);
 const ownStatus='SELECT status,revision FROM hb_clinician_access WHERE issuer=? AND user_id=?';
 
-function store(env){
+function store(env,ctx){
  const db=env.DB?.withSession?.('first-primary')??env.DB;
  const issuer=resolveAuthConfig(env).url;
- const query=(sql,params,action)=>db.prepare(sql).bind(issuer,...params)[action]();
- return {query,read:userId=>query(ownStatus,[userId],'first')};
+ const statement=(sql,params)=>db.prepare(sql).bind(issuer,...params);
+ const query=(sql,params,action)=>statement(sql,params)[action]();
+ async function transition(sql,params,target,revision,status,recipients){
+  const key='clinician:'+target+':'+revision;
+  const notices=db.prepare(`INSERT OR IGNORE INTO hb_notifications(issuer,user_id,event_key,kind,created_at)
+   SELECT a.issuer,r.key,?,r.value,? FROM hb_clinician_access a,json_each(?) r
+   WHERE a.issuer=? AND a.user_id=? AND a.revision=? AND a.status=? AND changes()>0`)
+   .bind(key,new Date().toISOString(),JSON.stringify(Object.fromEntries(recipients)),issuer,target,revision,status);
+  const [result]=await db.batch([statement(sql,params),notices]);
+  if(result.meta.changes){
+   const delivery=deliverNotices(db,issuer,recipients,key).catch(()=>{});
+   if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;
+  }
+  return result;
+ }
+ return {query,transition,read:userId=>query(ownStatus,[userId],'first')};
 }
 
 function effectiveStatus(row,user){
@@ -44,7 +60,7 @@ function validField(value,max){
  return typeof value==='string'&&value.trim().length>=2&&value.trim().length<=max&&!/[\x00-\x1f\x7f]/u.test(value);
 }
 
-async function apply(db,user,body,reviewer){
+async function apply(db,user,body,reviewer,reviewers){
  if(Object.keys(body).some(k=>!['fullName','authority','registration','revision'].includes(k))||
     !Number.isSafeInteger(body.revision)||body.revision<0||!validField(body.fullName,100)||
     !validField(body.authority,120)||!validField(body.registration,64)){
@@ -55,12 +71,13 @@ async function apply(db,user,body,reviewer){
  const status=effectiveStatus(row,user);
  if(status==='pending'||status==='approved')return reply({status,reviewer});
  if(body.revision!==(row?.revision??0))return problem(409,'Your access status changed. Reload the page.');
- const result=await db.query(`INSERT INTO hb_clinician_access(issuer,user_id,email,full_name,authority,registration,status)
+ const recipients=[[user.id.toLowerCase(),'access_pending'],...reviewers.filter(id=>id!==user.id.toLowerCase()).map(id=>[id,'review_requested'])];
+ const result=await db.transition(`INSERT INTO hb_clinician_access(issuer,user_id,email,full_name,authority,registration,status)
   VALUES(?,?,?,?,?,?,'pending') ON CONFLICT(issuer,user_id) DO UPDATE SET
   email=excluded.email,full_name=excluded.full_name,authority=excluded.authority,registration=excluded.registration,
   status='pending',revision=revision+1,reviewer_id=NULL,updated_at=CURRENT_TIMESTAMP
   WHERE status IN ('denied','revoked','legacy') AND revision=?`,
-  [user.id,user.email,body.fullName.trim(),body.authority.trim(),body.registration.trim(),body.revision],'run');
+  [user.id,user.email,body.fullName.trim(),body.authority.trim(),body.registration.trim(),body.revision],user.id,body.revision+1,'pending',recipients);
  if(result.meta.changes)return reply({status:'pending',reviewer},201);
  const latest=effectiveStatus(await db.read(user.id),user);
  return ['pending','approved'].includes(latest)?reply({status:latest,reviewer}):problem(409,'Your access status changed. Reload the page.');
@@ -84,22 +101,22 @@ async function recordDecision(db,reviewer,target,body){
  if(Object.keys(body).some(k=>!['decision','revision'].includes(k))||!['approved','denied','revoked'].includes(decision)||
     !Number.isSafeInteger(revision)||revision<1)return problem(400,'Invalid review decision.');
  const prior=decision==='revoked'?['approved','legacy']:['pending','pending'];
- const result=await db.query(`UPDATE hb_clinician_access SET status=?2,reviewer_id=?3,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+ const result=await db.transition(`UPDATE hb_clinician_access SET status=?2,reviewer_id=?3,revision=revision+1,updated_at=CURRENT_TIMESTAMP
   WHERE issuer=?1 AND user_id=?4 AND revision=?5 AND status IN (?6,?7)`,
-  [decision,reviewer,target.toLowerCase(),revision,...prior],'run');
+  [decision,reviewer,target.toLowerCase(),revision,...prior],target.toLowerCase(),revision+1,decision,[[target.toLowerCase(),'access_'+decision]]);
  if(!result.meta.changes)return problem(409,'This request has changed. Refresh the list before reviewing it.');
  return reply({status:decision});
 }
 
-export async function clinicianAccessAPI(request,env,user,readBody){
+export async function clinicianAccessAPI(request,env,user,readBody,ctx){
  if(!openBioEnabled(env))return problem(404,'Clinician research is unavailable here.');
  const {pathname,searchParams}=new URL(request.url);
- const reviewers=(env.CLINICIAN_REVIEWER_IDS||'').toLowerCase().split(',').map(id=>id.trim()).filter(id=>uuid.test(id));
+ const reviewers=clinicianReviewers(env);
  const reviewer=reviewers.includes(user.id.toLowerCase());
- const db=store(env);
+ const db=store(env,ctx);
  if(pathname===base){
   if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers);
-  if(request.method==='POST')return apply(db,user,await readBody(request),reviewer);
+  if(request.method==='POST')return apply(db,user,await readBody(request),reviewer,reviewers);
   return problem(405,'Method not supported.');
  }
  if(!reviewer)return problem(403,'Reviewer access is required.');

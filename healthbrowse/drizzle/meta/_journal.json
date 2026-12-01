@@ -50,6 +50,13 @@
       "when": 1796151452229,
       "tag": "0006_clinician_access",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796156596075,
+      "tag": "0007_account_notifications",
+      "breakpoints": true
     }
   ]
 }

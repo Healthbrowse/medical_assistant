@@ -6,7 +6,7 @@ import {accountAPI} from '../server/account-api.mjs';
 import {hasClinicianAccess} from '../server/clinician-access.mjs';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
 
-const migration=readFileSync(new URL('../drizzle/0006_clinician_access.sql',import.meta.url),'utf8');
+const migration=['0006_clinician_access','0007_account_notifications'].map(name=>readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8')).join('\n');
 const settings={
  HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',
  SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:'22222222-2222-4222-8222-222222222222'
