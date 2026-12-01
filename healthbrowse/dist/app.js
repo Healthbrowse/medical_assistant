@@ -37,7 +37,7 @@ function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.
 function button(text,fn,cls='act'){let b=el('button',text,cls);b.onclick=fn;return b}
 const roles=readingRoles;
 let taxonomy, depts, assignments;
-let catalog,topic='Leukemia',role=0,live=null,controller=null;
+let catalog,topic='',role=0,live=null,controller=null;
 const provenance='Document B · inventory dated 31 Oct 2026 · independent clinical review pending';
 function linkRecord(r){const box=el('div',undefined,'item'),a=el('a',r.title+' ↗');let u=new URL(r.url);if(!['http:','https:'].includes(u.protocol))return box;a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';box.append(el('div',(r.publisher||'Europe PMC')+' · '+(r.kind||'Publication'),'meta'),a);if(r.detail)box.append(el('p',r.detail));return box}
 const filtered=(...k)=>(Object.hasOwn(catalog,topic)?catalog[topic]:[]).filter(r=>k.includes(r.kind));
@@ -71,6 +71,7 @@ try{
  if([...browserPicker.options].some(option=>option.value===saved))browserPicker.value=saved;
 }catch{}
 function updateModelHint(){
+ $('modelChoice').textContent=browserPicker.selectedOptions[0].text;
  $('browserModelHint').textContent=browserPicker.options.length===1?'Only automatic routing is configured.':
   (browserPicker.value?'Uses this model for writing and source review.':'Automatic follows your reading mode and can use a backup.')+
   ' Changing this setting regenerates the open medical answer.';
@@ -87,8 +88,8 @@ browserPicker.addEventListener('change',()=>{
 function openBrowserModels(event){
  // The navigation otherwise dismisses itself on clicks outside its header.
  event.stopPropagation();
- const toggle=document.querySelector('.nav-toggle');
- if(toggle.getClientRects().length&&toggle.getAttribute('aria-expanded')==='false')toggle.click();
+ const account=$('browserModelMenu').parentElement.closest('details');
+ if(account)account.open=true;
  $('browserModelMenu').open=true;
  browserPicker.focus();
 }
@@ -126,16 +127,11 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
-const railBuddy=$('railBuddy');
-railBuddy.addEventListener('click',()=>buddy.show(railBuddy));
-railBuddy.disabled=false;
 const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:publicConfig?.buddyModels});
 setupAttachments();
 const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}
-resourceGuide.querySelector('summary').id='readingLibrary';
-$('clinicalNotice').after(resourceGuide);
-$('railLibrary').addEventListener('click',()=>{resourceGuide.open=true});
+document.querySelector('.desk-library').append(resourceGuide);
 document.addEventListener('healthbrowse-session-cleared',()=>{
  synthesisController?.abort();synthesisController=null;synthesis=null;aiRequested=false;
 });
@@ -222,8 +218,15 @@ function render(){
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
   $('deskIntro').textContent=professionalRole(role)
     ? 'Search clinical questions, compare published evidence, and review cited passages with Buddy.'
-    : 'Ask a health question, explore the evidence, or discuss a source with Buddy.';
+    : 'Explore health questions and the evidence behind them.';
   $('roleHint').textContent=readingProfile(role).guide;
+  if(!topic && !searchRequest){
+    $('card').hidden=true;$('clinicalNotice').hidden=true;
+    mobile.update({responseMode,topic:'',role:roles[role],responses:[]});
+    buddy.sync(true,false);copilot.sync();
+    return;
+  }
+  $('card').hidden=false;
   if(responseMode==='general'){renderGeneral();return;}
   $('clinicalNotice').hidden=false;$('buddyResearch').hidden=false;
   if(synthesis?.status==='clarification'){renderClarification($('card'),synthesis.clarification,q=>search(q,null,true),draft=>{if(draft!==undefined)$('query').value=draft;$('query').focus()});$('notice').textContent='Choose a meaning or add the missing subject.';return;}
@@ -342,7 +345,7 @@ async function search(input,chosenTopic,confirmed=false){
   const sequence=++searchSequence;
   $('searchSubmit').textContent='Searching…';$('find').setAttribute('aria-busy','true');$('notice').textContent='Looking for a sourced answer…';
   try{await performSearch(query,chosenTopic,confirmed,clearSubmitted)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
-  finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search ↗';$('find').setAttribute('aria-busy','false')}}
+  finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
 }
 async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   // A publication lookup can time out while the same browser answer stays on screen.
@@ -459,7 +462,7 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
     sources.forEach(r=>local.append(linkRecord(r)));local.append(button('View answer',()=>$('card').scrollIntoView()));
   }else panel($('resultsBody'),'Searching medical education and published evidence beyond the local topic catalog.');
   const papers=resultGroup('Additional indexed publications'),figures=resultGroup('Published figures');
-  $('searchSubmit').textContent='Search ↗';$('find').setAttribute('aria-busy','false');
+  $('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false');
   const timeout=setTimeout(()=>request.abort(),12000);
   async function fill(container,load,empty){
     container.replaceChildren(el('p','Searching Europe PMC…','meta'));
@@ -498,24 +501,6 @@ try{
   medlineLookup=medlineIndex(feed);
   for(const item of feed.topics)if(!allowedTopics.has(item.title.toLowerCase()))allowedTopics.set(item.title.toLowerCase(),item.title);
   lookupIndex=topicIndex([...feed.topics.map(t=>({name:t.title,aliases:(t.aliases||[]).filter(a=>medlineLookup.find(a)===t)})),...taxonomy.entities],allowedTopics.values());
-  const prompts=el('section',undefined,'desk-prompts');
-  const promptTitle=el('h2','Try asking');
-  promptTitle.id='deskPromptsTitle';
-  prompts.setAttribute('aria-labelledby',promptTitle.id);
-  const promptGrid=el('div',undefined,'desk-prompt-grid');
-  for(const [label,question] of [
-    ['Signs and symptoms','What are the symptoms of dengue?'],
-    ['Everyday health','How can I improve my heart health?'],
-    ['Understanding a condition','What is type 2 diabetes?'],
-    ['Daily management','How do I manage high blood pressure day to day?']
-  ]){
-    const choice=button('',()=>searchUI.send(question),'desk-prompt');
-    choice.type='button';
-    choice.append(el('small',label),el('span',question));
-    promptGrid.append(choice);
-  }
-  prompts.append(promptTitle,promptGrid);
-  document.querySelector('.searchbox').after(prompts);
   const examples=el('details',undefined,'focus-directory health-question-examples');
   examples.append(el('summary','More example questions'));
   const exampleList=el('div');
@@ -523,7 +508,7 @@ try{
     const choice=button(question,()=>searchUI.send(question));
     choice.type='button';exampleList.append(choice);
   }
-  examples.append(exampleList);prompts.append(examples);
+  examples.append(exampleList);resourceGuide.before(examples);
   Object.keys(catalog).forEach(name=>$('focusTopics').append(button(name,()=>search(name))));
   attachQueryCompletion({input:$('query'),popup:$('querySuggestionPopup'),list:$('querySuggestions'),status:$('querySuggestionStatus'),form:$('find'),suggest:createQuerySuggestions([...Object.keys(catalog).map(name=>({name,aliases:medicalRecord(name)?.aliases||[]})),...feed.topics])});
 

@@ -25,7 +25,7 @@
   color: var(--ink);
   text-decoration: none;
   white-space: nowrap;
-  font: 680 clamp(20px, 2vw, 26px)/1 "Inter", "Segoe UI", system-ui, sans-serif;
+  font: 680 clamp(20px, 2vw, 26px)/1 "Inter", "Segoe UI", var(--ui-font);
   letter-spacing: -.045em;
 }
 .site-header .nav-brand img {
@@ -46,7 +46,7 @@
   border-radius: 5px;
   color: #225f55;
   background: #e3f2eb;
-  font: 700 10px/1 system-ui, sans-serif;
+  font: 700 10px/1 var(--ui-font);
   letter-spacing: .06em;
 }
 :root[data-theme=dark] .site-header .nav-brand b { color: #a2dbcd; }
@@ -84,7 +84,7 @@
   border-radius: 8px;
   background: transparent;
   color: var(--ink);
-  font: 550 14px/1.35 system-ui, sans-serif;
+  font: 550 14px/1.35 var(--ui-font);
   text-align: start;
   text-decoration: none;
   white-space: nowrap;
@@ -144,7 +144,7 @@
   width: min(18rem, 100%);
   min-width: 16rem;
   padding: 14px;
-  font: 550 14px/1.4 system-ui, sans-serif;
+  font: 550 14px/1.4 var(--ui-font);
 }
 .site-header .browser-model-options select {
   width: 100%;
@@ -215,7 +215,7 @@
   }
   .site-header .browser-model-options { width: auto; }
   .site-header .nav-appearance { justify-content: space-between; padding: 2px 12px; }
-  .site-header .nav-appearance-label { display: block; font: 550 14px/1.35 system-ui, sans-serif; }
+  .site-header .nav-appearance-label { display: block; font: 550 14px/1.35 var(--ui-font); }
   .site-header .nav-group > summary::after { margin-inline-start: auto; margin-inline-end: 4px; }
   .site-header .nav-popover {
     position: static;

@@ -116,11 +116,13 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         page.locator("#enterDesk").click()
     if surface == "browser" and profile != "gemma-fallback":
         menu = page.locator("#browserModelMenu")
-        if not menu.is_visible():
-            page.get_by_role("button", name="Menu", exact=True).click()
+        if not menu.locator("summary").is_visible():
+            page.locator("#deskAccount > summary").click()
         menu.locator("summary").click()
         page.get_by_label("Browser model", exact=True).select_option(service.info["models"][profile])
         page.keyboard.press("Escape")
+        if page.locator("#deskAccount").evaluate("menu => menu.open"):
+            page.keyboard.press("Escape")
     start = time.perf_counter()
     if case.get("urgent"):
         answer = submit(page, surface, case, profile)

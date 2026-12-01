@@ -12,3 +12,8 @@ __pycache__/
 *.pyc
 /qa-results/
 /dist/buddy-deck-worker.js
+
+/dist/research-desk.css
+/dist/desk-icons.svg
+/dist/desk-asset-licenses.txt
+/dist/*.woff2
