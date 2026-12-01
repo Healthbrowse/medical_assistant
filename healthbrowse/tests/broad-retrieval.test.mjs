@@ -51,7 +51,7 @@ test('new Buddy subject does not receive evidence from the old browser subject',
 function fixture(t){
  clearRetrievalCache();const DB=openWorkspace(':memory:');t.after(()=>DB.close());
  for(const e of JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url))).entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));
- const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'},calls=[],prompts=[];
+ const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-only'},calls=[],prompts=[];
  let providerFailure=false,sourceFailure=false;
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   calls.push(url);

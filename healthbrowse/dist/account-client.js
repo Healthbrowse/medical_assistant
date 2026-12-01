@@ -2,22 +2,30 @@ import {authStorageKey,createAuthStorage} from './session-storage.js';
 let pendingClient;
 // The desk loads after session initialization and reuses this public bootstrap response.
 export let publicConfig;
-const configError='Account access has not been configured. The public research desk is available.';
+const configError='Sign-in is currently unavailable. Please try again later.';
+const configurationError=code=>Object.assign(new Error(configError),{code});
+function configurationCode(config){
+  for(const [field,status] of [['url',config?.authConfig?.urlStatus],['key',config?.authConfig?.keyStatus]])
+    if(status==='missing'||status==='invalid')return 'auth_'+field+'_'+status;
+  return !config?.supabaseUrl?'auth_url_missing':'auth_key_missing';
+}
 
 export function publicAuthConfig(config) {
-  if(!config?.supabaseUrl||!config?.supabaseAnonKey)throw new Error(configError);
-  const url=new URL(config.supabaseUrl);
+  if(!config?.supabaseUrl||!config?.supabaseAnonKey)throw configurationError(configurationCode(config));
+  if(typeof config.supabaseUrl!=='string')throw configurationError('auth_url_invalid');
+  if(typeof config.supabaseAnonKey!=='string')throw configurationError('auth_key_invalid');
+  let url;try{url=new URL(config.supabaseUrl)}catch{throw configurationError('auth_url_invalid')}
   const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
   if(url.username||url.password||url.search||url.hash||url.pathname!=='/'||
-      (url.protocol!=='https:'&&!(local&&url.protocol==='http:')))throw new Error(configError);
+      (url.protocol!=='https:'&&!(local&&url.protocol==='http:')))throw configurationError('auth_url_invalid');
   return {url:url.origin,key:config.supabaseAnonKey};
 }
 
 export async function getAuthClient(){
   if(!pendingClient)pendingClient=(async()=>{
     const response=await fetch('/api/config',{cache:'no-store',credentials:'same-origin'});
-    if(!response.ok)throw new Error(configError);
-    publicConfig=await response.json();
+    if(!response.ok)throw Object.assign(configurationError('auth_bootstrap_http'),{status:response.status});
+    try{publicConfig=await response.json()}catch{throw configurationError('auth_bootstrap_json')}
     const {url,key}=publicAuthConfig(publicConfig);
     const {createClient}=await import('./supabase-client.js');
     let client,timer,deadline,persistent;

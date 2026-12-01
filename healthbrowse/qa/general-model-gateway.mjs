@@ -18,9 +18,12 @@ const models = {
  gemma: workers.workersModels.general, oss: null,
  deepseek: null, qwen: workers.workersModels.professional,
  llama: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', mistral: '@cf/mistralai/mistral-small-3.1-24b-instruct',
+ 'gemma-hf-retry': workers.workersModels.general, 'qwen-hf-retry': workers.workersModels.professional,
  'gemma-fallback': workers.workersModels.general
 };
 const candidates = new Set(['llama','mistral']);
+const hfRetryProfiles = new Set(['gemma-hf-retry','qwen-hf-retry']);
+const authFixture='sb_publishable_test_fixture';
 let profile, trace, spent = 0, capped = false;
 const defaults = workers.workersEndpoint;
 // Only the test process may run a candidate in the General slot. Keep its real ID
@@ -51,6 +54,7 @@ const cfReady = /^[0-9a-f]{32}$/i.test(account) && !!process.env.CLOUDFLARE_API_
 const cfURL = cloud+account+'/ai/v1/chat/completions';
 const nativeFetch = globalThis.fetch;
 function simulated(model,stage,data,schema) {
+ if(hfRetryProfiles.has(profile) && model.startsWith('@cf/'))return Response.json({model:'other/checkpoint',choices:[]});
  if(profile==='gemma-fallback' && model===models.gemma) return Response.json({code:3036},{status:429});
  let result;
  if(stage==='review') result={checks:data.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,...(schema?.properties.checks?.items.properties.quotes?{quotes:c.sources.map(id=>data.sources.find(source=>source.id===id).text)}:{})}))};
@@ -100,13 +104,14 @@ function configuration(){
   medicalSettings[setting+'_API_KEY']=live?process.env[setting+'_API_KEY']:'fixture';
  }
  const provider=profile==='flash'||Object.hasOwn(medicalBuddyModels,profile)?'sarvam':profile==='oss'?'groq':profile==='deepseek'?'deepseek':'workers-ai';
- return {...medicalSettings,SARVAM_API_KEY:live?process.env.SARVAM_API_KEY:'fixture',MODEL_PROVIDER:provider,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'fixture',
+ return {...medicalSettings,SARVAM_API_KEY:live?process.env.SARVAM_API_KEY:'fixture',MODEL_PROVIDER:provider,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:authFixture,
   GROQ_API_KEY:live?process.env.GROQ_API_KEY:'fixture',HF_TOKEN:live?process.env.HF_TOKEN:'fixture',
   MODEL_FALLBACK_PROVIDER:['gemma','gemma-fallback','deepseek'].includes(profile)?'groq':'',
+  ...(!live&&hfRetryProfiles.has(profile)?{HEALTHBROWSE_ENV:'staging',HF_SAME_MODEL_RETRY:'on'}:{}),
   AI:{run:(model,body,opts)=>completion(cfURL,{...body,model},opts.signal,{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'})},
   DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})}};
 }
-const available = key=>!live || (Object.hasOwn(medicalBuddyModels,key)?!!buddyEndpoint(configuration(),key,'general'):key==='flash'?!!process.env.SARVAM_API_KEY:key==='gemma-fallback'?false:key==='oss'?!!process.env.GROQ_API_KEY:key==='deepseek'?!!process.env.HF_TOKEN:cfReady);
+const available = key=>!live || (Object.hasOwn(medicalBuddyModels,key)?!!buddyEndpoint(configuration(),key,'general'):key==='flash'?!!process.env.SARVAM_API_KEY:key==='gemma-fallback'||hfRetryProfiles.has(key)?false:key==='oss'?!!process.env.GROQ_API_KEY:key==='deepseek'?!!process.env.HF_TOKEN:cfReady);
 const send = value=>process.stdout.write(JSON.stringify(value)+'\n');
 console.info=console.warn=()=>{}; // Reserve stdout for the bridge protocol.
 send({models,available:Object.fromEntries(Object.keys(models).map(k=>[k,available(k)]))});
@@ -118,7 +123,7 @@ for await(const line of createInterface({input:process.stdin})){
   if(input.path==='/api/config'){
    const names=buddyModelNames(env);
    if(names.workers&&candidates.has(profile))names.workers.general=models[profile];
-   send({data:{supabaseUrl:'https://auth.example',supabaseAnonKey:'fixture',buddyModels:names,browserModels:[...browserModelRoutes(env).keys()]}});continue;
+   send({data:{supabaseUrl:'https://auth.example',supabaseAnonKey:authFixture,buddyModels:names,browserModels:[...browserModelRoutes(env).keys()]}});continue;
   }
   if(input.path==='/api/ai/status'){send({data:modelStatus(env)});continue;}
   if(input.path!=='/api/ai/answer')throw Error('Unknown operation');

@@ -29,7 +29,7 @@ globalThis.fetch=async(url,options)=>{
 };
 const request=new Request('https://site.test/api/ai/answer',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer fixture-session-12345'},body:JSON.stringify({topic,role,mode,question,deck:0,searchQuery:'What is '+topic+'?'})});
 const start=Date.now();
-const response=await modelAPI(request,{DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_PROVIDER:'groq',GROQ_API_KEY:key},assets);
+const response=await modelAPI(request,{DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:key},assets);
 const result=await response.json();DB.close();
 const report={topic,role,mode,question,status:response.status,providerStatus,elapsedMs:Date.now()-start,usage,result};
 if(process.argv[6])writeFileSync(process.argv[6],JSON.stringify({...report,drafts},null,2));

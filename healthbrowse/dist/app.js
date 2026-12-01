@@ -1,11 +1,13 @@
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
 import {heartIntent,heartParagraphs} from './heart-visual.js';
-import {enrichResult} from './result-enrichment.js';
+import {enrichResult,readingList,suggestedArticles} from './result-enrichment.js';
 import {classifyResponseMode,screenGeneralQuery} from './response-mode.js';
 import {educationalSubject,clarifyQuery,renderClarification,retrievalTerms,studyFollowUp} from './query-understanding.js';
 import {setupAttachments,clearAttachments} from './attachments.js';
 import {researchResources} from './research-resources.js';
+import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
+import {researchOptionElement} from './clinician-model-option.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
 import {notifySafety} from './safety-notification.js';
 import {personalDiagnosisNotice} from './safety-policy.js';
@@ -56,6 +58,10 @@ let responseMode='medical',generalResult=null,displayedEvidence=null;
 let synthesis=null,synthesisController=null,aiRequested=false;
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
+const researchOption=publicConfig?.researchOption;
+// Automatic can still resolve to the clinician route on the server if the
+// UI's identity lookup failed. Keep its public-topic privacy checks in place.
+const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
@@ -68,20 +74,30 @@ for(const id of publicConfig?.browserModels||[]){
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
- if(saved){
+ if(saved && saved!==researchOption?.id){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
 }catch{}
+function updateResearchOption(){
+ $('clinicianAccessLink').hidden=!researchOption||!professionalRole(role)||researchOption.access==='verified';
+ if(!researchOption)return;
+ const option=[...browserPicker.options].find(item=>item.value===researchOption.id);
+ if(professionalRole(role)&&!option)browserPicker.add(researchOptionElement(researchOption),1);
+ if(!professionalRole(role)&&option){if(browserPicker.value===researchOption.id)browserPicker.value='';option.remove()}
+ updateModelHint();
+}
 function updateModelHint(){
- $('modelChoice').textContent=browserPicker.selectedOptions[0].text;
+ const selected=browserPicker.selectedOptions[0];
+ $('modelChoice').textContent=selected.value&&selected.value===researchOption?.id?'OpenBioLLM-8B':selected.text;
+ $('browserModelMenu').querySelector('summary').title='Browser model · '+selected.text;
  $('browserModelHint').textContent=browserPicker.options.length===1?'Only automatic routing is configured.':
-  (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':'Automatic follows your reading mode and can use a backup.')+
+  (browserPicker.value?'Uses this model for Browser answers and selects it in Buddy when available.':researchOption?.access==='verified'&&professionalRole(role)?'Automatic uses OpenBioLLM for public clinician research questions.':'Automatic follows your reading mode and can use a backup.')+
   ' Changing this setting regenerates the open medical answer.';
 }
 updateModelHint();
 browserPicker.addEventListener('change',()=>{
- try{localStorage.setItem(browserModelKey,browserPicker.value)}catch{}
+ try{localStorage.setItem(browserModelKey,browserPicker.value===researchModel?'':browserPicker.value)}catch{}
  updateModelHint();
  if(aiRequested&&responseMode==='medical'&&synthesis&&!['clarification','blocked'].includes(synthesis.status)){
   $('notice').textContent='Updating your answer with '+browserPicker.selectedOptions[0].text+'.';
@@ -106,7 +122,7 @@ function refreshSynthesis(context){
  }).catch(()=>{});
 }
 function currentContext(){
-  const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,
+  const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,
     passages:[],records:[],sections:[],visibleTexts:[],answerSummary:'',browserSources:[],directAnswer:null,deckSummaries:[]};
   if(unresolved)return {...selection,topic:'',query:''};
   if(responseMode==='general')return {...selection,...displayedEvidence};
@@ -130,7 +146,7 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
-const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:publicConfig?.buddyModels});
+const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchOption}});
 setupAttachments();
 const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}
@@ -141,6 +157,7 @@ document.addEventListener('healthbrowse-session-cleared',()=>{
 window.addEventListener('pageshow',event=>{if(event.persisted&&catalog)render()});
 const chats=createChatHistory(currentContext);
 const copilot=setupCopilot(currentContext,{
+  publicResearch:input=>publicResearchInput(input,lookupIndex),
   classify:(q,c)=>classifyResponseMode(q,{index:lookupIndex,topic:c.topic,previousMode:c.responseMode}),
   passagesForTopic:name=>{
     const exact=allowedTopics.get(name.toLowerCase());
@@ -218,6 +235,7 @@ function renderCodes(body){
   box.append(el('p',codes?.snomedStatus||'SNOMED CT lookup requires licensed terminology access.','meta'));body.append(box);
 }
 function render(){
+  updateResearchOption();
   mobile.setModelRole(roles[role]);
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
   $('deskIntro').textContent=professionalRole(role)
@@ -257,9 +275,12 @@ function render(){
     refreshSynthesis(context);
     direct=synthesis?.key===synthesisKey(context)&&['generated','sourced'].includes(synthesis.status)?synthesis.answer:searchAnswer(context,activeQuery||topic);
     if(synthesis?.status==='loading'&&!direct.supported&&!direct.diagnosisNotice)direct={text:'Looking up supporting medical sources for your question…',blocks:[],citations:[],checks:[],supported:false};
-    direct.modelNotice=synthesis?.key===synthesisKey(context)?(synthesis.status==='loading'?'Preparing your answer from the cited sources…':synthesis.message||direct.modelNotice||''):'';
     const state=synthesis?.key===synthesisKey(context)?synthesis:null;
-    const clinicalReport=!general && !direct.safety && direct.kind!=='platform' && !(state?.status==='loading'&&!direct.blocks?.length);
+    const researchPending=state?.status==='loading'&&professionalRole(role)&&context.researchModel&&(!context.browserModel||context.browserModel===context.researchModel);
+    const loadingNotice=researchPending?researchWaitNotice(!!context.browserModel):'Preparing your answer from the cited sources…';
+    direct.modelNotice=state?.status==='loading'?loadingNotice:state?.message||direct.modelNotice||'';
+    if(state?.status==='unavailable'&&!direct.blocks?.length)direct={...direct,text:state.message,modelNotice:''};
+    const clinicalReport=!general && !direct.safety && direct.kind!=='platform' && !(['loading','unavailable'].includes(state?.status)&&!direct.blocks?.length);
     if(clinicalReport)direct={...direct,clinicalSynthesis:true};
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
     renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
@@ -288,10 +309,15 @@ function render(){
     }catch{copyStatus.textContent='Clipboard unavailable. Select the answer text to copy it.'}}),copyStatus);
     card.append(citations);
     displayedEvidence=answerHandoff(direct,refs);
+    const record=medicalRecord(topic);
+    const articleContext={topic,query:activeQuery,aliases:record?.aliases||[],role:roles[role],mode:'medical',answer:direct,
+      articles:[...(live?.records||[]),...refs,...(catalog[topic]||[]).filter(row=>['core','guideline'].includes(row.kind)),
+        ...(record?.url?[{title:record.title,url:record.url,publisher:'MedlinePlus'}]:[]),...Object.values(record?.links||{}).flat()]};
     if(!direct.safety && direct.kind!=='platform' && (direct.supported||direct.blocks?.length||direct.generation)){
-      enrichResult(header.querySelector('.primary-medical-response'),{readingParent:card,mode:'medical',topic,query:activeQuery,role:roles[role],answer:direct,
-        articles:[...(live?.records||[]),...refs,...Object.values(medicalRecord(topic)?.links||{}).flat()],visual:synthesis?.key===synthesisKey(currentContext())?synthesis.visual:null,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
+      enrichResult(header.querySelector('.primary-medical-response'),{readingParent:card,...articleContext,visual:synthesis?.key===synthesisKey(currentContext())?synthesis.visual:null,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
       card.append(verificationCallout());
+    }else if(!direct.safety&&direct.kind!=='platform'&&aiRequested){
+      readingList(card,suggestedArticles(articleContext));
     }
     card.append(researchResourcesPanel(openResources));
   }else if(codes)renderCodes(card);
@@ -377,6 +403,16 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
     if(status!=='emergency')message.append(button('Edit question',()=>{$('query').focus();$('query').scrollIntoView({block:'center'})}));
     $('card').hidden=false;$('card').replaceChildren(message);$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
     return;
+  }
+  // Validate before auxiliary searches, image lookups and account activity.
+  if(researchModel&&professionalRole(role)&&(!browserPicker.value||browserPicker.value===researchModel)){
+    const safe=publicResearchInput({question:input,topic:chosenTopic||priorTopic},lookupIndex);
+    if(!safe){
+      $('notice').textContent=researchTopicNotice;
+      $('card').hidden=true;$('results').hidden=true;
+      topic='';activeQuery='';unresolved=true;return;
+    }
+    input=safe.question;prepared.query=safe.question;chosenTopic=safe.topic;responseMode='medical';
   }
   if(responseMode==='general'){
     activeQuery=input;topic=input;unresolved=false;live=null;codes=null;

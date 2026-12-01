@@ -46,3 +46,12 @@ export const supportRequests=sqliteTable('hb_support_requests',{
  category:text('category').notNull(),sentiment:text('sentiment').notNull(),status:text('status').notNull().default('received'),
  payloadDigest:text('payload_digest').notNull(),createdAt:text('created_at').notNull()
 },t=>[index('hb_support_owner_time').on(t.userId,t.createdAt)]);
+
+// Research-access decisions are scoped to the Supabase issuer and staging D1.
+export const clinicianAccess=sqliteTable('hb_clinician_access',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),email:text('email').notNull(),
+ fullName:text('full_name').notNull().default(''),authority:text('authority').notNull().default(''),
+ registration:text('registration').notNull().default(''),status:text('status').notNull(),
+ revision:integer('revision').notNull().default(1),reviewerId:text('reviewer_id'),
+ updatedAt:text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`)
+},t=>[primaryKey({columns:[t.issuer,t.userId]})]);

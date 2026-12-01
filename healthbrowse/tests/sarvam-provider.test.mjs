@@ -53,8 +53,8 @@ test('public choices expose the exact configured Sarvam model without credential
 
 function fixture(t,config={}){
  const calls=[];let failStatus=0,wrongModel=false;
- const runtime={...env,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',
-  DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})},...config};
+ const runtime={...env,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',
+  DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>({meta:{changes:1}})})})},...config};
  t.mock.method(globalThis,'fetch',async(url,options)=>{
   if(url==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
   assert.equal(url,SARVAM_API_BASE+'/chat/completions','No request may silently switch providers');
@@ -81,9 +81,9 @@ function fixture(t,config={}){
  return {calls,call,fail(status){failStatus=status},wrongModel(){wrongModel=true}};
 }
 
-test('production defaults to Flash for Browser and Buddy in both reading modes',async t=>{
- const {vars}=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
- const runtime={...vars,SARVAM_API_KEY:key};
+for(const target of ['production','staging','preview'])test(target+' defaults to Flash for Browser and Buddy in both reading modes',async t=>{
+ const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const runtime={...({production:config,staging:config.env.staging,preview:config.previews})[target].vars,SARVAM_API_KEY:key};
  assert.equal(modelStatus(runtime).provider,'sarvam');
  assert.equal(buddyModelNames(runtime).preferred,'sarvam');
  const f=fixture(t,runtime);
@@ -162,7 +162,7 @@ for(const [choice,model,setting] of [
 ]){
  test(choice+' uses its dedicated endpoint for cited Buddy generation and review',async t=>{
   const url='https://inference.example/v1/chat/completions',calls=[];
-  const runtime={...env,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',
+  const runtime={...env,RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',
    DB:{prepare:()=>({bind:()=>({run:async()=>({meta:{changes:1}})})})},
    [setting+'_URL']:url,[setting+'_API_KEY']:'specialist-test-only'};
   let mismatch=false;

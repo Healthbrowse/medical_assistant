@@ -6,7 +6,7 @@ import {accountAPI} from '../server/account-api.mjs';
 const user={id:'11111111-1111-4111-8111-111111111111'};
 function fixture(t){
  const DB=openWorkspace(':memory:');for(const e of JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url))).entries)DB.exec(readFileSync(new URL('../drizzle/'+e.tag+'.sql',import.meta.url),'utf8'));t.after(()=>DB.close());
- const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'fixture'};
+ const env={DB,SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture'};
  t.mock.method(globalThis,'fetch',async url=>{assert.equal(url,'https://auth.example/auth/v1/user');return Response.json(user)});
  const call=(kind,body,token='fixture')=>accountAPI(new Request('https://site.test/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)}),env);
  return {DB,env,call};

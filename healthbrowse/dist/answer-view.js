@@ -68,6 +68,7 @@ function renderAnswerFooter(parent,answer,onRetry) {
  // Operational and audience labels never replace or precede the actual answer.
  if(answer.modelNotice){const notice=element('p',answer.modelNotice,'model-notice');notice.setAttribute('role','status');parent.append(notice)}
  renderRetry(parent,answer,onRetry);
+ if(answer.researchNotice)parent.append(element('small',answer.researchNotice,'meta'));
  if(answer.routingNotice)parent.append(element('small',answer.routingNotice,'meta'));
  if(answer.style)parent.append(element('small',answer.style,'answer-mode'));
  if(answer.generation)parent.append(element('small',(answer.generation.label||'AI synthesis')+' · '+answer.generation.model+(answer.generation.corrected?' · revised after source review':''),'meta'));
@@ -86,7 +87,7 @@ export function renderClinicalSynthesis(parent, answer = {}, renderCheck, onRetr
   report.append(section);
  }
  renderFollowUps(report,answer.followUpQuestions);
- renderAnswerFooter(report,answer,onRetry);
  if(answer.clinicalInteraction)renderClinicalResponseExtras(report,answer);
  parent.append(report);
+ renderAnswerFooter(parent,answer,onRetry);
 }

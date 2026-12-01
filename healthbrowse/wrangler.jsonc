@@ -21,8 +21,45 @@
     }
   ],
 
+  "env": {
+    "staging": {
+      "name": "staging-healthbrowse-ai",
+      "workers_dev": true,
+      "routes": [],
+      "vars": {
+        "HEALTHBROWSE_ENV": "staging",
+        "OPENBIOLLM_ENABLED": "true",
+        "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
+        "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",
+        "CLINICIAN_SPACE_URL": "https://asrivastav-healthbrowse-openbiollm.hf.space",
+        "HF_SAME_MODEL_RETRY": "off",
+        "MODEL_PROVIDER": "sarvam",
+        "SARVAM_MODEL": "deepseekv4.1-flash-1017",
+        "MODEL_DISABLED_MODELS": "deepseek-ai/DeepSeek-R1-Distill-Llama-8B,deepseek-ai/DeepSeek-R1-Distill-Qwen-32B"
+      },
+      "ai": { "binding": "AI" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "healthbrowse-preview",
+          "database_id": "9ef3126c-c6fe-4571-ae39-78136741b970",
+          "migrations_dir": "drizzle"
+        }
+      ]
+    }
+  },
+
   "previews": {
-    "vars": { "MODEL_PROVIDER": "workers-ai" },
+    "vars": {
+      "HEALTHBROWSE_ENV": "preview",
+      "OPENBIOLLM_ENABLED": "true",
+      "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
+      "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",
+      "CLINICIAN_SPACE_URL": "https://asrivastav-healthbrowse-openbiollm.hf.space",
+      "MODEL_PROVIDER": "sarvam",
+      "SARVAM_MODEL": "deepseekv4.1-flash-1017",
+      "MODEL_DISABLED_MODELS": "deepseek-ai/DeepSeek-R1-Distill-Llama-8B,deepseek-ai/DeepSeek-R1-Distill-Qwen-32B"
+    },
     "ai": { "binding": "AI" },
     "d1_databases": [
       {

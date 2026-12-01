@@ -94,7 +94,7 @@ async function body(request,maxBytes=28000){
  if(!data||typeof data!=='object'||Array.isArray(data))fail('Invalid request.');return data;
 }
 function preferences(row){return {readingMode:normalizeReadingRole(row.reading_mode),theme:row.theme,timezone:row.timezone||'UTC',saveHistory:!!row.save_history,saveChats:!!row.save_chats,historyEpoch:row.history_epoch}}
-function profile(row,user){return {name:row.display_name,firstName:row.first_name||'',lastName:row.last_name||'',phone:row.phone||'',avatar:row.avatar||'',email:user.email||'',pendingEmail:user.new_email||''}}
+function profile(row,user){return {readingMode:normalizeReadingRole(row.reading_mode),name:row.display_name,firstName:row.first_name||'',lastName:row.last_name||'',phone:row.phone||'',avatar:row.avatar||'',email:user.email||'',pendingEmail:user.new_email||''}}
 function optionalText(input,max,label){if(typeof input!=='string'||input.trim().length>max||/[\u0000-\u001f\u007f]/.test(input))fail('Check '+label+'.');return input.trim()}
 const chatView=row=>({id:row.id,title:row.title,topic:row.topic,readingMode:normalizeReadingRole(row.reading_mode),createdAt:row.created_at,updatedAt:row.updated_at});
 export async function workspaceAPI(request,db,user,{sessionId=null}={}){
@@ -117,7 +117,9 @@ export async function workspaceAPI(request,db,user,{sessionId=null}={}){
   if(path==='/api/me/profile'){
    if(method==='GET')return response({profile:profile(account,user)});
    if(method==='PATCH'){
-    const b=await body(request);only(b,['name','firstName','lastName','phone','avatar']);
+    const b=await body(request);only(b,['name','firstName','lastName','phone','avatar','readingMode']);
+    if(b.readingMode!==undefined&&!isReadingRole(b.readingMode))fail('Invalid reading mode.');
+    const readingMode=b.readingMode===undefined?null:normalizeReadingRole(b.readingMode);
     if(!Object.keys(b).length)fail('No profile changes supplied.');
     const first=b.firstName===undefined?account.first_name:optionalText(b.firstName,50,'first name'),last=b.lastName===undefined?account.last_name:optionalText(b.lastName,50,'last name');
     const name=b.name===undefined?(b.firstName!==undefined||b.lastName!==undefined?[first,last].filter(Boolean).join(' '):account.display_name):optionalText(b.name,100,'name');
@@ -126,8 +128,8 @@ export async function workspaceAPI(request,db,user,{sessionId=null}={}){
     if(phone&&!/^\+[1-9]\d{6,14}$/.test(phone))fail('Use an international phone number, such as +919876543210.');
     const avatar=b.avatar===undefined?account.avatar:b.avatar;
     if(typeof avatar!=='string'||avatar.length>18000||(avatar&&!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(avatar)))fail('Use a small JPEG profile image.');
-    await sql('UPDATE hb_accounts SET display_name=?,first_name=?,last_name=?,phone=?,avatar=? WHERE user_id=?',name,first,last,phone,avatar,owner).run();
-    return response({profile:profile({...account,display_name:name,first_name:first,last_name:last,phone,avatar},user)});
+    await sql('UPDATE hb_accounts SET display_name=?,first_name=?,last_name=?,phone=?,avatar=?,reading_mode=COALESCE(?,reading_mode) WHERE user_id=?',name,first,last,phone,avatar,readingMode,owner).run();
+    return response({profile:profile(await sql('SELECT * FROM hb_accounts WHERE user_id=?',owner).first(),user)});
    }
   }else if(path==='/api/me/settings'){
    if(method==='GET')return response({settings:preferences(account)});

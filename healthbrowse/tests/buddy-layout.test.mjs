@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setupBuddyLayout,resizeBuddyInput} from '../dist/buddy-layout.js';
+import {setupBuddy} from '../dist/buddy.js';
 import {createDictation} from '../dist/mobile-voice.js';
+import {buddyModelNames} from '../server/public-config.mjs';
+import {clinicianModelOption} from '../dist/clinician-model-option.js';
 
 test('the message input grows, stays bounded for long questions and shrinks after sending',()=>{
  const input={style:{},scrollHeight:96};resizeBuddyInput(input);assert.equal(input.style.height,'96px');
@@ -53,6 +56,36 @@ test('Buddy preserves existing form and new-chat controls when moving tools out 
  f.document.dispatchEvent({type:'healthbrowse-chat-updated',detail:{count:0}});assert.equal(f.inner.querySelector('.buddy-empty').hidden,false);
 });
 
+test('closing Buddy restores its visible opener and falls back when the rail is hidden or removed',async t=>{
+ const {document,dialog}=fixture(t),focus=[];
+ const add=(parent,tag,id)=>{const node=Object.assign(new Element(tag),{id});parent.append(node);return node};
+ const classes=()=>{const values=new Set();return {add:value=>values.add(value),remove:value=>values.delete(value)}};
+ document.body=document;document.classList=classes();
+ const launcher=add(document,'button','buddyLauncher');launcher.classList=classes();launcher.focus=options=>focus.push({id:launcher.id,options});
+ const rail=add(document,'aside','researchRail'),opener=add(rail,'button','railBuddy');
+ Object.defineProperty(opener,'isConnected',{get:()=>document.all().includes(opener)});
+ opener.getClientRects=()=>rail.hidden?[]:[{width:120,height:44}];
+ opener.focus=options=>focus.push({id:opener.id,options});
+ const welcome=add(document,'aside','buddyNudge');
+ for(const id of ['buddyMeet','buddyDismiss','buddyLater'])add(welcome,'button',id);
+ const close=document.getElementById('buddyClose');close.before=node=>close.parent.insertBefore(node,close);
+ dialog.open=false;dialog.showModal=()=>{dialog.open=true};dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new Event('close'))};
+ const priorLocation=globalThis.location;globalThis.location={origin:'https://example.test'};
+ t.after(()=>{if(priorLocation===undefined)delete globalThis.location;else globalThis.location=priorLocation});
+ // Welcome tracking has no account service in this DOM-only regression.
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:503}));
+ const buddy=setupBuddy(()=>null);
+
+ buddy.show(opener);assert.equal(launcher.getAttribute('aria-expanded'),'true');buddy.close();
+ assert.deepEqual(focus.pop(),{id:'railBuddy',options:{preventScroll:true}});
+ buddy.show(opener);rail.hidden=true;buddy.close();
+ assert.deepEqual(focus.pop(),{id:'buddyLauncher',options:{preventScroll:true}});
+ rail.hidden=false;buddy.show(opener);opener.remove();buddy.close();
+ assert.deepEqual(focus.pop(),{id:'buddyLauncher',options:{preventScroll:true}});
+ assert.equal(launcher.getAttribute('aria-expanded'),'false');
+ await new Promise(resolve=>setImmediate(resolve));
+});
+
 test('the picker shows the role-specific model ID and keeps the selected provider on role changes',t=>{
  const {form}=fixture(t);
  const names={general:'deepseek-ai/DeepSeek-R1-Distill-Llama-8B',professional:'deepseek-ai/DeepSeek-R1-Distill-Qwen-14B',groq:'openai/gpt-oss-120b'};
@@ -80,6 +113,51 @@ test('Workers AI picker follows the reading role and retains an explicit DeepSee
  layout.setModelRole('General reader');assert.equal(select.title,names.general);
 });
 
+test('Sarvam picker names the actual served checkpoint and preserves an explicit provider choice',t=>{
+ const {form}=fixture(t),model='deepseekv4.1-flash-1017';
+ const names={general:'DeepSeek R1 8B',professional:'DeepSeek R1 32B',groq:'GPT-OSS',preferred:'sarvam',sarvam:{general:model,professional:model}};
+ const layout=setupBuddyLayout(names),select=form.querySelector('#buddyModel');
+ assert.deepEqual(select.children.map(option=>option.value),['sarvam','deepseek','groq']);
+ assert.equal(select.value,'sarvam');assert.equal(select.title,model+' · Sarvam');
+ layout.setModelRole('Medical professional');assert.equal(select.title,model+' · Sarvam');
+ select.value='deepseek';select.dispatchEvent({type:'change'});
+ assert.equal(select.title,names.professional);
+ layout.setModelRole('General reader');assert.equal(select.value,'deepseek');assert.equal(select.title,names.general);
+});
+
+test('a Groq-only deployment selects its configured checkpoint without phantom DeepSeek choices',t=>{
+ const {form}=fixture(t),model='openai/gpt-oss-20b';
+ const names=buddyModelNames({MODEL_PROVIDER:'groq',GROQ_API_KEY:'test-key',GROQ_MODEL:model});
+ const layout=setupBuddyLayout(names),select=form.querySelector('#buddyModel');
+ assert.deepEqual(select.children.map(option=>[option.value,option.textContent]),[['groq',model]]);
+ assert.equal(select.value,'groq');assert.equal(select.disabled,false);
+ layout.setModelRole('Medical professional');
+ assert.equal(select.value,'groq');assert.equal(select.title,model);
+});
+
+test('a role change removes unavailable choices and selects a configured alternative',t=>{
+ const {form}=fixture(t);
+ const names=buddyModelNames({MODEL_PROVIDER:'deepseek',HF_TOKEN:'test-hf-key',GROQ_API_KEY:'test-groq-key',DEEPSEEK_CLINICIAN_MODEL:'invalid-checkpoint'});
+ const layout=setupBuddyLayout(names),select=form.querySelector('#buddyModel');
+ assert.equal(select.value,'deepseek');
+ layout.setModelRole('Medical professional');
+ assert.deepEqual(select.children.map(option=>option.value),['groq']);
+ assert.equal(select.value,'groq');assert.equal(select.title,names.groq);
+ layout.setModelRole('General reader');
+ assert.deepEqual(select.children.map(option=>option.value),['deepseek','groq']);
+ assert.equal(select.value,'groq','Keep a provider that remains available after a role change');
+});
+
+test('the picker handles a missing binding or empty catalog without inventing model availability',t=>{
+ const {form}=fixture(t);
+ const layout=setupBuddyLayout(buddyModelNames({MODEL_PROVIDER:'workers-ai'})),select=form.querySelector('#buddyModel');
+ assert.equal(select.disabled,true);assert.equal(select.value,'');
+ assert.deepEqual(select.children.map(option=>option.textContent),['No model configured']);
+ layout.setModelRole('Medical professional');
+ assert.equal(select.disabled,true);assert.equal(select.children.length,1);
+ assert.equal(select.title,'No model configured');
+});
+
 test('Enter submits the Buddy form once and leaves Shift+Enter and composition to the textarea',t=>{
  const {document,form}=fixture(t);
  setupBuddyLayout();
@@ -100,4 +178,48 @@ test('Enter submits the Buddy form once and leaves Shift+Enter and composition t
  assert.equal(press('Enter'),true);
  assert.equal(press('Enter',{repeat:true}),true);
  assert.equal(sends,1);
+});
+
+test('clinician research defaults to OpenBioLLM and its selection stays out of General',t=>{
+ const {form}=fixture(t);
+ const researchModel='aaditya/Llama3-OpenBioLLM-8B';
+ const layout=setupBuddyLayout({researchOption:{id:researchModel,label:'OpenBioLLM-8B · research only',access:'verified'},preferred:'sarvam',sarvam:{general:'flash',professional:'flash'}});
+ const select=form.querySelector('#buddyModel');
+ assert.equal(select.value,'sarvam');
+ layout.setModelRole('Medical professional');
+ assert.equal(select.value,researchModel);
+ assert.match(select.title,/research only/);
+ select.dispatchEvent({type:'change'});
+ layout.setModelRole('General reader');
+ assert.equal(select.value,'sarvam');
+ assert.ok(!select.children.some(option=>option.value===researchModel));
+});
+
+test('Clinicians can discover the locked research model without it becoming a Buddy selection',t=>{
+ const {form}=fixture(t);
+ const researchOption={id:'aaditya/Llama3-OpenBioLLM-8B',label:'OpenBioLLM-8B · clinician verification required',access:'unverified'};
+ const layout=setupBuddyLayout({researchOption,preferred:'sarvam',sarvam:{general:'flash',professional:'flash'}});
+ const select=form.querySelector('#buddyModel');
+ layout.setModelRole('Medical professional');
+ const locked=select.children.find(option=>option.value===researchOption.id);
+ assert.equal(locked?.disabled,true);assert.equal(locked.textContent,researchOption.label);
+ assert.equal(select.value,'sarvam');
+ layout.setModelRole('General reader');
+ assert.ok(!select.children.some(option=>option.value===researchOption.id));
+});
+
+test('research pickers follow the authenticated access decision and fail closed',async()=>{
+ const id='aaditya/Llama3-OpenBioLLM-8B';
+ for(const [status,access,label] of [
+  ['approved','verified',/research only/],['pending','unverified',/verification pending/],
+  ...['none','denied','revoked'].map(status=>[status,'unverified',/verification required/]),
+  ['unrecognized','unknown',/check unavailable/]
+ ]){
+  const option=await clinicianModelOption(id,async(path,{signal})=>{
+   assert.equal(path,'/api/me/clinician-access');assert.ok(signal instanceof AbortSignal);return {status};
+  });
+  assert.equal(option.access,access);assert.match(option.label,label);
+ }
+ assert.equal((await clinicianModelOption(id,()=>{throw Error('offline')})).access,'unknown');
+ assert.equal(await clinicianModelOption(null,()=>assert.fail('unexpected request')),null);
 });

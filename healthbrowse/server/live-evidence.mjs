@@ -1,6 +1,7 @@
 import {topicIndex,resolveSearch} from '../dist/discovery.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {decode,plainText} from './retrieval-text.mjs';
+import {medlineFeed} from './model-evidence.mjs';
 import {planLiterature} from './literature-plan.mjs';
 import {usesRoleModels} from './model-provider.mjs';
 import {runLiteratureSearch} from './literature-search.mjs';
@@ -78,7 +79,7 @@ export function medicalTopicIndex(assets){
  let index=topicIndexes.get(assets);
  if(!index){
   const vocabulary=JSON.parse(assets['/topic-list.json']?.text||'[]');
-  const feed=JSON.parse(assets['/medline-topics.json']?.text||'{}');
+  const feed=medlineFeed(assets);
   index=topicIndex((feed.topics||[]).map(r=>({name:r.title,aliases:r.aliases||[]})),vocabulary);
   topicIndexes.set(assets,index);
  }
@@ -151,23 +152,26 @@ function packetInputs(input,assets){
  const topics=matched.length?matched:current?[current]:[];
  let meshIndex=assets&&meshIndexes.get(assets);
  if(assets&&!meshIndex){
-  meshIndex=new Map((JSON.parse(assets['/medline-topics.json']?.text||'{}').topics||[]).map(r=>[r.title,r.mesh||[]]));
+  meshIndex=new Map((medlineFeed(assets).topics||[]).map(r=>[r.title,r.mesh||[]]));
   meshIndexes.set(assets,meshIndex);
  }
  const meshTerms=topics.flatMap(topic=>meshIndex?.get(topic)||[]).slice(0,6);
  return {terms,meshTerms,personal};
 }
-export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch,assets){
+export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch,assets,{research=false}={}){
  const args=packetInputs(input,assets);
  if(!args)return emptyPacket('This question needs a public biomedical topic before a literature search can run.');
  if(env.RETRIEVAL_LIVE==='off')return emptyPacket('Live literature retrieval is disabled in this environment.');
- const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',args.terms,args.meshTerms.map(m=>m.id||m.label)]);
+ const deterministicOnly=research||!!input.browserModel;
+ const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.meshTerms.map(m=>m.id||m.label)]);
  const cached=!args.personal&&packetCache.get(key);
  if(cached&&Date.now()-cached.time<30*60*1000)return cached.packet;
- const plan=await planLiterature({...args,env,buddyModel:input.buddyModel,signal,fetcher});
+ const plan=await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
  if(!plan.queries.length)return emptyPacket('The search planner could not form an eligible public biomedical query.');
  const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
- if(plan.planner==='deterministic')packet.evidence_gaps.push('Search used public keywords and indexed terms because the model planner was unavailable.');
+ if(plan.planner==='deterministic')packet.evidence_gaps.push(research?'Search used public keywords and indexed terms for clinician research.':plan.reason==='explicit_browser_model'?
+  'Search used public keywords and indexed terms without an AI planner for the selected Browser model.':
+  'Search used public keywords and indexed terms because the model planner was unavailable.');
  if(!args.personal&&['deepseek','groq','workers-ai'].includes(plan.planner)&&packet.retrieved_sources.length){
   packetCache.set(key,{packet,time:Date.now()});while(packetCache.size>30)packetCache.delete(packetCache.keys().next().value);
  }
@@ -194,11 +198,11 @@ export function scopedLocalEvidence(input,base){
  return {topic:input.topic,role:input.role,style:readingProfile(input.role).style,sources:[],
   domains:domains.slice(0,6).map((d,i)=>({id:i+1,title:d.title,question:faqQuestions[i],scope:d.scope}))};
 }
-export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,assets){
+export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,assets,{research=false}={}){
  if(env.RETRIEVAL_LIVE==='off')return base;
  let live;
- if(usesRoleModels(env)||input.buddyModel){
-  const packet=await retrieveLiteraturePacket(input,env,signal,fetcher,assets);
+ if(research||usesRoleModels(env)||input.buddyModel){
+  const packet=await retrieveLiteraturePacket(input,env,signal,fetcher,assets,{research});
   live={sources:selectedPassages(packet),evidencePacket:packet,retrievedAt:new Date().toISOString(),providers:[{name:'Verified biomedical literature',status:packet.retrieved_sources.length?'available':packet.evidence_gaps.some(g=>/unavailable|could not be completed/.test(g))?'unavailable':'no_matches'}]};
  }else live=await collect(input,env,signal,fetcher,assets);
  const sources=[],seen=new Set();

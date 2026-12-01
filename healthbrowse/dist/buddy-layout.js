@@ -1,4 +1,5 @@
 // Presentation only: existing chat, source verification and account handlers retain ownership.
+import {researchOptionElement} from './clinician-model-option.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const $=id=>document.getElementById(id);
 const paths = {
@@ -63,6 +64,8 @@ export function setupBuddyLayout(modelNames){
  const picker=el('div','','buddy-model-picker'),shown=el('span');
  shown.setAttribute('aria-hidden','true');
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
+ const researchOption=modelNames?.researchOption;
+ const accessLink=el('a','Manage clinician access');accessLink.href='/account.html#profile';accessLink.hidden=true;
  let options=[], pinned='', previousRole='';
  try{pinned=localStorage.getItem('hb-buddy-model')||''}catch{}
  function showSelection(){
@@ -71,7 +74,9 @@ export function setupBuddyLayout(modelNames){
  }
  function setModelRole(role){
   const route=role==='Medical professional'?'professional':'general';
+  accessLink.hidden=route!=='professional'||!researchOption||researchOption.access==='verified';
   if(route===previousRole)return;
+  const previousChoice=model.value;
   previousRole=route;
   for(const option of options)option.remove();
   options=[
@@ -84,21 +89,31 @@ export function setupBuddyLayout(modelNames){
   ].filter(([,id])=>typeof id==='string'&&id.trim()).map(([value,id])=>{
    const option=el('option',id+(value==='sarvam'?' · Sarvam':''));option.value=value;return option;
   });
-  model.disabled=!options.length;
-  if(!options.length && !pinned){const option=el('option','No model configured');option.value='';options=[option];}
+  if(route==='professional'&&researchOption)options.unshift(researchOptionElement(researchOption));
+  model.disabled=!options.some(option=>!option.disabled);
+  if(model.disabled&&(!pinned||pinned===researchOption?.id)){
+   // Show the locked choice when it is the only one. An empty value keeps
+   // the composer from submitting that model as an explicit selection.
+   if(options.length)options[0].value='';
+   else{const option=el('option','No model configured');option.value='';options.push(option);}
+  }
   model.append(...options);
-  const preferred=modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred;
-  if(pinned && !options.some(option=>option.value===pinned)){
+  const researchDefault=route==='professional'&&researchOption?.access==='verified'&&researchOption.id;
+  const rolePin=pinned===researchOption?.id&&!researchDefault?'':pinned;
+  const preferred=researchDefault|| (modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred);
+  if(rolePin && !options.some(option=>option.value===rolePin)){
    const unavailable=el('option',pinned+' · unavailable');unavailable.value=pinned;
    options.push(unavailable);model.append(unavailable);model.disabled=false;
   }
-  model.value=pinned || (options.some(option=>option.value===preferred)?preferred:options[0].value);
+  const available=options.filter(option=>!option.disabled);
+  const keepChoice=!researchDefault&&modelNames?.preferred!=='workers-ai'&&available.some(option=>option.value===previousChoice);
+  model.value=rolePin || (keepChoice?previousChoice:available.find(option=>option.value===preferred)?.value??available[0]?.value??'');
   showSelection();
  }
  setModelRole('General reader');
  function pin(choice){
   pinned=choice;
-  try{localStorage.setItem('hb-buddy-model',choice)}catch{}
+  try{localStorage.setItem('hb-buddy-model',choice===researchOption?.id?'':choice)}catch{}
   model.value=choice;
   showSelection();
  }
@@ -108,14 +123,14 @@ export function setupBuddyLayout(modelNames){
  function followNavigation(){
   const choice=options.find(option=>option.value===browserPicker?.value ||
    option.textContent===browserPicker?.value || option.textContent===browserPicker?.value+' · Sarvam');
-  if(choice && browserPicker?.value)pin(choice.value);
+  if(choice && !choice.disabled && browserPicker?.value)pin(choice.value);
  }
  if(!pinned)followNavigation();
  browserPicker?.addEventListener('change',followNavigation);
  picker.append(shown,model);
  actions.append(picker,voiceTools,send);form.append(actions);
  const progress=el('div','','buddy-progress');progress.append($('copilotHint'),$('buddyStop'));
- composer.append(consent,progress,form,footer);panel.append(composer);
+ footer.append(accessLink);composer.append(consent,progress,form,footer);panel.append(composer);
  const greeting=el('section','','buddy-empty');const greetingTitle=el('h3','A little clarity, one question at a time.');greeting.append(Object.assign(el('img'),{src:'/buddy-avatar.svg',alt:'',width:64,height:64}),greetingTitle);
  const greetingText=el('p');greeting.append(greetingText);inner.prepend(greeting);
  let active='',opener;

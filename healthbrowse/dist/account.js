@@ -1,7 +1,8 @@
+import {loadClinicianPanel} from './clinician-access-panel.js';
 import {authStorageKey} from './session-storage.js';
 import {setupAccountSettings} from './settings-ui.js';
 import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,completeAuthCallback,authErrorMessage,requestEmailChange} from './account-flows.js';
-import {accountRequest,getAuthClient,clearResearchSession} from './account-client.js';
+import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {readingModes,researchUrl,suggestedPassword,normalizeReadingRole,readingLabel} from './account-utils.js';
 
 const $=id=>document.getElementById(id);
@@ -92,6 +93,7 @@ async function loadAccount(){
   $('settingsForm').querySelector('button').disabled=true;
   $('privacyForm').querySelector('button').disabled=true;
   $('savedItems').replaceChildren();$('historyItems').replaceChildren();
+  loadClinicianPanel($('clinicianAccess'),active&&Boolean(publicConfig?.clinicianResearchModel),session?.user.id);
   if(!active)return;
   const loaders=[
     ['settingsStatus','/api/me/settings',data=>{
@@ -105,7 +107,10 @@ async function loadAccount(){
   ];
   await Promise.all(loaders.map(async([id,path,draw])=>{
     try{const data=await accountRequest(path);if(generation===userGeneration)draw(data)}
-    catch(error){if(generation===userGeneration)status(id,failure(error,'Account data unavailable.'))}
+    catch(error){if(generation===userGeneration){
+      if(id==='nameStatus')$('profileRole').options[0].text='Profile unavailable';
+      status(id,failure(error,'Account data unavailable.'));
+    }}
   }));
   if(generation===userGeneration){settingsUI.security();renderAccountDates();}
 }
@@ -205,7 +210,7 @@ $('settingsForm').onsubmit=async e=>{
     if(generation===userGeneration){sessionStorage.setItem('hb-reader',JSON.stringify(settings.readingMode));
       if(settings.theme==='system')localStorage.removeItem('healthbrowse-theme');else localStorage.setItem('healthbrowse-theme',settings.theme);
       document.documentElement.dataset.theme=settings.theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):settings.theme;
-      settingsUI.preferences(settings);renderAccountDates();window.dispatchEvent(new Event('healthbrowse-theme-change'));status('settingsStatus','Preferences saved.');settingsUI.toast('Preferences saved');}
+      settingsUI.preferences(settings);settingsUI.setReadingMode(settings.readingMode);renderAccountDates();window.dispatchEvent(new Event('healthbrowse-theme-change'));status('settingsStatus','Preferences saved.');settingsUI.toast('Preferences saved');}
   }catch(error){status('settingsStatus',failure(error,'Settings could not be saved.'))}
   finally{if(generation===userGeneration)submit.disabled=false}
 };
@@ -231,7 +236,7 @@ async function init(){
   } else {
     sessionStorage.removeItem(supportReturnKey);
   }
-  readingModes.forEach(r=>$('readingMode').append(new Option(readingLabel(r),r)));
+  for(const id of ['profileRole','readingMode'])readingModes.forEach(r=>$(id).append(new Option(readingLabel(r),r)));
   const view=new URLSearchParams(location.search).get('view');
   if(Object.hasOwn(modes,view))mode=view;
   else if(location.hash==='#signup')mode='signup';

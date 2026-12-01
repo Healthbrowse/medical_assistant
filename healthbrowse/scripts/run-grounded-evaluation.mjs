@@ -73,7 +73,7 @@ globalThis.fetch=async(url,opts)=>{
 try{
  for(const c of fixtures.cases)for(const route of ['base','adapter']){
   if(existing('pipeline',c.id,route))continue;await idle();trace=[];const start=performance.now();
-  const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'synthetic',MODEL_GENERAL_URL:'https://evaluation.example/v1/chat/completions',MODEL_GENERAL_KEY:key,MODEL_GENERAL_ID:route==='adapter'?'healthbrowse-general-qlora':'healthbrowse-general-base-review',MODEL_GENERAL_REVIEW_ID:'healthbrowse-general-base-review',MODEL_GENERAL_PROTOCOL:'grounded-v2',MODEL_GENERAL_CONTEXT_TOKENS:'8192',DB:{prepare(){return {bind(){return {run:async()=>({meta:{changes:1}})}}}}}};
+  const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_GENERAL_URL:'https://evaluation.example/v1/chat/completions',MODEL_GENERAL_KEY:key,MODEL_GENERAL_ID:route==='adapter'?'healthbrowse-general-qlora':'healthbrowse-general-base-review',MODEL_GENERAL_REVIEW_ID:'healthbrowse-general-base-review',MODEL_GENERAL_PROTOCOL:'grounded-v2',MODEL_GENERAL_CONTEXT_TOKENS:'8192',DB:{prepare(){return {bind(){return {run:async()=>({meta:{changes:1}})}}}}}};
   const request=new Request('https://site.example/api/ai/answer',{method:'POST',headers:{Authorization:'Bearer synthetic-test-session','Content-Type':'application/json'},body:JSON.stringify(c.input)});
   const r=await modelAPI(request,env,assets),response=await r.json();
   const row={kind:'pipeline',id:c.id,route,question:c.input.question,seconds:Math.round((performance.now()-start))/1000,http_status:r.status,gateway_accepted:r.ok&&response.status==='generated',response,trace};save(row);

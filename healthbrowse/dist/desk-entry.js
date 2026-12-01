@@ -1,6 +1,15 @@
-import {getAuthClient,clearResearchSession} from './account-client.js';
+import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {authCallbackDestination} from './account-flows.js';
 import {searchUI} from './search-startup.js';
+import {clinicianModelOption} from './clinician-model-option.js';
+
+async function loadDefaultReadingMode(){
+ try{
+  if(sessionStorage.getItem('hb-reader'))return;
+  const {settings}=await accountRequest('/api/me/settings',{signal:AbortSignal.timeout(5000)});
+  if(settings?.readingMode)sessionStorage.setItem('hb-reader',JSON.stringify(settings.readingMode));
+ }catch{ /* The desk can still open with its local reading mode. */ }
+}
 
 async function enterDesk(){
   const callback=authCallbackDestination(new URL(location.href));
@@ -39,6 +48,9 @@ async function enterDesk(){
  try{
   const {enterResearchWorkspace}=await import('./entry.js');
   enterResearchWorkspace(client,session.user);
+  // The picker uses the current account access decision. Inference verifies access independently.
+  const [option]=await Promise.all([clinicianModelOption(publicConfig.clinicianResearchModel),loadDefaultReadingMode()]);
+  publicConfig.researchOption=option;
   await import('./app.js');
  }catch{searchUI.fail()}
 }

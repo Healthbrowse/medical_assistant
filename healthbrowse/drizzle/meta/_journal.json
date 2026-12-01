@@ -43,6 +43,13 @@
       "when": 1794932168789,
       "tag": "0005_messy_payback",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796151452229,
+      "tag": "0006_clinician_access",
+      "breakpoints": true
     }
   ]
 }

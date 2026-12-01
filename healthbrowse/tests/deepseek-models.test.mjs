@@ -9,7 +9,7 @@ import {workersModels} from '../server/workers-ai.mjs';
 import {asksPressureRoutine,pressureRequest,pressureSections,pressureTopic} from '../dist/blood-pressure-routine.js';
 import {requestSynthesis} from '../dist/model-client.js';
 
-const env={MODEL_PROVIDER:'deepseek',HF_TOKEN:'server-hf-only',RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public'};
+const env={MODEL_PROVIDER:'deepseek',HF_TOKEN:'server-hf-only',RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture'};
 const assets=Object.fromEntries(['medline-topics','clinical-passages','grounded-sources'].map(name=>['/'+name+'.json',{text:readFileSync(new URL('../dist/'+name+'.json',import.meta.url),'utf8')}]));
 const input={question:'What is the main function of the pituitary gland?',topic:'Pituitary gland',role:'General',mode:'search',deck:0};
 const database=changes=>({prepare:()=>({bind:()=>({run:async()=>({meta:{changes}})})})});
@@ -630,4 +630,90 @@ test('Workers native JSON replies are subject to model, schema and finish checks
   assert.throws(()=>read(body));
  }
  assert.throws(()=>readDeepSeekResult({response:expected},'openai/gpt-oss-120b',schema));
+});
+
+test('staging retries the selected Workers checkpoint on DeepInfra with the same evidence',async t=>{
+ const gemma='google/gemma-4-26B-A4B-it',qwen='Qwen/Qwen3.8-27B';
+ let failureAt='generation',workerFailure='mismatch',hostReply='ok',role='General';
+ const calls=[];
+ function complete(model,payload,host){
+  const data=JSON.parse(payload.messages[1].content);
+  const phase=data.claims?'support_review':'generation';
+  calls.push({model,host,phase,data});
+  if(host==='workers'&&phase===failureAt){
+   if(workerFailure==='refusal')return Response.json({model,choices:[{finish_reason:'content_filter'}]});
+   if(workerFailure==='timeout')throw new DOMException('fixture','TimeoutError');
+   return Response.json({model:'other/checkpoint',choices:[]});
+  }
+  if(host==='deepinfra'&&hostReply==='402')return new Response(null,{status:402});
+  const clinical=role==='Clinicians';
+  const passage=data.evidence?.[0];
+  const result=data.claims
+   ?{checks:data.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,...(clinical?{quotes:[c.text]}:{})}))}
+   :{answer:[{text:passage.text.split(/(?<=[.!?])\s/)[0],sources:[passage.id],...(clinical?{section:'synthesis'}:{})}],...(data.deckEvidence?{deckClaims:[]}:{})};
+  const reported=host==='workers'?model:hostReply==='ok'?model.split(':')[0]:hostReply==='missing'?undefined:hostReply;
+  return Response.json({model:reported,choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]});
+ }
+ const AI={run:(model,payload)=>complete(model,payload,'workers')};
+ const config={...env,MODEL_PROVIDER:'workers-ai',AI,DB:database(1),HEALTHBROWSE_ENV:'staging',HF_SAME_MODEL_RETRY:'on'};
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(url==='https://auth.example/auth/v1/user')return Response.json({id:'11111111-1111-4111-8111-111111111111'});
+  assert.equal(url,HF_CHAT_URL);
+  assert.equal(opts.headers.Authorization,'Bearer '+env.HF_TOKEN);
+  assert.equal(opts.redirect,'manual');
+  const payload=JSON.parse(opts.body);
+  assert.ok(payload.max_tokens>0);
+  return complete(payload.model,payload,'deepinfra');
+ });
+ async function ask(body,overrides={},auth){
+  calls.length=0;
+  return (await call({...input,role,...body},{...config,...overrides},'/api/ai/answer',auth)).json();
+ }
+ const selected={browserModel:workersModels.general};
+ for(role of ['General','Clinicians']){
+  const chat={mode:'chat',buddyModel:'workers-ai'};
+  for(const [body,canonical] of [[selected,gemma],[{browserModel:workersModels.professional},qwen],[chat,role==='General'?gemma:qwen]]){
+   const result=await ask(body);
+   assert.equal(result.status,'generated');
+   assert.equal(result.model,canonical);
+   assert.equal(result.reviewModel,canonical);
+   assert.equal(result.modelFallback.inferenceProvider,'deepinfra');
+   assert.deepEqual(calls.map(c=>c.host),['workers','deepinfra','deepinfra']);
+   assert.deepEqual(calls[0].data,calls[1].data);
+   assert.ok(calls.slice(1).every(c=>c.model===canonical+':deepinfra'));
+   assert.ok(result.answer.blocks.some(block=>block.references?.length));
+   assert.ok(!JSON.stringify(result).includes(env.HF_TOKEN));
+  }
+ }
+ role='General';
+ failureAt='support_review';
+ const reviewed=await ask(selected);
+ assert.equal(reviewed.status,'generated');assert.equal(reviewed.model,workersModels.general);
+ assert.equal(reviewed.reviewModel,gemma);assert.equal(reviewed.modelFallback.phase,'support_review');
+ assert.deepEqual(calls.map(c=>c.host),['workers','workers','deepinfra']);
+ assert.deepEqual(calls[1].data,calls[2].data);
+ failureAt='generation';
+ for(const [reply,code] of [['402','provider_credits'],['missing','provider_model_mismatch'],['other/checkpoint','provider_model_mismatch'],[gemma+':unknown','provider_model_mismatch']]){
+  hostReply=reply;
+  const result=await ask(selected);
+  assert.equal(result.status,'sourced');assert.equal(result.code,code);
+  assert.equal(result.model,'');assert.equal(calls.length,2);
+ }
+ hostReply='ok';workerFailure='timeout';
+ assert.equal((await ask(selected)).modelFallback.reason,'timeout');
+ workerFailure='refusal';
+ assert.equal((await ask(selected)).code,'provider_refusal');assert.equal(calls.length,1);
+ workerFailure='mismatch';
+ for(const overrides of [{HF_SAME_MODEL_RETRY:'off'},{HF_SAME_MODEL_RETRY:undefined},{HEALTHBROWSE_ENV:'production'},{HEALTHBROWSE_ENV:undefined},{HF_TOKEN:''}]){
+  assert.equal((await ask(selected,overrides)).code,'provider_model_mismatch');
+  assert.equal(calls.length,1);
+ }
+ for(const body of [{...selected,history:['I have fatigue']},{mode:'chat',buddyModel:'workers-ai',attachments:[{id:'doc-0000000000000001',pages:[{number:1,text:'The pituitary gland is part of the endocrine system.'}]}]}]){
+  await ask(body);
+  assert.ok(calls.every(c=>c.host==='workers'));
+ }
+ assert.equal((await ask(selected,{},'')).code,'sign_in');assert.equal(calls.length,0);
+ failureAt='none';
+ assert.equal((await ask(selected)).model,workersModels.general);
+ assert.deepEqual(calls.map(c=>c.host),['workers','workers']);
 });

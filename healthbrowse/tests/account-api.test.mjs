@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {accountAPI,triageFeedback} from '../server/account-api.mjs';
 
 const user='11111111-1111-4111-8111-111111111111',reqId='99999999-9999-4999-8999-999999999999';
-const env={SUPABASE_URL:'https://project.example',SUPABASE_ANON_KEY:'publishable',SUPABASE_SERVICE_ROLE_KEY:'secret-key',
+const env={SUPABASE_URL:'https://project.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',SUPABASE_SERVICE_ROLE_KEY:'secret-key',
   RESEND_API_KEY:'mail-key',CONTACT_FROM:'desk@example.org',CONTACT_TO:'info@example.org'};
 const request=(path,method='GET',body,token='jwt')=>new Request('https://service.test'+path,{method,
   headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
 function mock(t,handle){
   const fetch=t.mock.method(globalThis,'fetch',async(url,options)=>{
     if(url==='https://project.example/auth/v1/user'){
-      assert.equal(options.headers.Authorization,'Bearer jwt');assert.equal(options.headers.apikey,'publishable');
+      assert.equal(options.headers.Authorization,'Bearer jwt');assert.equal(options.headers.apikey,'sb_publishable_test_fixture');
       return Response.json({id:user});
     }
     return handle(url,options);

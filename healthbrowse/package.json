@@ -14,7 +14,11 @@
     "qa:red-team": "node scripts/red-team.mjs",
     "db:generate": "drizzle-kit generate",
     "dev": "node scripts/dev.mjs",
-    "build:desk": "node scripts/build-desk-assets.mjs && tailwindcss -c tailwind.config.cjs -i client/research-desk.css -o dist/research-desk.css --minify"
+    "build:desk": "node scripts/build-desk-assets.mjs && tailwindcss -c tailwind.config.cjs -i client/research-desk.css -o dist/research-desk.css --minify",
+    "staging:check": "node scripts/staging-worker.mjs check",
+    "deploy:staging": "node scripts/staging-worker.mjs deploy",
+    "db:staging:list": "node scripts/staging-worker.mjs migrations-list",
+    "db:staging:migrate": "node scripts/staging-worker.mjs migrations-apply"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
@@ -31,12 +35,14 @@
     "esbuild": "0.28.2",
     "lucide-static": "0.468.0",
     "miniflare": "4.20260730.0",
-    "tailwindcss": "3.4.19"
+    "tailwindcss": "3.4.19",
+    "wrangler": "4.169.0"
   },
   "overrides": {
     "miniflare": {
       "sharp": "0.35.5",
-      "undici": "7.30.1"
+      "undici": "7.30.1",
+      "ws": "8.23.0"
     }
   }
 }

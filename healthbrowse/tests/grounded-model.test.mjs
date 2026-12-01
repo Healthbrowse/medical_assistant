@@ -58,7 +58,7 @@ test('empty answers must disclose all gaps and are clearly presented',()=>{
 });
 test('actual API uses schema requests, repairs once, and does not release failed support',async t=>{
  let calls=0;const statuses=[];
- const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public',MODEL_GENERAL_URL:'https://gpu.example/v1/chat/completions',MODEL_GENERAL_KEY:'private-key',MODEL_GENERAL_ID:'adapter',MODEL_GENERAL_REVIEW_ID:'base',MODEL_GENERAL_CONTEXT_TOKENS:'8192',MODEL_GENERAL_PROTOCOL:'grounded-v2',DB:{prepare(){return {bind(){return {run:async()=>({meta:{changes:1}})}}}}}};
+ const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture',MODEL_GENERAL_URL:'https://gpu.example/v1/chat/completions',MODEL_GENERAL_KEY:'private-key',MODEL_GENERAL_ID:'adapter',MODEL_GENERAL_REVIEW_ID:'base',MODEL_GENERAL_CONTEXT_TOKENS:'8192',MODEL_GENERAL_PROTOCOL:'grounded-v2',DB:{prepare(){return {bind(){return {run:async()=>({meta:{changes:1}})}}}}}};
  let fail=true;
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   if(String(url).includes('/auth/v1/user'))return Response.json({id:'11111111-1111-4111-8111-111111111111'});

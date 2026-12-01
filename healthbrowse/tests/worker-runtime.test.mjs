@@ -12,10 +12,11 @@ test('Workers runtime supports authenticated accounts, both reading modes and Bu
  const built=await build({stdin:{contents:`import {respond} from './worker/routes.mjs';const assets=${JSON.stringify(assets)};export default {fetch(r,e){return respond(r,e,assets)}}`,resolveDir:process.cwd()},bundle:true,format:'esm',platform:'browser',write:false});
  let authMode='ok',providerMode='ok';const calls=[];
  const mf=new Miniflare({modules:true,script:built.outputFiles[0].text,compatibilityDate:'2024-11-01',cf:false,d1Databases:['DB'],
-  bindings:{RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public-fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'fixture-only'},
+  bindings:{RETRIEVAL_LIVE:'off',SUPABASE_URL:'https://auth.example',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test_fixture',MODEL_PROVIDER:'groq',GROQ_API_KEY:'fixture-only'},
   outboundService:async request=>{
    const url=new URL(request.url);calls.push(url.origin);
    if(url.origin==='https://auth.example'){
+    assert.equal(request.headers.get('apikey'),'sb_publishable_test_fixture');
     if(authMode==='redirect')return new WorkerResponse(null,{status:302,headers:{Location:'https://untrusted.example/steal'}});
     if(authMode==='invalid')return new WorkerResponse('{}',{status:401});
     return response({id:'11111111-1111-4111-8111-111111111111'});
@@ -37,6 +38,9 @@ test('Workers runtime supports authenticated accounts, both reading modes and Bu
    return response({model:body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(raw)}}]});
   }});
  t.after(()=>mf.dispose());
+ const config=await (await mf.dispatchFetch('https://site.test/api/config')).json();
+ assert.equal(config.supabaseAnonKey,'sb_publishable_test_fixture');
+ assert.deepEqual(config.authConfig,{configured:true,urlStatus:'valid',keyStatus:'valid'});
  const db=await mf.getD1Database('DB');
  for(const entry of JSON.parse(readFileSync('drizzle/meta/_journal.json')).entries){
   for(const sql of readFileSync('drizzle/'+entry.tag+'.sql','utf8').split(';').map(s=>s.trim()).filter(Boolean))await db.prepare(sql).run();

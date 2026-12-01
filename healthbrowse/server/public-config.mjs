@@ -1,4 +1,6 @@
+import {openBioEnabled,openBioModel} from './openbiollm.mjs';
 import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
+import {resolveAuthConfig} from './auth-config.mjs';
 
 export function buddyModelNames(env){
   const general=buddyModelRoutes(env,'general'),professional=buddyModelRoutes(env,'professional');
@@ -17,16 +19,6 @@ export function buddyModelNames(env){
 
 // Reject accidentally supplied secret/service-role keys before returning any browser config.
 export function browserConfig(env){
-  const key=env.SUPABASE_ANON_KEY||'';
-  let publishable=key.startsWith('sb_publishable_');
-  if(!publishable && key.split('.').length===3)try{
-    const payload=key.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
-    publishable=JSON.parse(atob(payload)).role==='anon';
-  }catch{}
-  try{
-    const origin=new URL(env.SUPABASE_URL||'');
-    if(!publishable || origin.username || origin.password || origin.search || origin.hash || origin.pathname!=='/' ||
-      !(origin.protocol==='https:' || (origin.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(origin.hostname))))throw Error();
-    return {supabaseUrl:origin.origin,supabaseAnonKey:key};
-  }catch{return {supabaseUrl:'',supabaseAnonKey:''}}
+  const {url,key,authConfig}=resolveAuthConfig(env);
+  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
 }

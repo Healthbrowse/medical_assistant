@@ -149,7 +149,7 @@ function apiFixture(t) {
     return Response.json({choices:[{finish_reason:'stop', message:{content:JSON.stringify({answer:[]})}}]});
   });
   const env = {
-    SUPABASE_URL:'https://auth.example', SUPABASE_ANON_KEY:'public',
+    SUPABASE_URL:'https://auth.example', SUPABASE_ANON_KEY:'sb_publishable_test_fixture',
     MODEL_PROVIDER:'groq', GROQ_API_KEY:'test-only', RETRIEVAL_LIVE:'off',
     DB:{prepare(){return {bind(){return {async run(){reservations++;return {meta:{changes:1}};}};}};}},
   };

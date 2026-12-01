@@ -101,7 +101,7 @@ test('platform help is immediate and never claims to perform account changes',as
  assert.equal(buddyHelpAnswer('What causes sore throat?'),null);
  let calls=0;t.mock.method(console,'info',()=>{});t.mock.method(globalThis,'fetch',async url=>{calls++;assert.equal(url,'https://auth.example/auth/v1/user');return Response.json({id:'11111111-1111-4111-8111-111111111111'})});
  const make=auth=>new Request('https://site.test/api/ai/answer',{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer fixture-session-12345'}:{})},body:JSON.stringify({topic:'Leukemia',question:'Hello Buddy',role:'General',mode:'chat',deck:1})});
- const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'public'};
+ const env={SUPABASE_URL:'https://auth.example',SUPABASE_ANON_KEY:'sb_publishable_test_fixture'};
  assert.equal((await modelAPI(make(false),env,{})).status,401);
  const result=await (await modelAPI(make(true),env,{})).json();assert.equal(result.status,'platform');assert.equal(calls,1);assert.deepEqual(result.decks,[]);
 });

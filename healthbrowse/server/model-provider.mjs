@@ -1,4 +1,5 @@
-import {workersEndpoint,workersProtocol} from './workers-ai.mjs';
+import {openBioProtocol} from './openbiollm.mjs';
+import {workersEndpoint,workersModels,workersProtocol} from './workers-ai.mjs';
 import {SARVAM_API_BASE,SARVAM_FLASH_MODEL} from './sarvam-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
 // Credentials are resolved only on the server, never in the browser bundle.
@@ -7,6 +8,16 @@ export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';
 const configuredKey=value=>typeof value==='string'&&!!value.trim();
+const hfCheckpoints=new Map([
+ [workersModels.general,'google/gemma-4-26B-A4B-it'],
+ [workersModels.professional,'Qwen/Qwen3.8-27B']
+]);
+export function sameModelRetryEndpoint(env,primary){
+ if(env.HEALTHBROWSE_ENV!=='staging'||env.HF_SAME_MODEL_RETRY!=='on'||!configuredKey(env.HF_TOKEN)||primary?.protocol!==workersProtocol)return null;
+ const model=hfCheckpoints.get(primary.model);
+ if(!model||isModelDisabled(env,model)||isModelDisabled(env,primary.model))return null;
+ return {url:HF_CHAT_URL,key:env.HF_TOKEN.trim(),model,protocol:'hf-same-model-cited-v1',sameCheckpointAs:primary.model};
+}
 export function groqModelId(env){
  const model=env.GROQ_MODEL||GROQ_MODEL;
  return ['openai/gpt-oss-120b','openai/gpt-oss-20b'].includes(model)?model:null;
@@ -102,7 +113,7 @@ export function browserModelRoutes(env){
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){
- return config?.protocol===medicalProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
+ return config?.protocol===openBioProtocol||config?.protocol===medicalProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
 }
 export function modelEndpoint(env,route){
  if(!Object.hasOwn(DEEPSEEK_MODELS,route))return null;

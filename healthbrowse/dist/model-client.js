@@ -1,6 +1,7 @@
 import {evidencePacket} from './evidence-packet.js';
 import {normalizeReadingRole} from './reading-profiles.js';
 import {getAccessToken} from './account-client.js';
+import {researchTimeouts,selectedResearchTimeouts} from './openbiollm-research.js';
 import {abortable} from './request-deadline.js';
 function browserSummary(context,history){
  const summary=[context.answerSummary||'',history.at(-1)?.text||''].filter(Boolean).join(' ').slice(0,850);
@@ -14,20 +15,26 @@ function describeFallback(detail){
  const http={401:'access was rejected',402:'provider credits were unavailable',403:'access was denied',404:'model was unavailable',410:'model was retired',429:'provider rate or usage limit was reached'};
  const reason=detail.reason==='timeout'?'request timed out':detail.reason==='network_error'?'connection failed':
   detail.reason==='provider_output_invalid'?'the response format was invalid':detail.reason==='provider_output_truncated'?'the response was incomplete':
+  detail.reason==='provider_model_mismatch'?'the provider returned another model':
   detail.reason==='primary_unconfigured'?'binding or credentials unavailable':
   (http[detail.httpStatus]||'provider unavailable')+(Number.isInteger(detail.httpStatus)?' (HTTP '+detail.httpStatus+')':'');
+ if(detail.provider==='huggingface'&&detail.inferenceProvider==='deepinfra')
+  return primary+' — '+reason+'. Retried '+backup+' via Hugging Face (DeepInfra) for '+action+'.';
  return primary+' — '+reason+'. Switched to '+backup+' for '+action+'.';
 }
 export async function requestSynthesis(context,question,{mode='search',buddyModel,deck=0,history=[],signal,fetcher=fetch,tokenProvider=getAccessToken}={}){
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
- const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length?35000:150000);
+ const selected=mode==='chat'?buddyModel:context.browserModel;
+ const research=normalizeReadingRole(context.role)==='Medical professional'&&context.researchModel&&(!selected||selected===context.researchModel);
+ const researchTiming=selected?selectedResearchTimeouts:researchTimeouts;
+ const timer=setTimeout(abort,research?researchTiming.client:mode==='chat'&&!context.attachments?.length?35000:150000);
  try{
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};
   if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
   const response=await abortable(fetcher('/api/ai/answer',{method:'POST',redirect:'error',signal:controller.signal,cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify({topic:context.topic||'Research question',question,searchQuery:context.query||context.topic,role:normalizeReadingRole(context.role),mode,deck,history:history.slice(-4).map(t=>typeof t==='string'?t:t.question),...(mode==='chat'&&context.attachments?.length?{attachments:context.attachments}:{}),...(mode==='chat'&&normalizeReadingRole(context.role)==='Medical professional'&&context.clinicalContext?{clinicalContext:context.clinicalContext}:{}),...(mode==='chat'?{buddyModel,browserContext:browserSummary(context,history)}:context.browserModel?{browserModel:context.browserModel}:{})})}),controller.signal);
+   body:JSON.stringify({topic:context.topic||'Research question',question,searchQuery:research?question:context.query||context.topic,role:normalizeReadingRole(context.role),mode,deck,history:research?[]:history.slice(-4).map(t=>typeof t==='string'?t:t.question),...(mode==='chat'&&context.attachments?.length?{attachments:context.attachments}:{}),...(mode==='chat'&&normalizeReadingRole(context.role)==='Medical professional'&&!research&&context.clinicalContext?{clinicalContext:context.clinicalContext}:{}),...(mode==='chat'?{buddyModel,browserContext:research?'':browserSummary(context,history)}:context.browserModel?{browserModel:context.browserModel}:{})})}),controller.signal);
   const data=await abortable(response.json(),controller.signal);
   if(data.status==='clarification'&&data.clarification)return data;
   if(['blocked','platform'].includes(data.status)&&data.answer)return {...data,decks:[]};
@@ -49,12 +56,20 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   const fullReport=mode==='chat' && deck===0 && !context.attachments?.length &&
     Array.isArray(decks) && decks.length===6 && decks.every((entry,i)=>
       entry?.deck===i+1 && typeof entry.title==='string' && entry.title.trim() && Array.isArray(entry.blocks));
-  const routingNotice=describeFallback(data.modelFallback);
+  const routingNotice=[data.modelFallback,data.reviewFallback].map(describeFallback).filter(Boolean).join(' ');
   const answer={...data.answer};
   if(routingNotice)answer.routingNotice=routingNotice;
+  if(data.researchOnly){
+   answer.researchNotice='Research use only · Clinical validation pending.';
+   if(data.draftModel&&!answer.generation)answer.researchNotice+=' Draft by '+data.draftModel+'. Showing source evidence only.';
+   if(data.reviewModel)answer.researchNotice+=' Support review: '+data.reviewModel+'.';
+  }
   if(data.status==='sourced' && modelNotice)answer.modelNotice=modelNotice;
   return {...data,...(data.status==='sourced' && modelNotice?{message:modelNotice}:{}),answer,decks:fullReport?decks:[],...retry};
- }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}
+ }catch(error){
+  if(signal?.aborted)throw error;
+  return {status:'unavailable',message:research&&controller.signal.aborted?'The clinician research request timed out. You can retry this question.':'AI synthesis could not finish. Source excerpts are shown below.'};
+ }
  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 export const synthesisKey=c=>JSON.stringify([c?.topic,c?.role,c?.query,...(c?.browserModel?[{browserModel:c.browserModel}]:[]),...(c?.attachmentVersion?[c.attachmentVersion]:[])]);
