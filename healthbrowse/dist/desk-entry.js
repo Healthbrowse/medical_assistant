@@ -1,6 +1,7 @@
 import {getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {authCallbackDestination} from './account-flows.js';
 import {searchUI} from './search-startup.js';
+import {clinicianModelOption} from './clinician-model-option.js';
 
 async function enterDesk(){
   const callback=authCallbackDestination(new URL(location.href));
@@ -39,8 +40,8 @@ async function enterDesk(){
  try{
   const {enterResearchWorkspace}=await import('./entry.js');
   enterResearchWorkspace(client,session.user);
-  // Presentation hint only. The answer route verifies the account on every request.
-  if(session.user?.app_metadata?.healthbrowse_clinician!==true)delete publicConfig.clinicianResearchModel;
+  // The picker uses current account metadata. Inference verifies access independently.
+  publicConfig.researchOption=await clinicianModelOption(publicConfig.clinicianResearchModel,client.auth,session);
   await import('./app.js');
  }catch{searchUI.fail()}
 }

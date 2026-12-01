@@ -1,4 +1,5 @@
 // Presentation only: existing chat, source verification and account handlers retain ownership.
+import {researchOptionElement} from './clinician-model-option.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const $=id=>document.getElementById(id);
 const paths = {
@@ -63,6 +64,7 @@ export function setupBuddyLayout(modelNames){
  const picker=el('div','','buddy-model-picker'),shown=el('span');
  shown.setAttribute('aria-hidden','true');
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
+ const researchOption=modelNames?.researchOption;
  let options=[], pinned='', previousRole='';
  try{pinned=localStorage.getItem('hb-buddy-model')||''}catch{}
  function showSelection(){
@@ -76,7 +78,6 @@ export function setupBuddyLayout(modelNames){
   previousRole=route;
   for(const option of options)option.remove();
   options=[
-   ...(route==='professional'&&modelNames?.researchModel?[[modelNames.researchModel,modelNames.researchModel]]:[]),
    ['sarvam',modelNames?.sarvam?.[route]],
    ['meditron-apertus',modelNames?.['meditron-apertus']?.[route]],
    ['meditron-eurollm',modelNames?.['meditron-eurollm']?.[route]],
@@ -84,26 +85,33 @@ export function setupBuddyLayout(modelNames){
    ['deepseek',modelNames?.[route]],
    ['groq',modelNames?.groq]
   ].filter(([,id])=>typeof id==='string'&&id.trim()).map(([value,id])=>{
-   const option=el('option',id+(value==='sarvam'?' · Sarvam':value===modelNames?.researchModel?' · research only':''));option.value=value;return option;
+   const option=el('option',id+(value==='sarvam'?' · Sarvam':''));option.value=value;return option;
   });
-  model.disabled=!options.length;
-  if(!options.length && (!pinned||pinned===modelNames?.researchModel)){const option=el('option','No model configured');option.value='';options=[option];}
+  if(route==='professional'&&researchOption)options.unshift(researchOptionElement(researchOption));
+  model.disabled=!options.some(option=>!option.disabled);
+  if(model.disabled&&(!pinned||pinned===researchOption?.id)){
+   // Show the locked choice when it is the only one. An empty value keeps
+   // the composer from submitting that model as an explicit selection.
+   if(options.length)options[0].value='';
+   else{const option=el('option','No model configured');option.value='';options.push(option);}
+  }
   model.append(...options);
-  const researchDefault=route==='professional'&&modelNames?.researchModel;
-  const rolePin=pinned===modelNames?.researchModel&&!researchDefault?'':pinned;
+  const researchDefault=route==='professional'&&researchOption?.access==='verified'&&researchOption.id;
+  const rolePin=pinned===researchOption?.id&&!researchDefault?'':pinned;
   const preferred=researchDefault|| (modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred);
   if(rolePin && !options.some(option=>option.value===rolePin)){
    const unavailable=el('option',pinned+' · unavailable');unavailable.value=pinned;
    options.push(unavailable);model.append(unavailable);model.disabled=false;
   }
-  const keepChoice=!researchDefault&&modelNames?.preferred!=='workers-ai'&&options.some(option=>option.value===previousChoice);
-  model.value=rolePin || (keepChoice?previousChoice:options.find(option=>option.value===preferred)?.value??options[0].value);
+  const available=options.filter(option=>!option.disabled);
+  const keepChoice=!researchDefault&&modelNames?.preferred!=='workers-ai'&&available.some(option=>option.value===previousChoice);
+  model.value=rolePin || (keepChoice?previousChoice:available.find(option=>option.value===preferred)?.value??available[0]?.value??'');
   showSelection();
  }
  setModelRole('General reader');
  function pin(choice){
   pinned=choice;
-  try{localStorage.setItem('hb-buddy-model',choice===modelNames?.researchModel?'':choice)}catch{}
+  try{localStorage.setItem('hb-buddy-model',choice===researchOption?.id?'':choice)}catch{}
   model.value=choice;
   showSelection();
  }
@@ -113,7 +121,7 @@ export function setupBuddyLayout(modelNames){
  function followNavigation(){
   const choice=options.find(option=>option.value===browserPicker?.value ||
    option.textContent===browserPicker?.value || option.textContent===browserPicker?.value+' · Sarvam');
-  if(choice && browserPicker?.value)pin(choice.value);
+  if(choice && !choice.disabled && browserPicker?.value)pin(choice.value);
  }
  if(!pinned)followNavigation();
  browserPicker?.addEventListener('change',followNavigation);

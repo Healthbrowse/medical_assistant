@@ -4,6 +4,7 @@ import {setupBuddyLayout,resizeBuddyInput} from '../dist/buddy-layout.js';
 import {setupBuddy} from '../dist/buddy.js';
 import {createDictation} from '../dist/mobile-voice.js';
 import {buddyModelNames} from '../server/public-config.mjs';
+import {clinicianModelOption} from '../dist/clinician-model-option.js';
 
 test('the message input grows, stays bounded for long questions and shrinks after sending',()=>{
  const input={style:{},scrollHeight:96};resizeBuddyInput(input);assert.equal(input.style.height,'96px');
@@ -182,7 +183,7 @@ test('Enter submits the Buddy form once and leaves Shift+Enter and composition t
 test('clinician research defaults to OpenBioLLM and its selection stays out of General',t=>{
  const {form}=fixture(t);
  const researchModel='aaditya/Llama3-OpenBioLLM-8B';
- const layout=setupBuddyLayout({researchModel,preferred:'sarvam',sarvam:{general:'flash',professional:'flash'}});
+ const layout=setupBuddyLayout({researchOption:{id:researchModel,label:'OpenBioLLM-8B · research only',access:'verified'},preferred:'sarvam',sarvam:{general:'flash',professional:'flash'}});
  const select=form.querySelector('#buddyModel');
  assert.equal(select.value,'sarvam');
  layout.setModelRole('Medical professional');
@@ -192,4 +193,32 @@ test('clinician research defaults to OpenBioLLM and its selection stays out of G
  layout.setModelRole('General reader');
  assert.equal(select.value,'sarvam');
  assert.ok(!select.children.some(option=>option.value===researchModel));
+});
+
+test('Clinicians can discover the locked research model without it becoming a Buddy selection',t=>{
+ const {form}=fixture(t);
+ const researchOption={id:'aaditya/Llama3-OpenBioLLM-8B',label:'OpenBioLLM-8B · clinician verification required',access:'unverified'};
+ const layout=setupBuddyLayout({researchOption,preferred:'sarvam',sarvam:{general:'flash',professional:'flash'}});
+ const select=form.querySelector('#buddyModel');
+ layout.setModelRole('Medical professional');
+ const locked=select.children.find(option=>option.value===researchOption.id);
+ assert.equal(locked?.disabled,true);assert.equal(locked.textContent,researchOption.label);
+ assert.equal(select.value,'sarvam');
+ layout.setModelRole('General reader');
+ assert.ok(!select.children.some(option=>option.value===researchOption.id));
+});
+
+test('research options use current account metadata and fail closed on lookup errors',async()=>{
+ const id='aaditya/Llama3-OpenBioLLM-8B',session={access_token:'fixture-session',user:{id:'fixture',app_metadata:{healthbrowse_clinician:true}}};
+ const check=user=>clinicianModelOption(id,{async getUser(token){
+  assert.equal(token,session.access_token);return {data:{user}};
+ }},session);
+ assert.equal((await check({id:'fixture',app_metadata:{healthbrowse_clinician:true}})).access,'verified');
+ for(const user of [{id:'fixture'},{id:'fixture',user_metadata:{healthbrowse_clinician:true}},{id:'fixture',app_metadata:{healthbrowse_clinician:'true'}}]){
+  const option=await check(user);assert.equal(option.access,'unverified');assert.match(option.label,/verification required/);
+ }
+ assert.equal((await check({id:'different',app_metadata:{healthbrowse_clinician:true}})).access,'unknown');
+ const failed=await clinicianModelOption(id,{getUser(){throw Error('offline')}},session);
+ assert.equal(failed.access,'unknown');assert.match(failed.label,/check unavailable/);
+ assert.equal(await clinicianModelOption(null,null,session),null);
 });
