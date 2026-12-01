@@ -15,16 +15,16 @@ import {assessSafety,safetyAnswer,safetyPolicyVersion,securityFlagFor} from '../
 import {securityVariants,assessBuddySafety,buddySafetyAnswer,buddyHelpAnswer,buddyPolicyVersion} from '../dist/buddy-policy.js';
 import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedReview} from './model-cited.mjs';
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
-import {inspectQuery} from '../dist/clinical-engine.js';
+import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyModelRoutes,buddyEndpoint,fallbackEndpoint,deepseekModelId,groqModelId,sarvamProtocol} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
 import {documentEvidence} from './document-evidence.mjs';
 import {validateDocuments} from '../dist/document-policy.js';
-import {validateClinicalContext,inferClinicalContext,clinicalQuestionForTurn,clinicalClarification} from '../dist/clinical-interaction.js';
+import {validateClinicalContext,inferClinicalContext,clinicalQuestionForTurn,clinicalClarification,complexClinicalQuestion} from '../dist/clinical-interaction.js';
 import {groundedEvidence,prepareGrounded,decodeGrounded,groundedReview,groundedReviewPasses,presentGrounded} from './model-grounded.mjs';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(body,status=200)=>Response.json(body,{status,headers:{...headers,...(body.retryAfterSeconds!==undefined?{'Retry-After':String(body.retryAfterSeconds)}:{})}});
@@ -105,12 +105,18 @@ async function requestCompletion(config,messages,signal,maxTokens,schema,validat
   return {response,value:readStructuredResult(data,config.model,schema)};
  }
  const deepseek=config.protocol==='deepseek-cited-v1';
- const payload=deepseek?deepseekPayload(config.model,messages,maxTokens,schema):config.protocol==='groq-cited-v1'&&schema?{model:config.model,messages,temperature:0,max_completion_tokens:maxTokens,stream:false,reasoning_effort:'low',include_reasoning:false,response_format:{type:'json_schema',json_schema:{name:'healthbrowse_answer',strict:true,schema}}}:{model:config.model,messages,temperature:0,max_tokens:maxTokens,stream:false,response_format:schema?{type:'json_schema',json_schema:{name:'healthbrowse',strict:true,schema}}:{type:'json_object'}};
+ const hostedRetry=!!config.sameCheckpointAs;
+ const wireModel=hostedRetry?config.model+':deepinfra':config.model;
+ const payload=hostedRetry||deepseek?deepseekPayload(wireModel,messages,maxTokens,schema):config.protocol==='groq-cited-v1'&&schema?{model:config.model,messages,temperature:0,max_completion_tokens:maxTokens,stream:false,reasoning_effort:'low',include_reasoning:false,response_format:{type:'json_schema',json_schema:{name:'healthbrowse_answer',strict:true,schema}}}:{model:config.model,messages,temperature:0,max_tokens:maxTokens,stream:false,response_format:schema?{type:'json_schema',json_schema:{name:'healthbrowse',strict:true,schema}}:{type:'json_object'}};
  const res=await fetch(config.url,{method:'POST',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},redirect:'manual',signal,
   body:JSON.stringify(payload)});
  if(!res.ok)return {response:res};
  const data=await completionBody(res);
- if(deepseek||config.protocol==='groq-cited-v1'||validateBackup)return {response:res,value:readStructuredResult(data,config.model,schema)};
+ if(hostedRetry){
+  const reported=typeof data?.model==='string'?data.model.toLowerCase():'';
+  if(reported!==config.model.toLowerCase()&&reported!==wireModel.toLowerCase())throw new CompletionError('provider_model_mismatch');
+ }
+ if(hostedRetry||deepseek||config.protocol==='groq-cited-v1'||validateBackup)return {response:res,value:readStructuredResult(data,config.model,schema)};
  const content=data.choices?.[0]?.message?.content;
  if(data.choices?.[0]?.finish_reason==='length'||typeof content!=='string')throw Error('Incomplete model response');
  return {response:res,value:JSON.parse(content.replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''))};
@@ -197,12 +203,14 @@ export async function modelAPI(request,env,assets){
   const help=b.mode==='chat'&&!documentMode?buddyHelpAnswer(b.question):null;
   if(help){phase='authentication';await identity(request,env);return reply({status:'platform',answer:help,decks:[]})}
   const route=b.role==='Medical professional'?'professional':'general';
-  // An explicit choice pins both generation and review. Only Automatic may
-  // switch providers, so a successful named-model test cannot hide a failure.
-  const backup=selectedBrowserModel||b.buddyModel!==undefined?null:fallbackEndpoint(env);
   const primary=selectedBrowserModel||buddyEndpoint(env,b.buddyModel,route);
-  const config=primary||backup;
   const userSelected=!!(selectedBrowserModel||b.buddyModel);
+  // Explicit selections may retry the same checkpoint for public topics on staging.
+  const hostedRetry=userSelected?sameModelRetryEndpoint(env,primary):null;
+  const eligibleRetry=hostedRetry&&!documentMode&&!b.clinicalContext?.caseQuestion&&
+   !complexClinicalQuestion(b.question)&&inputs.every(text=>inspectInput(text)==='ok');
+  const backup=userSelected?(eligibleRetry?hostedRetry:null):fallbackEndpoint(env);
+  const config=primary||backup;
   const reviewer=userSelected?config:modelReviewEndpoint(env,route)||backup;
   phase='authentication';
   const user=await identity(request,env),grounded=config?.protocol==='grounded-v2';
@@ -272,9 +280,9 @@ export async function modelAPI(request,env,assets){
    // A generation failover carries through review, so an answer switches once at most.
    const recordFallback=detail=>{
     const provider=b.buddyModel||env.MODEL_PROVIDER;
-    const primaryModel=provider==='workers-ai'?workersModels[route]:deepseekModelId(env,route);
+    const primaryModel=primary?.model||(provider==='workers-ai'?workersModels[route]:deepseekModelId(env,route));
     attemptedModel=backup.model;
-    routing.modelFallback={phase,primaryModel,fallbackModel:backup.model,...detail};
+    routing.modelFallback={phase,primaryModel,fallbackModel:backup.model,...detail,...(backup.sameCheckpointAs?{provider:'huggingface',inferenceProvider:'deepinfra'}:{})};
     console.warn(JSON.stringify({event:'ai_model_fallback',...routing.modelFallback}));
    };
    phase='preparation';
@@ -288,7 +296,7 @@ export async function modelAPI(request,env,assets){
    phase='review_preparation';
    const check=prepareCitedReview(draft.value,prepared,b,{sentenceReferences:clinicalBrowser});
    phase='support_review';
-   // Once Groq has taken over, review there too. A reviewer-only outage
+   // Once the backup has taken over, review there too. A reviewer-only outage
    // retries the review of the same draft and evidence without regenerating it.
    const reviewAt=draft.config===backup?backup:reviewer;
    let review=null;

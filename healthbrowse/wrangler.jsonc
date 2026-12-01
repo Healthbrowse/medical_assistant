@@ -25,6 +25,8 @@
       "workers_dev": true,
       "routes": [],
       "vars": {
+        "HEALTHBROWSE_ENV": "staging",
+        "HF_SAME_MODEL_RETRY": "off",
         "MODEL_PROVIDER": "sarvam",
         "SARVAM_MODEL": "deepseekv4.1-flash-1017",
         "MODEL_DISABLED_MODELS": "deepseek-ai/DeepSeek-R1-Distill-Llama-8B,deepseek-ai/DeepSeek-R1-Distill-Qwen-32B"
