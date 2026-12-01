@@ -2,7 +2,7 @@
 
 **Status: separate research implementation; no newly trained weights or medical-quality results yet.** This project trains an independent QLoRA adapter based on `meta-llama/Meta-Llama-3-8B-Instruct`. It is not a foundation model trained from random weights. The base revision is pinned to `8afb486c1db24fe5011ec46dfbe5b5dccdb575c2`; an eventual release retains the base model's licence and attribution.
 
-The existing HealthBrowse browser and its Groq model are unchanged. This directory does not import the browser, change its provider settings, share its API keys, read its user/chat database, or automatically deploy a model. The research service uses port **8011** and a separate `HBM_API_KEY`.
+Training and evaluation run separately from the live HealthBrowse Browser and Buddy. The lab uses local reviewed datasets and its own runtime credentials. The research service uses port **8011** and a separate `HBM_API_KEY`.
 
 ## What is implemented
 
@@ -99,3 +99,22 @@ All additions live in `healthbrowse_model_lab/`, plus its path-scoped CPU CI wor
 - [Pinned OpenStax source and licence](https://github.com/openstax/osbooks-anatomy-physiology/tree/b0058a743bdd2cc08196abaaa7d5469970c0d80c)
 
 The corpus retains its CC BY 4.0 attribution and licence separately. Newer OpenStax revisions may have different terms; this project does not authorize ingesting them. No additional licence for the existing repository or Llama weights is implied by these files.
+
+## DPO with a LoRA adapter
+
+The DPO command trains the same pinned Llama base through a 4-bit LoRA adapter using Hugging Face TRL. It uses this lab’s evidence and response contract, so the existing baseline and adapter evaluators can run against the same benchmark. Flash remains a separate hosted model. A completed lab run is a candidate for evaluation and does not configure Buddy or publish anything to Hugging Face.
+
+In a Python 3.11–3.13 environment with a CUDA GPU, install the training extras. Provide a read-enabled `HF_TOKEN` through the training environment’s secret store and accept the selected model’s Hugging Face access terms in your account. A Cloudflare Worker secret is scoped to that Worker.
+
+```sh
+cd healthbrowse_model_lab
+python -m pip install -e '.[train,dpo]'
+hb-model validate-dpo --train data/examples/train.jsonl --validation data/examples/validation.jsonl --smoke
+hb-model train-dpo --train data/examples/train.jsonl --validation data/examples/validation.jsonl --smoke --output runs/dpo-smoke
+```
+
+The one-step smoke run derives illustrative rejected answers from the checked-in examples. Use the smoke artifact only to check that training and serialization work. For a real run, omit `--smoke` and pass separate reviewed train and validation JSONL files. Each row uses the existing dataset schema, with the preferred answer in `target` and a structurally valid alternate in `rejected`. Keep the question, reading mode, history and evidence identical for both answers. Reviewers record `review.preference_checked: true` and a `review.preference_reason` in addition to the selected answer’s source-support review. Use de-identified, opted-in prompts or reviewed public examples with recorded training rights. Both splits must cover both audiences, and the validator rejects leakage by topic, question, source URL and passage.
+
+For a real run, evaluate the unchanged base and the trained `runs/<run>/adapter` with `hb-model evaluate` and compare the two result files with `hb-model compare`. Hold out evaluation topics independently. Review depth, audience fit, citation support and clarifications before serving the adapter. Model-lab inference and production Buddy use different response schemas, so a production integration also needs deployment and a compatibility test for the Worker’s answer and review contract.
+
+[TRL DPO trainer](https://huggingface.co/docs/trl/v0.24.0/en/dpo_trainer)
