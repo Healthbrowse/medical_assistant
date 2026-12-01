@@ -18,7 +18,7 @@
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
     "server/model-cited.mjs": "86e3670c11efdd41ff280d81ff0b2fe92edc1967f083902104d08834f61d82b6",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
-    "server/model-api.mjs": "33a5b30a9e2c42a414d1dd5ace3f720b08e5ee30bcbefe2b369873cd95edb3f4",
+    "server/model-api.mjs": "fb927c8380fab1eede3ba7eab66d3ee8edcf171034ec0067fd49176c2e97d38d",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
     "server/model-provider.mjs": "693cdd1bba1b6c5b76e4fdc3c34bc99c2dd08104d65fd8b3d103efe1c192d0e5",
     "server/model-policy.mjs": "ce15438f47cea692bc1a1b33b33b93288256cb103bc7a512d6c4fc60838ef0fb",
@@ -40,7 +40,8 @@
     "dist/safety-policy.js": "423e5b0d46013370cc3af0ed81a7bb5ac7db79201c1f90a2c158877d8495c1b2",
     "dist/search-experience.js": "b5c3a4dd80a514d20f7e40a1804355801d450dce64dc9cddf7aa3348b294cb2d",
     "dist/authorities.js": "3ea48fa8a78094d46e7a2d3a495f2ef856e3f7959eb20492ec46bf0ff23782f6",
-    "dist/disease-framework.js": "2bae3a20c9f279e6c6695b60500f71ec40334f6ce6117acadaaf131e864341ef"
+    "dist/disease-framework.js": "2bae3a20c9f279e6c6695b60500f71ec40334f6ce6117acadaaf131e864341ef",
+    "server/auth-config.mjs": "37c78900fb12b9ab051a3ee17797da401dbb738b0ea356db7f1f96ceed19401e"
   },
   "clinical_release_approved": false,
   "scope": "Development regression cases using actual gateway v2. Not a final test set or clinical validation."
