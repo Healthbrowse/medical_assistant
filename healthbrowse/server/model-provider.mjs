@@ -1,3 +1,4 @@
+import {openBioProtocol} from './openbiollm.mjs';
 import {workersEndpoint,workersModels,workersProtocol} from './workers-ai.mjs';
 import {SARVAM_API_BASE,SARVAM_FLASH_MODEL} from './sarvam-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
@@ -112,7 +113,7 @@ export function browserModelRoutes(env){
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){
- return config?.protocol===medicalProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
+ return config?.protocol===openBioProtocol||config?.protocol===medicalProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
 }
 export function modelEndpoint(env,route){
  if(!Object.hasOwn(DEEPSEEK_MODELS,route))return null;

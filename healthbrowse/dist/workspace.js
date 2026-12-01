@@ -15,6 +15,7 @@ import {notifySafety} from './safety-notification.js';
 import {safetyAnswer} from './safety-policy.js';
 import {buddyHelpAnswer} from './buddy-policy.js';
 import {deckCount,domainAnswer,searchAnswer,isOverviewQuestion} from './search-experience.js';
+import {researchTopicNotice} from './openbiollm-research.js';
 import {prepareQuery,canSaveResearchQuestion,missingSymptomTopic} from './query-input.js';
 import {readingProfile,roleQuestions} from './reading-profiles.js';
 import {requestSynthesis} from './model-client.js';
@@ -145,7 +146,9 @@ export function setupCopilot(browserContext,actions={}){
   const browser=getContext();if(!browser||!q.trim())return;
   const buddyModel=$('buddyModel')?.value||undefined;
   let c=conversationContext(browser);
-  const enteredQuestion=q,clinician=readingProfile(c.role).index===1;
+  let enteredQuestion=q;
+  const clinician=readingProfile(c.role).index===1;
+  const researchActive=clinician&&c.researchModel&&buddyModel===c.researchModel;
   const clinicalTurn=clinician?resolveClinicalTurn(q,{pending:pendingClinical,caseQuestion:clinicalCase,preferences:clinicianPreferences}):null;
   if(clinicalTurn){q=clinicalTurn.question;c={...c,clinicalContext:clinicalTurn.context};}
   const clinicalFocused=clinician&&(complexClinicalQuestion(q)||!!clinicalTurn?.caseQuestion);
@@ -157,13 +160,19 @@ export function setupCopilot(browserContext,actions={}){
   const routine=namedRoutine || (!fileMode && c.deckQuestions===pressureSections &&
    ((intent.explicit&&!intent.topic) || (guidedDeck>0&&q===pressureSections[guidedDeck-1])));
   const sectionFollowUp=c.topic&&c.responseMode!=='general'&&isMedicalSectionFollowUp(q);
-  const general=!clinicalFocused&&!routine&&!fileMode&&!guidedDeck&&(audit?c.responseMode==='general':queryMode==='general'&&!intent.overview&&!sectionFollowUp);
+  const general=!researchActive&&!clinicalFocused&&!routine&&!fileMode&&!guidedDeck&&(audit?c.responseMode==='general':queryMode==='general'&&!intent.overview&&!sectionFollowUp);
   const prepared=(fileMode||general||audit)?{...screenGeneralQuery(q,[c.topic,history.at(-1)?.question].filter(Boolean).join(' ')),query:q}:prepareQuery(q,[c.topic,c.query,history.at(-1)?.question].filter(Boolean).join(' ')),status=prepared.status;q=prepared.query;$('question').value='';$('scopeQuestion').replaceChildren();
   if(status!=='ok')notifySafety({status,safety:prepared.safety?.safety});
+  const help=status==='ok'&&!fileMode&&!audit?buddyHelpAnswer(q):null;
+  if(status==='ok'&&researchActive&&!help&&!audit){
+   const safe=actions.publicResearch({...c,question:enteredQuestion});
+   if(!safe){$('scopeQuestion').textContent=researchTopicNotice;return}
+   q=safe.question;enteredQuestion=q;c={...c,topic:safe.topic,query:q};
+  }
   if(status==='ok'&&(prepared.ephemeral||!canSaveResearchQuestion(q,c.query)))privateConversation=true;
   const healthTask=status==='ok'&&!fileMode&&!guidedDeck&&buddyHealthTask(q);
   if(healthTask){showHealthGuide(healthTask,q);return;}
-  const saveable=status==='ok'&&!privateConversation&&!fileMode&&!audit&&!general;
+  const saveable=status==='ok'&&!privateConversation&&!fileMode&&!audit&&!general&&!(researchActive&&help);
   const run=++sequence,scope=identity;
   const narrativeTopic=status==='ok'&&!routine&&!general&&!audit&&!guidedDeck&&!fileMode&&readingProfile(c.role).index===0?actions.personalTopic?.(q,c.topic):null;
   const missingDeckTopic=intent.explicit&&!intent.topic&&!c.topic?{
@@ -194,7 +203,6 @@ export function setupCopilot(browserContext,actions={}){
    c={...topicContext(browser),topic:pressureTopic,query:pressureQuestion,responseMode:'medical',learningMode:false,deckQuestions:pressureSections};
    if(!guidedDeck)active=1;
   }
-  const help=status==='ok'&&!fileMode&&!audit?buddyHelpAnswer(q):null;
   // Introduce a new medical subject with a direct answer and the six sections.
   // Once the conversation is underway, a targeted follow-up can stay focused.
   const newSubject=!!c.topic&&(!history.length||previousTopic!==c.topic);

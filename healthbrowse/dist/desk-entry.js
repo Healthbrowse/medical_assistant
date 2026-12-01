@@ -1,4 +1,4 @@
-import {getAuthClient,clearResearchSession} from './account-client.js';
+import {getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {authCallbackDestination} from './account-flows.js';
 import {searchUI} from './search-startup.js';
 
@@ -39,6 +39,8 @@ async function enterDesk(){
  try{
   const {enterResearchWorkspace}=await import('./entry.js');
   enterResearchWorkspace(client,session.user);
+  // Presentation hint only. The answer route verifies the account on every request.
+  if(session.user?.app_metadata?.healthbrowse_clinician!==true)delete publicConfig.clinicianResearchModel;
   await import('./app.js');
  }catch{searchUI.fail()}
 }

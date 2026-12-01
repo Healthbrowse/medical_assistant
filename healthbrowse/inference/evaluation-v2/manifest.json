@@ -18,9 +18,9 @@
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
     "server/model-cited.mjs": "161d8a67cb279990946b2f78b9183f0dc283344dbf1ead977414ee1c02f64071",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
-    "server/model-api.mjs": "a19b1f7dfedbbadb98e74a01a45ff5b1bde9e7406baf8ba097d65f8380f2d444",
+    "server/model-api.mjs": "9ca4b91dc096fba2dd3bf7ec7d7271561076b4b89e616ede32eb1543f86f9c55",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
-    "server/model-provider.mjs": "45bbdc4a0c198ab4475ddcceb7b4db36c8ee50638d92936095c440a455bb7731",
+    "server/model-provider.mjs": "b5677f253103b43459bcb4b8358ee37ac3f8e3c296a699cebf0232d4d7c51e91",
     "server/model-policy.mjs": "ce15438f47cea692bc1a1b33b33b93288256cb103bc7a512d6c4fc60838ef0fb",
     "server/sarvam-client.mjs": "e1a61df29f93ddf0b6b92df4f777d4cc2a2ba03702a229d4a6327165e7f6c338",
     "server/literature-plan.mjs": "e35e361f1ba8eacdae86902a80d8bdc1d4294303e04b40143a3a0d93e2f4932f",
@@ -41,7 +41,9 @@
     "dist/search-experience.js": "b5c3a4dd80a514d20f7e40a1804355801d450dce64dc9cddf7aa3348b294cb2d",
     "dist/authorities.js": "3ea48fa8a78094d46e7a2d3a495f2ef856e3f7959eb20492ec46bf0ff23782f6",
     "dist/disease-framework.js": "2bae3a20c9f279e6c6695b60500f71ec40334f6ce6117acadaaf131e864341ef",
-    "server/auth-config.mjs": "37c78900fb12b9ab051a3ee17797da401dbb738b0ea356db7f1f96ceed19401e"
+    "server/auth-config.mjs": "37c78900fb12b9ab051a3ee17797da401dbb738b0ea356db7f1f96ceed19401e",
+    "server/openbiollm.mjs": "87012c6c8f78872697b270695777975ebbb80c3754c87e6c4b6d1b50ff0ea652",
+    "dist/openbiollm-research.js": "4e25b73a48604510a249c749974d2aadbdd7180f09e4b04132ccbc0b033b82f2"
   },
   "clinical_release_approved": false,
   "scope": "Development regression cases using actual gateway v2. Not a final test set or clinical validation."

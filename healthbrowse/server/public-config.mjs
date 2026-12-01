@@ -1,3 +1,4 @@
+import {openBioEnabled,openBioModel} from './openbiollm.mjs';
 import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
 
@@ -19,5 +20,5 @@ export function buddyModelNames(env){
 // Reject accidentally supplied secret/service-role keys before returning any browser config.
 export function browserConfig(env){
   const {url,key,authConfig}=resolveAuthConfig(env);
-  return {supabaseUrl:url,supabaseAnonKey:key,authConfig};
+  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
 }
