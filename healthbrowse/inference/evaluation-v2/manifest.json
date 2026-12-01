@@ -7,7 +7,7 @@
     "dist/clinical-interaction.js": "fd14c40e1614d91673a845bcf3fd4dcf7280157be5e72a81f13803851a3fdb82",
     "dist/heart-visual.js": "36f4cc277164ef5ce24175516b5240d1af73bc11214e0c7f353bc01a99974496",
     "dist/query-understanding.js": "659dfd8a59e9c92fc4a08dba942aebf263c1858a81f7d324d94d6d71855900a1",
-    "server/live-evidence.mjs": "62358bc4f5f6389d175cd0876d767b823c6eff7322883a3168f1655729882227",
+    "server/live-evidence.mjs": "d0ef48d2feb33b85bfebf6a63cae63ce405cba761d68c6cfdb6a99c3d0bcd7d1",
     "server/education-evidence.mjs": "59bcd8271121aa91abb9a5f8fc0ff167821768686f63b3cf79c6feda6af2fb4a",
     "dist/education-sources.json": "11c427009b19fb765a32e4590b7f7055c2da94fa614db0b575ea4c9630a83437",
     "dist/medical-retrieval.js": "2fff624f1f59aff217c9ca477a9c29dde0aed64d5886bbf023188eade1409740",
@@ -18,7 +18,7 @@
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
     "server/model-cited.mjs": "161d8a67cb279990946b2f78b9183f0dc283344dbf1ead977414ee1c02f64071",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
-    "server/model-api.mjs": "b2f5adf174fbdda9baf1efb6ba870fc852f2b72fd33462d65e962d8d7fbdae63",
+    "server/model-api.mjs": "09221098fc8a7139b1693941e6210459cf1601b317118975af7bcdd333a74580",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
     "server/model-provider.mjs": "b5677f253103b43459bcb4b8358ee37ac3f8e3c296a699cebf0232d4d7c51e91",
     "server/model-policy.mjs": "ce15438f47cea692bc1a1b33b33b93288256cb103bc7a512d6c4fc60838ef0fb",
@@ -26,7 +26,7 @@
     "server/literature-plan.mjs": "e35e361f1ba8eacdae86902a80d8bdc1d4294303e04b40143a3a0d93e2f4932f",
     "server/workers-ai.mjs": "dc547d284711bee7079c6eee19900ad4707b98823333cce6a4eb14ad0f4fe113",
     "server/model-failover.mjs": "4879c54aa58d613e8e795389cf85065cc6e0947cedc32f04353edb94f2b07fbd",
-    "server/model-evidence.mjs": "21d1bdab67a094779edb28d120094f0f287d4f659d15891af6b089afb88f8c21",
+    "server/model-evidence.mjs": "8b2a664227380ca377c83e80bcb6aa3a6a2516846fad8ba034f7fcb94a84bb3d",
     "server/model-context.mjs": "d07aeffdd4b48f3882f11842099f76ab01c6665dc777ba61616004766365c659",
     "dist/grounded-sources.json": "7394f3349ed1dbde1ec93bf5783f2ba47101ef5edc923a1eb79b828d8c8ffc49",
     "dist/medline-topics.json": "722fdee5d14cbd2e1c8a6f701506f8f199a01041b1a2b3f7f814d74c6e135510",
@@ -44,8 +44,8 @@
     "server/staging-schema.mjs": "6ec5f1f1142d277c023089ce23415a83ad8a016c91b5aa4980740f8bd61311c2",
     "server/clinician-access.mjs": "1ae48c53726a976d6dae27e3b08c8c29fd303a012ec50c8fd0e0d3efd97499db",
     "server/auth-config.mjs": "37c78900fb12b9ab051a3ee17797da401dbb738b0ea356db7f1f96ceed19401e",
-    "server/openbiollm.mjs": "d617f4071bb3ba911dc8d4c8a6a56fa0cdf5c3726580bf2ac55e470cb90aa8e7",
-    "dist/openbiollm-research.js": "4e25b73a48604510a249c749974d2aadbdd7180f09e4b04132ccbc0b033b82f2"
+    "server/openbiollm.mjs": "98c24b6347c478fd66ab2156ec903a26e777d05c568053f46375a1a542919e15",
+    "dist/openbiollm-research.js": "20e9f507744f7f95e80cabf184712e6dc40d5b22c572cba4f3d013666b2554f7"
   },
   "clinical_release_approved": false,
   "scope": "Development regression cases using actual gateway v2. Not a final test set or clinical validation."

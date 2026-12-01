@@ -275,9 +275,12 @@ function render(){
     refreshSynthesis(context);
     direct=synthesis?.key===synthesisKey(context)&&['generated','sourced'].includes(synthesis.status)?synthesis.answer:searchAnswer(context,activeQuery||topic);
     if(synthesis?.status==='loading'&&!direct.supported&&!direct.diagnosisNotice)direct={text:'Looking up supporting medical sources for your question…',blocks:[],citations:[],checks:[],supported:false};
-    direct.modelNotice=synthesis?.key===synthesisKey(context)?(synthesis.status==='loading'?'Preparing your answer from the cited sources…':synthesis.message||direct.modelNotice||''):'';
     const state=synthesis?.key===synthesisKey(context)?synthesis:null;
-    const clinicalReport=!general && !direct.safety && direct.kind!=='platform' && !(state?.status==='loading'&&!direct.blocks?.length);
+    const researchPending=state?.status==='loading'&&professionalRole(role)&&context.researchModel&&(!context.browserModel||context.browserModel===context.researchModel);
+    const loadingNotice=researchPending?'Requesting OpenBioLLM-8B. If the Space is busy, the Browser will try the clinician fallback.':'Preparing your answer from the cited sources…';
+    direct.modelNotice=state?.status==='loading'?loadingNotice:state?.message||direct.modelNotice||'';
+    if(state?.status==='unavailable'&&!direct.blocks?.length)direct={...direct,text:state.message,modelNotice:''};
+    const clinicalReport=!general && !direct.safety && direct.kind!=='platform' && !(['loading','unavailable'].includes(state?.status)&&!direct.blocks?.length);
     if(clinicalReport)direct={...direct,clinicalSynthesis:true};
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
     renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});

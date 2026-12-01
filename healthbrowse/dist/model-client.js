@@ -1,6 +1,7 @@
 import {evidencePacket} from './evidence-packet.js';
 import {normalizeReadingRole} from './reading-profiles.js';
 import {getAccessToken} from './account-client.js';
+import {researchTimeouts} from './openbiollm-research.js';
 import {abortable} from './request-deadline.js';
 function browserSummary(context,history){
  const summary=[context.answerSummary||'',history.at(-1)?.text||''].filter(Boolean).join(' ').slice(0,850);
@@ -26,7 +27,7 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
  if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  const selected=mode==='chat'?buddyModel:context.browserModel;
  const research=normalizeReadingRole(context.role)==='Medical professional'&&context.researchModel&&(!selected||selected===context.researchModel);
- const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length&&!research?35000:150000);
+ const timer=setTimeout(abort,research?researchTimeouts.client:mode==='chat'&&!context.attachments?.length?35000:150000);
  try{
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};
@@ -59,12 +60,15 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   if(routingNotice)answer.routingNotice=routingNotice;
   if(data.researchOnly){
    answer.researchNotice='Research use only · Clinical validation pending.';
-   if(data.status==='generated'&&!answer.generation)answer.researchNotice+=' Draft model: '+data.model+'. Showing source evidence only.';
+   if(data.draftModel&&!answer.generation)answer.researchNotice+=' Draft by '+data.draftModel+'. Showing source evidence only.';
    if(data.reviewModel)answer.researchNotice+=' Support review: '+data.reviewModel+'.';
   }
   if(data.status==='sourced' && modelNotice)answer.modelNotice=modelNotice;
   return {...data,...(data.status==='sourced' && modelNotice?{message:modelNotice}:{}),answer,decks:fullReport?decks:[],...retry};
- }catch(error){if(signal?.aborted)throw error;return {status:'unavailable',message:'AI synthesis could not finish. Source excerpts are shown below.'}}
+ }catch(error){
+  if(signal?.aborted)throw error;
+  return {status:'unavailable',message:research&&controller.signal.aborted?'The clinician research request timed out. You can retry this question.':'AI synthesis could not finish. Source excerpts are shown below.'};
+ }
  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 export const synthesisKey=c=>JSON.stringify([c?.topic,c?.role,c?.query,...(c?.browserModel?[{browserModel:c.browserModel}]:[]),...(c?.attachmentVersion?[c.attachmentVersion]:[])]);

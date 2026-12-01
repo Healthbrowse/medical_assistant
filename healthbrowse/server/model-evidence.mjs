@@ -14,11 +14,15 @@ import {medlinePassages,orderedPassages,domains} from '../dist/disease-framework
 import {remapPassages} from '../dist/medcard.js';
 import {passageCheck} from '../dist/search-experience.js';
 import {readingProfile} from '../dist/reading-profiles.js';
-const cache=new WeakMap();
+const cache=new WeakMap(),feeds=new WeakMap();
+export function medlineFeed(assets){
+ if(!feeds.has(assets))feeds.set(assets,JSON.parse(assets['/medline-topics.json']?.text||'{}'));
+ return feeds.get(assets);
+}
 const words=s=>new Set(String(s).toLowerCase().match(/[a-z]{3,}/g)||[]);
 export function medicalEvidenceIndex(assets){
  let data=cache.get(assets);
- if(!data){const feed=JSON.parse(assets['/medline-topics.json'].text);data={feed,index:medlineIndex(feed),archive:remapPassages(JSON.parse(assets['/clinical-passages.json'].text))};cache.set(assets,data)}
+ if(!data){const feed=medlineFeed(assets);data={feed,index:medlineIndex(feed),archive:remapPassages(JSON.parse(assets['/clinical-passages.json'].text))};cache.set(assets,data)}
  return data;
 }
 export function evidenceFor(assets,topic,role,question){

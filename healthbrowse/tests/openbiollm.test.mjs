@@ -5,7 +5,7 @@ import {respond} from '../worker/routes.mjs';
 import {requestSynthesis} from '../dist/model-client.js';
 import {openBioEndpoint,openBioModel,openBioPrompt,completeOpenBio} from '../server/openbiollm.mjs';
 import {medicalTopicIndex} from '../server/live-evidence.mjs';
-import {publicResearchInput} from '../dist/openbiollm-research.js';
+import {publicResearchInput,researchTimeouts} from '../dist/openbiollm-research.js';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
 import {workersModels} from '../server/workers-ai.mjs';
 
@@ -40,6 +40,7 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
   const data=JSON.parse(payload.messages[1].content);
   calls.push({kind:data.claims?'review':'backup',model,data});
   if(workerDown)return new Response(null,{status:503});
+  if(outcome==='review-stall'&&data.claims)return new Promise(()=>{});
   const reply=data.claims?{checks:data.claims.map(claim=>({
    id:claim.id,verdict:'supported',sources:claim.sources,...(model===workersModels.professional?{quotes:[outcome==='unsupported'?'@'+claim.sources[0]+':1':claim.text]}:{})
   }))}:{answer:[draftClaim(data.evidence[0])],...(data.deckEvidence?{deckClaims:[]}:{})};
@@ -49,7 +50,11 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
  let prompt;
  t.mock.method(globalThis,'fetch',async (url,init)=>{
   if(url==='https://auth.example/auth/v1/user'){calls.push({kind:'auth'});return Response.json(user)}
-  if(url!==call&&url!==call+'/bde123')calls.push({kind:'unexpected-network'});
+  if(url!==call&&url!==call+'/bde123'){
+   calls.push({kind:'live-lookup'});
+   if(outcome==='slow-lookup')return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
+   assert.fail('Unexpected network call');
+  }
   assert.equal(init.redirect,'manual');
   if(url===call){
    const body=JSON.parse(init.body);
@@ -65,11 +70,16 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
   }
   assert.equal(url,call+'/bde123');assert.equal(init.body,undefined);
   calls.push({kind:'event'});
+  if(outcome==='event-stall')return new Response(new ReadableStream({cancel(){calls.push({kind:'cancelled'})}}));
   if(outcome==='outage')return new Response('event: error\ndata: null\n\n');
   if(outcome==='invalid')return eventStream('{"answer":');
   if(outcome==='refusal')return eventStream('I cannot answer this request.');
   const packet=JSON.parse(prompt.split('\n').at(-1));
   const answer=[draftClaim(packet.passages[0])];
+  if(outcome==='plain-json'){
+   delete answer[0].section;
+   return eventStream('Here is the requested JSON: '+JSON.stringify({answer}));
+  }
   if(outcome==='unsupported')answer[0].text='The reported mortality was 987 percent.';
   return eventStream(JSON.stringify({answer,...(prompt.includes('"deckClaims"')?{deckClaims:[]}:{})}));
  });
@@ -213,7 +223,7 @@ test('case text, attachments, identifiers, and emergency inputs stop before prov
 for(const outcome of ['quota','outage','invalid','timeout'])test('automatic fallback after '+outcome+' keeps citation review and reports the serving checkpoint',async t=>{
  if(outcome==='timeout'){
   const timeout=AbortSignal.timeout.bind(AbortSignal);
-  t.mock.method(AbortSignal,'timeout',ms=>timeout(ms===60000?5:ms));
+  t.mock.method(AbortSignal,'timeout',ms=>timeout(ms===researchTimeouts.space?5:ms));
  }
  const {request,calls}=gateway(t,{outcome});
  // Keep the event loop active while the unref'd production timeout expires.
@@ -249,7 +259,8 @@ test('an unsupported quantitative claim cannot survive clinical review',async t=
  const {request}=gateway(t,{outcome:'unsupported'});
  const result=await (await request(input)).json();
  assert.equal(result.answer.generation,undefined);assert.ok(!result.answer.text.includes('987'));
- assert.ok(result.validation.withheldClaims>=1);
+ assert.ok(result.validation.withheldClaims>=1);assert.equal(result.status,'sourced');
+ assert.equal(result.model,null);assert.equal(result.draftModel,openBioModel);
 });
 
 test('Gradio redirects never forward the credential to a new destination',async t=>{
@@ -287,4 +298,76 @@ test('workerd completes the authenticated Gradio queue protocol with its native 
  const result=await mf.dispatchFetch('https://runtime.test/',{method:'POST',body:JSON.stringify({messages:evidenceMessages,schema:testSchema})});
  assert.equal(result.status,200);assert.deepEqual(await result.json(),{answer:['OK']});
  assert.deepEqual(paths,[['POST',call],['GET',call+'/runtime123']]);
+});
+
+
+function shortenDeadline(t,deadline){
+ const native=AbortSignal.timeout.bind(AbortSignal);
+ t.mock.method(AbortSignal,'timeout',ms=>native(ms===deadline?30:ms));
+ const handle=setInterval(()=>{},1000);t.after(()=>clearInterval(handle));
+}
+for(const mode of ['search','chat']){
+ test(mode+' uses scoped local evidence after a stalled public literature lookup',async t=>{
+  shortenDeadline(t,researchTimeouts.lookup);
+  const {request,calls}=gateway(t,{outcome:'slow-lookup',settings:{RETRIEVAL_LIVE:'on'}});
+  const result=await (await request({...input,mode})).json();
+  assert.equal(result.answer.generation.model,openBioModel);
+  assert.ok(calls.some(c=>c.kind==='live-lookup'));
+  assert.ok(!calls.some(c=>c.kind==='backup'));
+  assert.equal(result.retrieval.providers[0].status,'unavailable');
+ });
+ test(mode+' cancels a stalled event stream and shows the reviewed fallback',async t=>{
+  shortenDeadline(t,researchTimeouts.space);
+  const {request,calls}=gateway(t,{outcome:'event-stall'});
+  const result=await (await request({...input,mode})).json();
+  assert.equal(result.answer.generation.model,workersModels.professional);
+  assert.equal(result.modelFallback.reason,'timeout');
+  assert.ok(calls.some(c=>c.kind==='cancelled'));
+  assert.equal(calls.filter(c=>c.kind==='submit').length,1);
+ });
+}
+test('a short Space answer without optional presentation fields still gets a full source review',async t=>{
+ const {request,calls}=gateway(t,{outcome:'plain-json'});
+ const result=await (await request(input)).json();
+ assert.equal(result.answer.generation.model,openBioModel);
+ assert.deepEqual(calls.map(c=>c.kind),['auth','submit','event','review']);
+});
+test('a stalled support reviewer releases the request with cited excerpts and withholds the draft',async t=>{
+ shortenDeadline(t,researchTimeouts.review);
+ const {request}=gateway(t,{outcome:'review-stall'});
+ const result=await (await request(input)).json();
+ assert.equal(result.status,'sourced');assert.equal(result.modelFailure.phase,'support_review');
+ assert.equal(result.code,'model_timeout');assert.ok(result.answer.blocks.length);
+ assert.equal(result.answer.generation,undefined);
+});
+test('a stalled Space without a backup stops at the primary deadline',async t=>{
+ shortenDeadline(t,researchTimeouts.space);
+ const {request,env,calls}=gateway(t,{outcome:'event-stall'});delete env.AI;
+ const result=await (await request(input)).json();
+ assert.equal(result.status,'sourced');assert.equal(result.code,'model_timeout');
+ assert.equal(result.modelFailure.model,openBioModel);assert.ok(result.answer.blocks.length);
+ assert.equal(calls.filter(c=>c.kind==='submit').length,1);
+});
+test('cancelling a pending Gradio ticket read releases its body without opening the event stream',async t=>{
+ let cancelled=false,calls=0;
+ const controller=new AbortController();
+ t.mock.method(globalThis,'fetch',async ()=>{
+  calls++;
+  return new Response(new ReadableStream({pull(){controller.abort()},cancel(){cancelled=true}}));
+ });
+ await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,controller.signal),{name:'AbortError'});
+ assert.equal(calls,1);assert.equal(cancelled,true);
+});
+
+test('terminal Gradio errors distinguish a rejected Space key, exhausted quota and a safety refusal',async t=>{
+ let detail='';
+ t.mock.method(globalThis,'fetch',async url=>url===call?Response.json({event_id:'terminal'}):
+  new Response('event: error\ndata: '+JSON.stringify(detail)+'\n\n'));
+ for(const [message,status] of [['Unauthorized',401],['ZeroGPU quota exceeded',429]]){
+  detail=message;
+  const {response}=await completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal);
+  assert.equal(response.status,status);assert.equal(await response.text(),'');
+ }
+ detail='Safety refusal';
+ await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal),/provider_refusal/);
 });

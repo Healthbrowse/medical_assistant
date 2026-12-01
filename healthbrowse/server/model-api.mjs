@@ -22,7 +22,7 @@ import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {prepareStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
-import {publicResearchInput,researchTopicNotice} from '../dist/openbiollm-research.js';
+import {publicResearchInput,researchTopicNotice,researchTimeouts} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
@@ -261,7 +261,7 @@ export async function modelAPI(request,env,assets){
    }
   }
   const quickChat=b.mode==='chat' && !documentMode;
-  const budget=research?120000:quickChat?24000:120000;
+  const budget=research?researchTimeouts.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;
   const local=documentMode?null:grounded?groundedEvidence(assets,b):usesCitedProtocol(config)||!config?citedEvidence(assets,b):evidenceFor(assets,b.topic,b.role,b.question);
@@ -278,14 +278,14 @@ export async function modelAPI(request,env,assets){
    evidence={...local,sources,topic:pressureTopic,style:'Plain-language answer',dailyPressure:true,
     retrieval:{providers:[{name:'NHLBI and American Heart Association patient guidance',status:'available'}]}};
   }else if(!documentMode&&!grounded){
-   const lookupDeadline=quickChat?AbortSignal.timeout(7000):null;
+   const lookupDeadline=research?AbortSignal.timeout(researchTimeouts.lookup):quickChat?AbortSignal.timeout(7000):null;
    const lookupSignal=requestDeadline?AbortSignal.any([requestDeadline,...(lookupDeadline?[lookupDeadline]:[]),...(request.signal?[request.signal]:[])]):request.signal;
    try{
-    const pending=retrieveEvidence(b,local,env,lookupSignal,fetch,assets);
+    const pending=retrieveEvidence(b,local,env,lookupSignal,fetch,assets,{research});
     evidence=requestDeadline?await abortable(pending,lookupSignal):await pending;
    }catch(error){
     if(request.signal?.aborted)fail(499,'request_cancelled','The request was cancelled.');
-    if(!lookupDeadline?.aborted&&!requestDeadline?.aborted)throw error;
+    if(!research&&!lookupDeadline?.aborted&&!requestDeadline?.aborted)throw error;
     evidence={...scopedLocalEvidence(b,local),
      retrieval:{providers:[{name:'Live medical sources',status:'unavailable'}]}};
    }
@@ -318,13 +318,14 @@ export async function modelAPI(request,env,assets){
    const prepared=prepareCited(b,evidence);
    // Give Gemma enough time for a normal completion while reserving time for
    // review and an actual provider failure inside the existing request deadline.
-   const primaryWait=research?60000:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
+   const primaryWait=research?researchTimeouts.space:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
    phase='generation';attemptedModel=config.model;
    // Without a backup the failover helper uses its caller's signal for the whole attempt.
    const workersOnly=config.protocol===workersProtocol && !backup;
    // A pinned Buddy model can spend more time writing than an automatic route
    // that reserves time for failover. The 24s chat deadline still covers retrieval and review.
-   const generationSignal=workersOnly
+   // Reserve a separate review window even if both inference providers stall.
+   const generationSignal=research?AbortSignal.any([signal,AbortSignal.timeout(backup?researchTimeouts.generation:primaryWait)]):workersOnly
     ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?16000:primaryWait)])
     :signal;
    const draft=await checkedCompletion(primary,backup,prepared.messages,generationSignal,prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
@@ -339,7 +340,7 @@ export async function modelAPI(request,env,assets){
    if(check.claims.length){
     attemptedModel=reviewAt.model;
     // The review has its own ceiling and still respects the overall deadline.
-    const reviewSignal=clinicalBrowser||workersOnly
+    const reviewSignal=research?AbortSignal.any([signal,AbortSignal.timeout(researchTimeouts.review)]):clinicalBrowser||workersOnly
      ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?8000:20000)])
      :signal;
     const attemptMs=clinicalBrowser?8000:quickChat?Math.max(1,Math.min(primaryWait,budget-(Date.now()-started)-3500)):primaryWait;
@@ -347,7 +348,13 @@ export async function modelAPI(request,env,assets){
    }
    phase='presentation';
    const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
-   return reply({...presentCited(approved,prepared,b,draft.config.model),protocol:draft.config.protocol,...routing,
+   const result=presentCited(approved,prepared,b,draft.config.model);
+   if(research&&!result.answer.generation){
+    return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel:draft.config.model,
+     reviewModel:review?.config.model||null,...routing,retrieval:evidence.retrieval,
+     message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});
+   }
+   return reply({...result,protocol:draft.config.protocol,...routing,
     ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel:review?.config.model||null}:{}),
     ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval});
   }

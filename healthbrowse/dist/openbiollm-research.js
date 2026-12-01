@@ -12,6 +12,11 @@ const facets='definition|anatomy|main function|function|physiology|mechanism|pat
 const facetPattern=new RegExp('^(?:(?:what (?:are|is)|describe|explain|summarize|review) (?:the )?)?('+facets+')(?: (?:of|for|in) (.+))?$');
 const deckQuestions=[...faqQuestions,...buddyLearningQuestions('Medical professional'),'Show all six decks'];
 
+// Milliseconds per stage. Generation includes one fallback. The client also
+// allows time for sign-in, quota checks and the response to cross the network.
+export const researchTimeouts=Object.freeze({
+ lookup:5000,space:30000,generation:42000,review:12000,request:60000,client:75000
+});
 export const researchTopicNotice='Use a public topic question such as “What are the symptoms of asthma?” Remove patient details and attachments for this research model.';
 export function publicResearchInput(input,index){
  if(input.attachments!==undefined||input.clinicalContext?.caseQuestion||
