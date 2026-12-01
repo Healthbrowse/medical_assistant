@@ -206,11 +206,22 @@ export async function workspaceAPI(request,db,user,{sessionId=null}={}){
    }
    if(method==='DELETE'){await sql('DELETE FROM hb_research_history WHERE user_id=?',owner).run();return response({cleared:true})}
   }else if(path==='/api/me/saved'){
-   if(method==='GET'){const rows=await sql('SELECT id,topic,kind,title,url,created_at FROM hb_bookmarks WHERE user_id=? ORDER BY created_at DESC LIMIT 200',owner).all();return response({items:rows.results})}
+   if(method==='GET'){
+    const topic=new URL(request.url).searchParams.get('topic');
+    const statement=topic===null
+     ? sql('SELECT id,topic,kind,title,url,created_at FROM hb_bookmarks WHERE user_id=? ORDER BY created_at DESC LIMIT 200',owner)
+     : sql("SELECT id,topic,kind,title,url,created_at FROM hb_bookmarks WHERE user_id=? AND topic=? AND url=''",owner,publicText(topic,160,'topic'));
+    return response({items:(await statement.all()).results});
+   }
    if(method==='POST'){
     const b=await body(request);only(b,['topic','kind','title','url']);const topic=publicText(b.topic,160,'topic'),title=publicText(b.title||topic,300,'title'),url=b.url?sourceURL(b.url):'';if(!['bookmark','favourite'].includes(b.kind))fail('Invalid saved kind.');
-    const existing=await sql('SELECT id,topic,kind,title,url,created_at FROM hb_bookmarks WHERE user_id=? AND topic=? AND kind=? AND url=?',owner,topic,b.kind,url).first();if(existing)return response({item:existing});
-    const id=crypto.randomUUID();await sql('INSERT INTO hb_bookmarks (id,user_id,topic,kind,title,url,created_at) VALUES (?,?,?,?,?,?,?)',id,owner,topic,b.kind,title,url,new Date().toISOString()).run();return response({item:{id,topic,kind:b.kind,title,url}},201);
+    const match=' FROM hb_bookmarks WHERE user_id=? AND topic=? AND kind=? AND url=?';
+    const key=[owner,topic,b.kind,url];
+    const insert=await sql('INSERT INTO hb_bookmarks (id,user_id,topic,kind,title,url,created_at) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1'+match+')',
+     crypto.randomUUID(),owner,topic,b.kind,title,url,new Date().toISOString(),...key).run();
+    const item=await sql('SELECT id,topic,kind,title,url,created_at'+match+' ORDER BY created_at DESC LIMIT 1',...key).first();
+    if(!item)fail('The saved item changed. Please retry.',409);
+    return response({item},insert.meta.changes?201:200);
    }
   }else if(path.startsWith('/api/me/saved/')){
    const id=path.slice('/api/me/saved/'.length);if(!uuid.test(id))fail('Invalid saved item.');if(method==='DELETE'){await sql('DELETE FROM hb_bookmarks WHERE id=? AND user_id=?',id,owner).run();return response({removed:true})}

@@ -2,7 +2,7 @@
 // Only the authenticated app supplies the search handler. Nothing is sent here.
 export function attachSearch({form,input,submit,notice,examples=[],reload}) {
   let handler=null,pending='',failed=false;
-  const idle=()=>{submit.disabled=false;submit.textContent='Search ↗';form.setAttribute('aria-busy','false')};
+  const idle=()=>{submit.disabled=false;submit.textContent='Search';form.setAttribute('aria-busy','false')};
   const run=query=>Promise.resolve().then(()=>handler(query)).catch(()=>{
     notice.textContent='This search could not finish. Your question is still here. Please try again.';
     idle();

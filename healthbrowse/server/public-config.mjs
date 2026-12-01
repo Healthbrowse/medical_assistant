@@ -1,4 +1,4 @@
-import {buddyModelRoutes} from './model-provider.mjs';
+import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
 
 export function buddyModelNames(env){
@@ -11,6 +11,7 @@ export function buddyModelNames(env){
     ...(choices.includes('groq')?{groq:general.get('groq')?.model||professional.get('groq').model}:{}),
     ...(choices.includes('workers-ai')?{workers:names('workers-ai')}:{}),
     ...(choices.includes('sarvam')?{sarvam:names('sarvam')}:{}),
+    ...Object.fromEntries(Object.keys(medicalBuddyModels).filter(choice=>choices.includes(choice)).map(choice=>[choice,names(choice)])),
     ...(preferred?{preferred}:{})
   };
 }

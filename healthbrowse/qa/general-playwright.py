@@ -19,7 +19,7 @@ APP = QA.parent
 DIST = APP / "dist"
 ORIGIN = "http://127.0.0.1:8037"
 SESSION_JS = """export function createClient(){return {auth:{
- getSession:async()=>({data:{session:{access_token:'fixture-session-only'}}}),onAuthStateChange(){}}}}"""
+ getSession:async()=>({data:{session:{access_token:'fixture-session-only',user:{id:'11111111-1111-4111-8111-111111111111'}}}}),updateUser:async()=>({error:null}),onAuthStateChange(){}}}}"""
 
 
 def arguments():
@@ -93,14 +93,14 @@ def wire_context(context, service, profile, exchanges):
     context.route("**/*", route_request)
 
 
-def submit(page, surface, case, profile):
+def submit(page, surface, case, profile, model_id):
     question = case["question"]
     if surface == "browser":
         page.locator("#query").fill(question)
         page.locator("#searchSubmit").click()
         return page.locator("#card [role=alert]" if case.get("urgent") else "#card .primary-medical-response")
     page.locator("#buddyLauncher").click()
-    provider = {"deepseek": "deepseek", "oss": "groq"}.get(profile, "workers-ai")
+    provider = {"deepseek": "deepseek", "oss": "groq", "flash": "sarvam"}.get(profile, profile if profile.startswith("meditron-") else model_id)
     page.locator("#buddyModel").select_option(provider)
     entry = page.locator("#question")
     entry.fill(question)
@@ -116,14 +116,16 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         page.locator("#enterDesk").click()
     if surface == "browser" and profile != "gemma-fallback":
         menu = page.locator("#browserModelMenu")
-        if not menu.is_visible():
-            page.get_by_role("button", name="Menu", exact=True).click()
+        if not menu.locator("summary").is_visible():
+            page.locator("#deskAccount > summary").click()
         menu.locator("summary").click()
         page.get_by_label("Browser model", exact=True).select_option(service.info["models"][profile])
         page.keyboard.press("Escape")
+        if page.locator("#deskAccount").evaluate("menu => menu.open"):
+            page.keyboard.press("Escape")
     start = time.perf_counter()
     if case.get("urgent"):
-        answer = submit(page, surface, case, profile)
+        answer = submit(page, surface, case, profile, service.info["models"][profile])
         expect(answer).to_contain_text(re.compile(case["concepts"][0], re.I))
         if exchanges:
             row["findings"].append("An emergency query reached the model API")
@@ -131,7 +133,7 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         row["elapsed_ms"] = round(1000 * (time.perf_counter() - start))
         return
     with page.expect_response(lambda r: urlsplit(r.url).path == "/api/ai/answer", timeout=155000 if service.live else 12000):
-        answer = submit(page, surface, case, profile)
+        answer = submit(page, surface, case, profile, service.info["models"][profile])
     request, packet = exchanges[-1]
     data = packet["data"]
     generation = data.get("answer", {}).get("generation") or {}
@@ -155,6 +157,17 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
             row["findings"].append("The request did not use the Browser navigation selection")
     if request["question"] != case["question"]:
         row["findings"].append("The submitted question changed")
+    if profile == "gemma-fallback" and surface == "buddy":
+        expected = service.info["models"]["gemma"]
+        if (request.get("buddyModel") != expected or actual or row["fallback"]
+                or data.get("code") != "provider_busy"
+                or [(c.get("model"), c.get("http")) for c in trace] != [(expected, 429)]):
+            row["findings"].append("Pinned Buddy must report the Gemma quota failure without switching models")
+        expect(answer.locator(".inline-citations a").first).to_be_visible()
+        expect(answer).to_contain_text("usage limit")
+        expect(answer).to_contain_text(expected.split("/")[-1])
+        row["elapsed_ms"] = round(1000 * (time.perf_counter() - start))
+        return
     if actual:
         label = (generation.get("label") or "AI synthesis") + " · " + actual
         expect(answer.get_by_text(re.compile("^" + re.escape(label) + r"(?: · revised after source review)?$"))).to_be_visible(timeout=7000)
@@ -200,11 +213,13 @@ def evaluate_case(page, service, surface, case, profile, exchanges, row):
         row["findings"].append("The requested primary model did not complete the route")
     if surface == "buddy" and case["id"] == "daily-bp" and len(cards) == 6:
         previous = len(exchanges)
-        page.get_by_role("button", name="Explore", exact=True).click()
-        page.locator("#buddyQuestions").get_by_text("Build movement into your day", exact=True).click()
+        choices = answer.locator(".buddy-invitation").get_by_role("button")
+        expect(choices.first).to_be_visible()
+        answer.locator(".buddy-invitation").get_by_role("button", name="Build movement into your day", exact=True).click()
         followup = page.locator("#thread .turn .buddy-response").last
         expect(followup).to_contain_text(re.compile("walk|activity", re.I))
         expect(page.locator("#question")).to_be_enabled()
+        expect(followup.locator(".buddy-invitation").get_by_role("button").first).to_be_visible()
         if not followup.locator(".inline-citations a").count() or followup.locator(".buddy-deck").count():
             row["findings"].append("The selected deck did not open a focused, cited reply")
         if len(exchanges) != previous:
@@ -253,17 +268,21 @@ def main():
     rows = []
     with gateway(args) as service, sync_playwright() as p:
         names = service.info["models"]
-        selected = args.models or ("gemma" if args.live else "all")
+        selected = args.models or ("flash" if args.live else "all")
         profiles = list(names) if selected == "all" else list(dict.fromkeys(selected.split(",")))
         if args.live and selected == "all":
             profiles = [name for name in profiles if name not in ("gemma-fallback", "gemma-hf-retry", "qwen-hf-retry")]
         if any(k not in names for k in profiles):
             raise SystemExit("Choose from: " + ", ".join(names))
+        if surfaces == ["browser"] and all(k.startswith("meditron-") for k in profiles):
+            raise SystemExit("Medical specialists are Buddy-only. Use --surface buddy.")
         browser = p.chromium.launch(executable_path=args.chromium)
         try:
             for profile in profiles:
                 for case in cases:
                     for surface in surfaces:
+                        if surface == "browser" and profile.startswith("meditron-"):
+                            continue
                         row = {"surface": surface, "profile": profile, "requested_model": names[profile], "case": case["id"],
                                "question": case["question"], "outcome": "pass", "actual_model": None,
                                "review_model": None, "fallback": None, "attempts": [], "findings": []}

@@ -27,6 +27,21 @@ function groqEndpoint(env){
  return {url:GROQ_CHAT_URL,key:env.GROQ_API_KEY,model,protocol:'groq-cited-v1',compact:false};
 }
 export const sarvamProtocol='sarvam-cited-v1';
+export const medicalBuddyModels=Object.freeze({
+ 'meditron-apertus':{model:'EPFLiGHT/Apertus-8B-MeditronFO',setting:'MEDITRON_APERTUS'},
+ 'meditron-eurollm':{model:'EPFLiGHT/EuroLLM-9B-MeditronFO',setting:'MEDITRON_EUROLLM'}
+});
+export const medicalProtocol='medical-cited-v1';
+
+// Each operator-owned endpoint has its own credential. Its URL and token never enter the public catalog.
+function medicalEndpoint(env,{model,setting}){
+ const key=env[setting+'_API_KEY'],configuredUrl=env[setting+'_URL'];
+ if(!configuredKey(key)||!configuredUrl||isModelDisabled(env,model))return null;
+ let url;
+ try{url=new URL(configuredUrl)}catch{return null}
+ if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!url.pathname.endsWith('/v1/chat/completions'))return null;
+ return {url:url.href,key,model,protocol:medicalProtocol,compact:false};
+}
 const sarvamModels=new Set([SARVAM_FLASH_MODEL,SARVAM_FLASH_MODEL+'-interactive']);
 export function sarvamModelId(env){
  const model=env.SARVAM_MODEL||SARVAM_FLASH_MODEL;
@@ -78,11 +93,15 @@ export function buddyModelRoutes(env,route){
   ['sarvam',sarvamEndpoint(env,route)],
   ['workers-ai',workersEndpoint(env,route)],
   ['deepseek',deepseekEndpoint(env,route)],
-  ['groq',groqEndpoint(env)]
+  ['groq',groqEndpoint(env)],
+  ...(route==='agent'?[]:Object.entries(medicalBuddyModels).map(([choice,spec])=>[choice,medicalEndpoint(env,spec)]))
  ].filter(([,config])=>config));
 }
 // Buddy accepts named choices only. Credentials and endpoints stay server-side.
 export function buddyEndpoint(env,choice,route){
+ if(typeof choice==='string' && choice.startsWith('@cf/')){
+  return ['general','professional'].map(role=>workersEndpoint(env,role)).find(config=>config?.model===choice)||null;
+ }
  return choice===undefined?modelEndpoint(env,route):buddyModelRoutes(env,route).get(choice)||null;
 }
 // Only expose model IDs with a configured, server-owned cited-answer endpoint.
@@ -93,7 +112,7 @@ export function browserModelRoutes(env){
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){
- return config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
+ return config?.protocol===medicalProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
 }
 export function modelEndpoint(env,route){
  if(!Object.hasOwn(DEEPSEEK_MODELS,route))return null;

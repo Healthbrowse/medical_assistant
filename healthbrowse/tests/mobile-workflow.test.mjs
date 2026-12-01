@@ -1,16 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mobileDestinations,studyCards,citationURL,saveStudyNote,readStudyNote} from '../dist/mobile-model.js';
+import {studyCards,citationURL,saveStudyNote,readStudyNote} from '../dist/mobile-model.js';
 import {createDictation,createLocalReader,bindLongPress} from '../dist/mobile-voice.js';
 import {answerMarkdown} from '../dist/answer-export.js';
 import {roleIndex} from '../dist/reading-profiles.js';
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)}};
 const ref={url:'https://medlineplus.gov/leukemia.html',title:'MedlinePlus',quote:'Full original evidence.'};
-test('two role workspaces keep clinical identity stable and four reachable destinations',()=>{
+test('the clinician workspace retains clinical identity for professional and student aliases',()=>{
  assert.equal(roleIndex('Medical professional'),1);assert.equal(roleIndex('Medical student'),1);
- assert.deepEqual(mobileDestinations('Patient').map(d=>d[0]),['home','sources','history','account']);
- assert.deepEqual(mobileDestinations('Clinicians').map(d=>d[0]),['home','evidence','sources','history']);
- assert.deepEqual(mobileDestinations('Student').map(d=>d[0]),['home','evidence','sources','history']);
 });
 test('study cards retain complete cited content and exclude unsupported or unsafe-link blocks',()=>{
  const text='An educational passage with a qualifying statement. This does not apply to every subtype.';

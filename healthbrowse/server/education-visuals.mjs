@@ -22,11 +22,12 @@ function catalog(assets){
 }
 const tokens=s=>(String(s).toLowerCase().match(/[a-z]{3,}/g)||[]).map(w=>w.length>4?w.replace(/ies$/,'y').replace(/s$/,''):w);
 export function educationalVisual(assets,input){
- if(input.attachments?.length||input.mode!=='search')return null;
+ if(input.attachments?.length||!['search','chat'].includes(input.mode))return null;
+ if(input.mode==='chat'&&!/\b(?:anatomy|anatomical|diagram|illustrat\w*|picture|image|structure|chambers?|valves?|where is|how does|what is)\b/i.test(input.question||''))return null;
  const terms= tokens(retrievalTerms(input.question,{topic:input.topic}));if(!terms.length)return null;
  if(/^mitochondri(?:a|on)$/i.test(String(input.topic).trim())&&!/\b(disease|disorder|deficien\w*|treat\w*)\b/i.test(input.question))return mitochondria;
  const intent=heartIntent(input.question);
- if(intent==='flow')return null; // The client draws only the passages cited in the final answer.
+ if(intent==='flow'&&input.mode==='search')return null; // The client draws only the passages cited in the final answer.
  const rows=catalog(assets);
  // This figure explicitly shows the bilirubin pathway within red-cell recycling.
  const bilirubin=terms.includes('bilirubin')?rows.find(f=>f.asset==='media/1905_Erythrocyte_Life_Cycle.jpg'):null;
@@ -41,7 +42,8 @@ export function educationalVisual(assets,input){
  // Prefer overview anatomy for broad organ questions, not an unrelated specialty image.
  const overview=terms.includes('pituitary')&&!pathology.test(input.question)&&!terms.some(t=>['anterior','posterior','hormone'].includes(t))?rows.find(f=>f.id==='m46699-fig-ch18_03_01'):
   terms.length===1&&terms[0]==='heart'?rows.find(f=>f.id==='m46676-fig-ch20_01_08'):null;
- const f=Object.hasOwn(heartFigures,intent)?rows.find(row=>row.id===heartFigures[intent]):bilirubin||overview||ranked[0]?.f;if(!f)return null;
+ const flow=intent==='flow'?rows.find(f=>f.id==='m46676-fig-ch20_01_13'):null;
+ const f=flow|| (Object.hasOwn(heartFigures,intent)?rows.find(row=>row.id===heartFigures[intent]):bilirubin||overview||ranked[0]?.f);if(!f)return null;
  const bundled=assets['/'+f.id+'.jpg'];
  const attribution=bundled?.base64 && bundled.type==='image/jpeg'
   ? 'OpenStax, Anatomy and Physiology 2e. CC BY 4.0. Source snapshot 11 March 2026. JPEG optimized for display.'

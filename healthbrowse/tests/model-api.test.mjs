@@ -146,17 +146,17 @@ test('Retry-After parser accepts seconds and future dates without inventing a de
 });
 test('client exposes rate-limit metadata for manual retries in both reading modes',async()=>{
  for(const role of ['General','Clinicians'])for(const seconds of [19,undefined]){
-  let calls=0;const before=Date.now();
-  const result=await requestSynthesis({...input,role},input.question,{tokenProvider:async()=>'test-token',fetcher:async()=>++calls===1?Response.json({general:{configured:true},professional:{configured:true}}):Response.json({code:'provider_busy',error:'Capacity limit',retryAfterSeconds:seconds},{status:503})});
-  assert.equal(calls,2);assert.equal(result.code,'provider_busy');
+  const before=Date.now();
+  const result=await requestSynthesis({...input,role},input.question,{tokenProvider:async()=>'test-token',fetcher:async()=>Response.json({code:'provider_busy',error:'Capacity limit',retryAfterSeconds:seconds},{status:503})});
+  assert.equal(result.code,'provider_busy');
   if(seconds===undefined)assert.equal(result.retryAt,null);else assert.ok(result.retryAt>=before+19000&&result.retryAt<=Date.now()+19000);
  }
 });
 test('source-only responses retain the provider retry deadline in all reading modes',async()=>{
  for(const role of ['General','Medical education','Clinicians']){
-  let calls=0;const before=Date.now();
-  const result=await requestSynthesis({...input,role},input.question,{tokenProvider:async()=>'test-token',fetcher:async()=>++calls===1?Response.json({}):Response.json({status:'sourced',code:'provider_busy',retryAfterSeconds:23,answer:{text:'Retrieved excerpt.'},decks:[]})});
-  assert.equal(result.status,'sourced');assert.equal(calls,2);
+  const before=Date.now();
+  const result=await requestSynthesis({...input,role},input.question,{tokenProvider:async()=>'test-token',fetcher:async()=>Response.json({status:'sourced',code:'provider_busy',retryAfterSeconds:23,answer:{text:'Retrieved excerpt.'},decks:[]})});
+  assert.equal(result.status,'sourced');
   assert.ok(result.retryAt>=before+23000&&result.retryAt<=Date.now()+23000);
  }
 });
@@ -171,11 +171,22 @@ test('browser can retrieve sources without a configured model and cancels supers
  const controller=new AbortController();const pending=requestSynthesis(context,input.question,{signal:controller.signal,fetcher:async()=>Response.json({general:{configured:true}}),tokenProvider:()=>new Promise(()=>{})});controller.abort();await assert.rejects(pending);
  assert.notEqual(synthesisKey(context),synthesisKey({...context,role:'Patient'}));assert.notEqual(synthesisKey(context),synthesisKey({...context,query:'How is it treated?'}));
 });
-test('an unresponsive AI capability check falls back after five seconds',async t=>{
+test('Browser posts the selected model directly and enforces its overall deadline',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});
- const pending=requestSynthesis({...input,query:input.question},input.question,{fetcher:()=>new Promise(()=>{})});
- t.mock.timers.tick(5001);
- const result=await pending;assert.equal(result.status,'unavailable');assert.match(result.message,/Source excerpts/);
+ const started=Promise.withResolvers(),paths=[];
+ const pending=requestSynthesis({...input,browserModel:'@cf/qwen/qwen3.8-27b'},input.question,{
+  tokenProvider:async()=>'fixture',
+  fetcher:async(path,options)=>{
+   paths.push(path);started.resolve(options);
+   return new Promise(()=>{});
+  }
+ });
+ const options=await started.promise;
+ assert.deepEqual(paths,['/api/ai/answer']);
+ assert.equal(JSON.parse(options.body).browserModel,'@cf/qwen/qwen3.8-27b');
+ t.mock.timers.tick(5001);assert.equal(options.signal.aborted,false);
+ t.mock.timers.tick(145000);assert.equal((await pending).status,'unavailable');
+ assert.equal(options.signal.aborted,true);
 });
 
 test('HF_TOKEN connects only General to the exact requested hosted model',async t=>{
@@ -272,7 +283,7 @@ test('compact clinical review fails closed when competing evidence exceeds the r
 
 test('client preserves evidence-gap explanations and source retry guidance',async()=>{
  for(const [code,status] of [['no_evidence',200],['evidence_unavailable',503]]){
-  let calls=0;const result=await requestSynthesis(input,input.question,{tokenProvider:async()=>'test-token',fetcher:async()=>++calls===1?Response.json({}):Response.json({status:'unavailable',code,error:'Specific source explanation',...(status===503?{retryAfterSeconds:15}:{})},{status})});
+  const result=await requestSynthesis(input,input.question,{tokenProvider:async()=>'test-token',fetcher:async()=>Response.json({status:'unavailable',code,error:'Specific source explanation',...(status===503?{retryAfterSeconds:15}:{})},{status})});
   assert.equal(result.message,'Specific source explanation');assert.equal(result.code,code);if(status===503)assert.ok(result.retryAt>Date.now());
  }
 });
@@ -283,4 +294,14 @@ test('dedicated base reviewer receives review prompts while adapter receives gen
  assert.ok(JSON.parse(calls[1].body.messages[1].content).draft);
  env.MODEL_GENERAL_REVIEW_URL='https://other-reviewer.example/v1/chat/completions';
  const count=calls.length;const failed=await call();assert.equal(failed.status,503);assert.equal((await failed.json()).code,'reviewer_not_configured');assert.equal(calls.length,count);
+});
+
+test('source-only replies identify the failed named model on both surfaces',async()=>{
+ for(const mode of ['chat','search']){
+  const response=await requestSynthesis(input,input.question,{mode,tokenProvider:async()=>'fixture',
+   fetcher:async()=>Response.json({status:'sourced',answer:{blocks:[]},message:'The provider rejected the request.',
+    modelFailure:{model:'@cf/qwen/qwen3.8-27b',code:'provider_unavailable'},decks:[]})});
+  assert.match(response.answer.modelNotice,/qwen3\.8-27b.*rejected/);
+  assert.equal(response.message,response.answer.modelNotice);assert.equal(response.status,'sourced');
+ }
 });

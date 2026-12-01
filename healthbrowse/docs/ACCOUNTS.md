@@ -32,6 +32,12 @@ Automated flow tests and browser fixtures simulate provider responses. They do n
 
 [Supabase email OTP](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [Password and recovery](https://supabase.com/docs/guides/auth/passwords) · [Google OAuth](https://supabase.com/docs/guides/auth/social-login/auth-google) · [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow)
 
+## Three-day sign-in
+
+On this browser, ordinary sign-in survives closing the tab or browser for up to 72 hours. Supabase token refresh preserves the original deadline. Signing out clears the remembered session. PKCE verifiers and password recovery sessions stay in the initiating tab. A previously open session migrates the first time this version reads it and starts its 72-hour window then.
+
+To enforce the same limit for clients that use Supabase directly, set **Time-boxed sessions** to 72 hours in the Supabase project's Auth session settings where the plan supports it. Supabase applies the limit at refresh and existing access tokens can remain valid until JWT expiry. [Supabase session settings](https://supabase.com/docs/guides/auth/sessions)
+
 ## Profile and chat settings
 
 The Settings page edits the display name in the owner-scoped workspace database. Email changes use Supabase `auth.updateUser({ email })`, never an editable database identity column. Keep **Secure email change** enabled in Supabase; confirmation delivery depends on your configured email sender. The UI reports a requested change, not delivery or successful verification. A pending email is displayed separately from the current email.
