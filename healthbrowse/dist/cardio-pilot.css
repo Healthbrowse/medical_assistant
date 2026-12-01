@@ -1,4 +1,4 @@
-:root { font: 1rem/1.55 "Inter", system-ui, sans-serif; }
+:root { font: 1rem/1.55 var(--ui-font); }
 body { margin: 0; background: var(--paper); color: var(--ink); }
 main { max-width: 48rem; margin: auto; padding: 1.5rem clamp(1rem,5vw,3.5rem) 4rem; }
 h1,h2,h3,h4 { line-height: 1.22; }
@@ -18,7 +18,7 @@ fieldset label { display: grid; gap: .25rem; }
 
 header { padding: 1.5rem 0 .5rem; }
 header a { font-weight: 700; }
-h1 { font: 500 clamp(2rem,6vw,3rem)/1.1 Georgia,serif; margin: .8rem 0; }
+h1 { font: 500 clamp(2rem,6vw,3rem)/1.1 var(--ui-font); margin: .8rem 0; }
 #search { background: var(--surface); border: 1px solid var(--line); border-radius: .85rem; padding: clamp(1rem,4vw,1.7rem); }
 input, select, fieldset { border: 1px solid var(--control-border); border-radius: .4rem; color: var(--ink); background: var(--surface); }
 button { border-radius: .45rem; border: 1px solid var(--action); background: var(--action); color: var(--on-action); }
