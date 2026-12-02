@@ -74,6 +74,50 @@ Reference documentation:
 - https://developers.cloudflare.com/workers-ai/platform/errors/
 - https://developers.cloudflare.com/workers-ai/platform/limits/
 
+## Medical Browser and Buddy full-pipeline timeout follow-up (2 December 2026)
+
+The operator repeated a **real HealthBrowse cited-answer QA workflow** with
+public synthetic authentication and a public leukemia explanation. This
+invoked the real evidence prompt and fixed schema through Cloudflare REST
+using the project's local QA gateway (not a mocked model):
+
+| Surface | Selected Qwen generation | Provider calls | User-visible state |
+| --- | ---: | ---: | --- |
+| Buddy | 16,015 ms, timed out | 1 | `sourced`, `model_timeout` |
+| Medical Browser | 35,021 ms, timed out | 1 | `sourced`, `model_timeout` |
+
+These observations do **not** establish an upstream Cloudflare timeout:
+the application imposes the 16/35-second generation ceilings. The second
+citation/source-review request was never reached in either run. Six previous
+minimal `/ai/run` arithmetic requests succeeded, but they did not model
+the real prompt complexity.
+
+**Controlled candidate:** Qwen's cited-answer adapter now sends
+`response_format: {type:"json_object"}` rather than a provider-enforced
+strict JSON-schema grammar. It adds the **exact same** schema instructions
+to the system prompt. A Cloudflare issue describes a long-prompt hang with
+Qwen strict schemas on certain requests; JSON-object mode recovered in
+the reporter's trial: https://github.com/cloudflare/workers-sdk/issues/16165
+This is a hypothesis, not a proven fix for HealthBrowse.
+
+**Safety boundary:** `readDeepSeekResult` still enforces exact schema,
+model identity, refusal and output completeness locally. `prepareCitedReview`
+and `applyCitedReview` still require and evaluate citations and a separate
+claim support review. If those checks fail or either request times out,
+the platform must return labeled source excerpts rather than an
+unverified generated medical answer. The selected checkpoint must not
+silently switch to Flash.
+
+The candidate does not change generation output-token limits, source
+ranking, medical claims, deadlines, or production enablement; this isolates
+the schema-decoding variable. Run the same bounded live Browser and Buddy
+QA inputs against this branch before deciding whether to reduce
+generation length or adjust timing.
+
+The test gateway now includes *metadata only* in its traces: `format`,
+`reasoningEffort`, `maxOutputTokens`, `promptChars`. It never includes
+medical prompts, responses, user tokens or provider secret values.
+
 ## Confirmed application trace and upstream Qwen JSON-schema investigation (2 December 2026)
 
 The operator's live production `wrangler tail healthbrowse-ai` captured

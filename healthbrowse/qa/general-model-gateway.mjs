@@ -77,7 +77,14 @@ async function completion(url,body,signal,headers){
  const stage=Array.isArray(data.claims)?'review':'generation';
  if(live && spent>=cap){capped=true;return Response.json({error:'QA call cap'},{status:409})}
  const start=performance.now();
- const call={model:body.model,stage};trace.push(call);
+ // Keep trace metadata, not model prompts or output: QA may use research text.
+ const call={model:body.model,stage,
+  format:body.response_format?.type||'plain',
+  reasoningEffort:body.reasoning_effort||null,
+  maxOutputTokens:body.max_completion_tokens??body.max_tokens??null,
+  promptChars:Array.isArray(body.messages)?body.messages.reduce((n,m)=>n+(typeof m.content==='string'?m.content.length:0),0):0
+ };
+ trace.push(call);
  if(live)spent++;
  try {
   const res=live?await nativeFetch(url,{method:'POST',redirect:'error',signal,headers,body:JSON.stringify(body)}):simulated(body.model,stage,data,body.response_format?.json_schema?.schema);

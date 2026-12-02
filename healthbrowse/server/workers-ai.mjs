@@ -24,19 +24,21 @@ export function workersEndpoint(env,route){
  return {model,ai:env.AI,protocol:workersProtocol,compact:false};
 }
 
-// Raw responses preserve quota and availability errors for the shared failover logic.
+// Raw responses preserve quota and availability errors for shared failover.
+// For Qwen, the Cloudflare strict JSON-schema grammar can stall on longer input
+// even when a short arithmetic schema works. Ask for JSON object output, put
+// the exact contract in the system prompt, and rely on the *unchanged* local
+// schema decoder, citation checker and second source-review request to fail
+// closed on unsupported medical claims. This is NOT schema-verification bypass.
 export function runWorkersCompletion(config,messages,maxTokens,schema,signal){
- // Gemma's job here is bounded JSON extraction. Supply the contract in the
- // prompt as well as validating it locally, without compiling a grammar per call.
  const isGemma=config.model===gemma;
- const prompt=isGemma?[{...messages[0],content:messages[0].content+'\nReturn only JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)]:messages;
+ const isQwen=config.model===qwen;
+ const jsonObject=isGemma||isQwen;
+ const prompt=jsonObject?[{...messages[0],content:messages[0].content+'\nReturn only final JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)]:messages;
  return config.ai.run(config.model,{
   messages:prompt,stream:false,temperature:0,max_completion_tokens:maxTokens,
-  // Cloudflare issue #16165 reports that low + strict json_schema can stall
-  // on some inputs. Medium retains strict schema enforcement; validate live
-  // before lifting the operator's temporary model quarantine.
-  ...(config.model===qwen?{reasoning_effort:'medium'}:{}),
+  ...(isQwen?{reasoning_effort:'medium'}:{}),
   ...(isGemma?{chat_template_kwargs:{enable_thinking:false}}:{}),
-  response_format:isGemma?{type:'json_object'}:{type:'json_schema',json_schema:{name:'healthbrowse',strict:true,schema}}
+  response_format:jsonObject?{type:'json_object'}:{type:'json_schema',json_schema:{name:'healthbrowse',strict:true,schema}}
  },{signal,returnRawResponse:true});
 }
