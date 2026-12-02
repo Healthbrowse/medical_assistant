@@ -61,6 +61,21 @@ test('a stalled provider is bounded and does not prevent the other model probe',
  assert.equal(result.status,'failed');
 });
 
+test('Qwen medium reasoning probe keeps strict JSON schema while remaining isolated from Gemma',async()=>{
+ const requests=[];
+ const result=await probeWorkersRest({...opts,only:'qwen',structured:true,qwenReasoning:'medium',
+  fetcher:async(url,init)=>{requests.push({url,body:JSON.parse(init.body)});return passed()}
+ });
+ assert.equal(result.requests,2);
+ assert.deepEqual(result.results.map(x=>x.reasoningEffort),['medium','medium']);
+ assert.ok(requests.every(x=>x.body.reasoning_effort==='medium'));
+ assert.equal(requests[1].body.response_format.type,'json_schema');
+ assert.equal(requests[1].body.response_format.json_schema.strict,true);
+ assert.deepEqual(parseCLI(['--only=qwen','--structured','--qwen-reasoning=medium']),
+  {only:'qwen',structured:true,timeoutMs:20000,qwenReasoning:'medium'});
+ assert.throws(()=>parseCLI(['--qwen-reasoning=xhigh']));
+});
+
 test('invalid credentials and arbitrary URLs cannot trigger a probe',async()=>{
  let calls=0;
  const f=()=>{calls++;return passed()};
@@ -69,6 +84,6 @@ test('invalid credentials and arbitrary URLs cannot trigger a probe',async()=>{
  const invalid=await probeWorkersRest({...opts,only:'https://example.com',fetcher:f});
  assert.equal(invalid.code,'invalid_options');assert.equal(calls,0);
  assert.deepEqual(parseCLI(['--only=gemma','--structured','--timeout-ms=5000']),
-  {only:'gemma',structured:true,timeoutMs:5000});
+  {only:'gemma',structured:true,timeoutMs:5000,qwenReasoning:'low'});
  assert.throws(()=>parseCLI(['--url=https://example.com']));
 });
