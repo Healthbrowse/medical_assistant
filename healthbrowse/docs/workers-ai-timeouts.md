@@ -74,6 +74,42 @@ Reference documentation:
 - https://developers.cloudflare.com/workers-ai/platform/errors/
 - https://developers.cloudflare.com/workers-ai/platform/limits/
 
+## Confirmed application trace and upstream Qwen JSON-schema investigation (2 December 2026)
+
+The operator's live production `wrangler tail healthbrowse-ai` captured
+`ai_completion_failed` with `phase: "generation"`, model
+`@cf/qwen/qwen3.8-27b` and code `model_timeout`. The HTTP request lasted
+approximately 24 seconds, matching Buddy's existing 24-second server budget.
+This confirms a generation-stage deadline, **not** a failed sign-in or an
+independently proven Cloudflare 408.
+
+The serving adapter previously combined Qwen `reasoning_effort: "low"` with
+`response_format: "json_schema"`. A separate public Cloudflare issue reports
+stalls for that combination with some large inputs; medium reasoning completed
+in that reporter's tests: https://github.com/cloudflare/workers-sdk/issues/16165 .
+The issue is evidence of a plausible integration interaction, not proof of
+the root cause for this account. The candidate now uses `medium` for Qwen
+while preserving the exact JSON-schema contract, but **Qwen remains disabled
+by operator policy pending a pinned live test**.
+
+To distinguish the settings without Observability, run **two separate**
+manual diagnostics on the GitHub workflow: select `qwen`, turn on
+`structured`, first use Qwen reasoning `low`, and repeat with `medium`.
+The result artifact will state the selected effort and whether each probe
+finished. The synthetic schema is deliberately small: passing does not prove
+the full medical evidence prompt can finish within Buddy's deadline.
+
+For a locally configured probe, use:
+
+~~~shell
+node scripts/probe-workers-ai-rest.mjs --only=qwen --structured --qwen-reasoning=low
+node scripts/probe-workers-ai-rest.mjs --only=qwen --structured --qwen-reasoning=medium
+~~~
+
+Do not change production client timeouts or re-enable the model until it
+passes a staging Browser+Buddy source-validation run. Keep Flash the stable
+default and maintain the existing clinician approval gate.
+
 ## Diagnostics without the Cloudflare Observability dashboard
 
 ### Option A: Wrangler real-time tail (no Workers Logs subscription)
