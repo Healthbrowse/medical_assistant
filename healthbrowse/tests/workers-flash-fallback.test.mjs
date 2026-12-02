@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {clinicianResearchBackupEndpoint,buddyModelRoutes,browserModelRoutes,modelEndpoint} from '../server/model-provider.mjs';
+import {clinicianResearchBackupEndpoint,buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint} from '../server/model-provider.mjs';
+import {buddyModelNames} from '../server/public-config.mjs';
 import {workersModels} from '../server/workers-ai.mjs';
 import {SARVAM_FLASH_MODEL} from '../server/sarvam-client.mjs';
 
@@ -10,17 +11,50 @@ const scopes=[['production',config.vars],['staging',config.env.staging.vars],['p
 const disabled=[workersModels.general,workersModels.professional];
 const AI={run(){throw Error('Never call live inference in a configuration test.')}};
 
-test('production, staging and previews withhold the currently timing-out Workers routes',()=>{
+test('Qwen is offered for staging Browser and Buddy while production keeps both models quarantined',()=>{
  for(const [scope,vars] of scopes){
   assert.equal(vars.MODEL_PROVIDER,'sarvam',scope);
-  for(const id of disabled)assert.ok(vars.MODEL_DISABLED_MODELS.split(',').includes(id),scope+' '+id);
+  assert.ok(vars.MODEL_DISABLED_MODELS.split(',').includes(workersModels.general),scope);
+  assert.equal(vars.MODEL_DISABLED_MODELS.split(',').includes(workersModels.professional),scope==='production',scope);
   const env={...vars,AI,SARVAM_API_KEY:'synthetic-fixture-only'};
   assert.equal(modelEndpoint(env,'general')?.model,SARVAM_FLASH_MODEL,scope);
   assert.equal(modelEndpoint(env,'professional')?.model,SARVAM_FLASH_MODEL,scope);
-  for(const route of ['general','professional']){
-   assert.equal(buddyModelRoutes(env,route).has('workers-ai'),false,scope+' '+route);
+  assert.equal(buddyModelRoutes(env,'general').has('workers-ai'),false,scope);
+  // A Node test is not a branch Preview build; only the separate staging
+  // Worker is entitled here. Preview eligibility is tested under esbuild below.
+  const permitted=scope==='staging';
+  assert.equal(browserModelRoutes(env).has(workersModels.professional),permitted,scope);
+  assert.equal(buddyModelRoutes(env,'professional').has('workers-ai'),permitted,scope);
+  assert.equal(buddyEndpoint(env,workersModels.professional,'general')?.model,permitted?workersModels.professional:undefined,scope);
+  assert.equal(browserModelRoutes(env).has(workersModels.general),false,scope);
+  const names=buddyModelNames(env);
+  assert.equal(names.workers?.professional,permitted?workersModels.professional:undefined,scope);
+  if(permitted){
+   assert.equal(names.preferred,'sarvam');
+   assert.equal(clinicianResearchBackupEndpoint(env)?.model,SARVAM_FLASH_MODEL,
+    'staging clinician research must retain Flash review during a Qwen pilot');
   }
-  for(const id of disabled)assert.equal(browserModelRoutes(env).has(id),false,scope);
+ }
+});
+
+test('only the staging branch Preview can select Qwen in Browser and Buddy',async()=>{
+ const {build}=await import('esbuild');
+ for(const branch of ['staging','feature/synthetic-research','main','']){
+  const {outputFiles}=await build({
+   stdin:{resolveDir:process.cwd(),contents:
+    "export {browserModelRoutes,buddyModelRoutes,buddyEndpoint,modelEndpoint,clinicianResearchBackupEndpoint} from './server/model-provider.mjs'"},
+   define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(branch)},
+   bundle:true,format:'esm',write:false
+  });
+  const gateway=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+  const env={...config.previews.vars,AI,SARVAM_API_KEY:'synthetic-fixture-only'};
+  const isStaging=branch==='staging';
+  assert.equal(gateway.browserModelRoutes(env).has(workersModels.professional),isStaging,branch);
+  assert.equal(gateway.buddyModelRoutes(env,'professional').has('workers-ai'),isStaging,branch);
+  assert.equal(gateway.buddyEndpoint(env,workersModels.professional,'general')?.model,
+   isStaging?workersModels.professional:undefined,branch);
+  assert.equal(gateway.modelEndpoint(env,'general').model,SARVAM_FLASH_MODEL,branch);
+  assert.equal(gateway.clinicianResearchBackupEndpoint(env).model,SARVAM_FLASH_MODEL,branch);
  }
 });
 

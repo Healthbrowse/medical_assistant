@@ -62,6 +62,7 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
    if(reviewing){assert.ok(data.claims.length);assert.ok(data.sources.length)}
    else assert.ok(data.evidence?.length);
    if(outcome==='alternate-review-down'&&reviewing)return new Response(null,{status:503});
+   if(outcome==='review-refusal'&&reviewing)return Response.json({model:body.model,choices:[{finish_reason:'stop',message:{refusal:'Synthetic refusal'}}]});
    const value=reviewing
      ?{checks:data.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,quotes:[c.text]}))}
      :{answer:[draftClaim(data.evidence[0])],...(data.deckEvidence?{deckClaims:[]}:{})};
@@ -427,34 +428,42 @@ for(const mode of ['search','chat'])test(mode+' keeps an explicitly selected col
  const automatic=await (await request({...input,mode})).json();
  assert.equal(automatic.answer.generation.model,workersModels.professional);assert.equal(automatic.modelFallback.reason,'timeout');
 });
-test('Space timeout uses Qwen for the draft and the configured clinician Flash model for the review',async t=>{
+test('staging Space timeout uses Flash for backup generation and source review during Qwen pilot',async t=>{
  shortenDeadline(t,selectedResearchTimeouts.space);
  const {request,calls}=gateway(t,{outcome:'event-stall',settings:flash});
  const result=await (await request({...input,browserModel:openBioModel})).json();
- assert.equal(result.modelFallback.reason,'timeout');assert.equal(result.answer.generation.model,workersModels.professional);
+ assert.equal(result.modelFallback.reason,'timeout');assert.equal(result.answer.generation.model,'deepseekv4.1-flash-1017');
  assert.equal(result.reviewModel,'deepseekv4.1-flash-1017');assert.equal(result.reviewFallback,undefined);
  assert.ok(result.answer.blocks[0].references.length);
- assert.deepEqual(calls.filter(c=>['backup','review','sarvam-review'].includes(c.kind)).map(c=>c.kind),['backup','sarvam-review']);
+ assert.deepEqual(calls.filter(c=>['backup','review','sarvam-backup','sarvam-review'].includes(c.kind)).map(c=>c.kind),['sarvam-backup','sarvam-review']);
 });
-test('a stalled Qwen review retries the same OpenBioLLM draft on the configured clinician reviewer',async t=>{
+test('staging OpenBioLLM claims remain reviewed by Flash when Workers Qwen would stall',async t=>{
  shortenDeadline(t,researchTimeouts.firstReviewer);
  const {request,calls}=gateway(t,{outcome:'review-stall',settings:flash});
  const result=await (await request(input)).json();
  assert.equal(result.answer.generation.model,openBioModel);
  assert.equal(result.reviewModel,'deepseekv4.1-flash-1017');
- assert.equal(result.reviewFallback.reason,'timeout');assert.equal(result.modelFallback,undefined);
+ assert.equal(result.reviewFallback,undefined);assert.equal(result.modelFallback,undefined);
  assert.equal(calls.filter(c=>c.kind==='submit').length,1);
+ assert.equal(calls.filter(c=>c.kind==='review').length,0);
+ assert.equal(calls.filter(c=>c.kind==='sarvam-review').length,1);
 });
-test('review failover preserves both the original Space timeout and the actual reviewer',async t=>{
+test('staging Space timeout plus Flash reviewer outage withholds unverified claims',async t=>{
  shortenDeadline(t,selectedResearchTimeouts.space);
- const {request}=gateway(t,{outcome:'alternate-review-down',settings:flash});
+ const {request,calls}=gateway(t,{outcome:'alternate-review-down',settings:flash});
  const result=await (await request({...input,browserModel:openBioModel})).json();
- assert.equal(result.modelFallback.reason,'timeout');assert.equal(result.reviewFallback.httpStatus,503);
- assert.equal(result.answer.generation.model,workersModels.professional);assert.equal(result.reviewModel,workersModels.professional);
+ assert.equal(result.modelFallback.reason,'timeout');
+ assert.equal(result.modelFallback.fallbackModel,'deepseekv4.1-flash-1017');
+ assert.equal(result.status,'sourced');
+ assert.equal(result.answer.generation,undefined);
+ assert.equal(result.modelFailure.phase,'support_review');
+ assert.equal(calls.filter(c=>c.kind==='review').length,0);
+ assert.ok(calls.some(c=>c.kind==='sarvam-review'));
 });
-test('a safety refusal from the support reviewer withholds the draft without retrying it',async t=>{
+test('a safety refusal from Flash support review withholds the draft without switching to Qwen',async t=>{
  const {request,calls}=gateway(t,{outcome:'review-refusal',settings:flash});
  const result=await (await request(input)).json();
  assert.equal(result.status,'sourced');assert.equal(result.answer.generation,undefined);assert.equal(result.code,'provider_refusal');
- assert.ok(!calls.some(c=>c.kind==='sarvam-review'));
+ assert.equal(calls.filter(c=>c.kind==='sarvam-review').length,1);
+ assert.ok(!calls.some(c=>c.kind==='review'));
 });
