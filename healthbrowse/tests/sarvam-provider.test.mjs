@@ -145,13 +145,13 @@ test('the API rejects unavailable named Sarvam choices and unrequested returned 
  assert.equal(f.calls.length,1);
 });
 
-test('production hides retired routes even if old credentials and the AI binding are present',()=>{
+test('production hides retired and quarantined routes even if old credentials and the AI binding are present',()=>{
  const {vars}=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const production={...env,...vars,AI:{run(){}},MEDITRON_APERTUS_API_KEY:'only-a-key'};
- assert.deepEqual([...browserModelRoutes(production).keys()],[SARVAM_FLASH_MODEL,'@cf/google/gemma-4-26b-a4b-it','@cf/qwen/qwen3.8-27b','openai/gpt-oss-120b']);
+ assert.deepEqual([...browserModelRoutes(production).keys()],[SARVAM_FLASH_MODEL,'openai/gpt-oss-120b']);
  const choices=buddyModelNames(production);
  assert.equal(choices.general,null);
- assert.deepEqual(choices.workers,{general:'@cf/google/gemma-4-26b-a4b-it',professional:'@cf/qwen/qwen3.8-27b'});
+ assert.equal(choices.workers,undefined,'quarantined models are hidden from Buddy');
  assert.equal(choices['meditron-apertus'],undefined);
  assert.equal(choices.preferred,'sarvam');
 });

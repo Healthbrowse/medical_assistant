@@ -17,7 +17,7 @@ import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedRev
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels,clinicianResearchBackupEndpoint} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {prepareStagingWorkspace,isStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
@@ -238,7 +238,7 @@ export async function modelAPI(request,env,assets){
   const hostedRetry=userSelected&&!research?sameModelRetryEndpoint(env,primary):null;
   const eligibleRetry=hostedRetry&&!documentMode&&!b.clinicalContext?.caseQuestion&&
    !complexClinicalQuestion(b.question)&&inputs.every(text=>inspectInput(text)==='ok');
-  const backup=research?workersEndpoint(env,'professional'):userSelected?(eligibleRetry?hostedRetry:null):fallbackEndpoint(env);
+  const backup=research?clinicianResearchBackupEndpoint(env):userSelected?(eligibleRetry?hostedRetry:null):fallbackEndpoint(env);
   const config=primary||backup;
   // One GPU job for generation. Use the existing full-context clinician reviewer
   // when available, including when it generated the fallback draft.

@@ -1,0 +1,58 @@
+name: HealthBrowse Workers AI direct diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: 'Which Cloudflare-hosted model to probe'
+        type: choice
+        required: true
+        default: both
+        options: [both, gemma, qwen]
+      structured:
+        description: 'Add one structured-JSON probe per selected model (extra inference use)'
+        type: boolean
+        default: false
+      qwen_reasoning:
+        description: 'Qwen reasoning effort to compare low and medium'
+        type: choice
+        required: true
+        default: low
+        options: [low, medium]
+
+permissions:
+  contents: read
+
+jobs:
+  direct-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Run bounded synthetic probes through Workers AI REST
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_AI_DIAGNOSTIC_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          PROBE_MODEL: ${{ inputs.model }}
+          PROBE_REASONING: ${{ inputs.qwen_reasoning }}
+          PROBE_STRUCTURED: ${{ inputs.structured }}
+        run: |
+          set -euo pipefail
+          mkdir -p healthbrowse/qa-results
+          args=(--only="$PROBE_MODEL" --timeout-ms=20000 --qwen-reasoning="$PROBE_REASONING")
+          if [[ "$PROBE_STRUCTURED" == "true" ]]; then args+=(--structured); fi
+          node healthbrowse/scripts/probe-workers-ai-rest.mjs "${args[@]}" > healthbrowse/qa-results/workers-ai-direct.json
+      - name: Upload safe diagnostic metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: healthbrowse-workers-ai-direct-probe
+          path: healthbrowse/qa-results/workers-ai-direct.json
+          if-no-files-found: ignore
+          retention-days: 7

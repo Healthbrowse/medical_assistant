@@ -8,6 +8,7 @@ import {medicalTopicIndex} from '../server/live-evidence.mjs';
 import {publicResearchInput,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
 import {workersModels} from '../server/workers-ai.mjs';
+import {SARVAM_FLASH_MODEL} from '../server/sarvam-client.mjs';
 
 const origin='https://asrivastav-healthbrowse-openbiollm.hf.space';
 const call=origin+'/gradio_api/call/generate';
@@ -53,11 +54,18 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
   if(url==='https://auth.example/auth/v1/user'){calls.push({kind:'auth'});return Response.json(user)}
   if(url==='https://api.sarvam.ai/v2/chat/completions'&&env.MODEL_PROVIDER==='sarvam'){
    const body=JSON.parse(init.body),data=JSON.parse(body.messages[1].content);
-   calls.push({kind:'sarvam-review'});
-   assert.ok(data.claims.length);assert.ok(data.sources.length);assert.equal(body.reasoning_effort,'none');
-   assert.ok(body.max_tokens<=1024);assert.doesNotMatch(init.body,/synthetic-space-credential|synthetic-session|Hidden Surname/);
-   if(outcome==='alternate-review-down')return new Response(null,{status:503});
-   return Response.json({model:body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify({checks:data.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,quotes:[c.text]}))})}}]});
+   const reviewing=Array.isArray(data.claims);
+   calls.push({kind:reviewing?'sarvam-review':'sarvam-backup'});
+   assert.equal(body.reasoning_effort,'none');
+   assert.ok(body.max_tokens<=1024);
+   assert.doesNotMatch(init.body,/synthetic-space-credential|synthetic-session|Hidden Surname/);
+   if(reviewing){assert.ok(data.claims.length);assert.ok(data.sources.length)}
+   else assert.ok(data.evidence?.length);
+   if(outcome==='alternate-review-down'&&reviewing)return new Response(null,{status:503});
+   const value=reviewing
+     ?{checks:data.claims.map(c=>({id:c.id,verdict:'supported',sources:c.sources,quotes:[c.text]}))}
+     :{answer:[draftClaim(data.evidence[0])],...(data.deckEvidence?{deckClaims:[]}:{})};
+   return Response.json({model:body.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]});
   }
   if(url!==call&&url!==call+'/bde123'){
    calls.push({kind:'live-lookup'});
@@ -169,6 +177,34 @@ for(const mode of ['search','chat'])test(mode+' uses the verified clinician Spac
  assert.ok(result.answer.researchNotice.includes(result.reviewModel));
  assert.ok(result.answer.blocks[0].references[0].text.includes(result.answer.blocks[0].references[0].quote));
  assert.deepEqual(calls.map(c=>c.kind),['auth','submit','event','review']);
+});
+
+test('verified clinician research uses Flash for support review when Qwen is quarantined',async t=>{
+ const {request,calls}=gateway(t,{settings:{
+  MODEL_PROVIDER:'sarvam',SARVAM_API_KEY:'synthetic-sarvam-credential',
+  MODEL_DISABLED_MODELS:workersModels.professional
+ }});
+ const response=await request({...input,browserModel:openBioModel});
+ assert.equal(response.status,200);
+ const result=await response.json();
+ assert.equal(result.model,openBioModel);
+ assert.equal(result.reviewModel,SARVAM_FLASH_MODEL);
+ assert.deepEqual(calls.map(c=>c.kind),['auth','submit','event','sarvam-review']);
+});
+
+test('a failed clinician Space switches to the configured Flash generation and review',async t=>{
+ const {request,calls}=gateway(t,{outcome:'quota',settings:{
+  MODEL_PROVIDER:'sarvam',SARVAM_API_KEY:'synthetic-sarvam-credential',
+  MODEL_DISABLED_MODELS:workersModels.professional
+ }});
+ const response=await request({...input,browserModel:openBioModel});
+ assert.equal(response.status,200);
+ const result=await response.json();
+ assert.equal(result.model,SARVAM_FLASH_MODEL);
+ assert.equal(result.reviewModel,SARVAM_FLASH_MODEL);
+ assert.equal(result.modelFallback.primaryModel,openBioModel);
+ assert.equal(result.modelFallback.fallbackModel,SARVAM_FLASH_MODEL);
+ assert.deepEqual(calls.map(c=>c.kind),['auth','submit','sarvam-backup','sarvam-review']);
 });
 
 test('General reading mode uses its existing model even for an entitled clinician',async t=>{

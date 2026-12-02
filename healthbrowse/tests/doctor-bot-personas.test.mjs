@@ -7,6 +7,7 @@ import {hasClinicianAccess} from '../server/clinician-access.mjs';
 import {modelAPI} from '../server/model-api.mjs';
 import {openBioModel} from '../server/openbiollm.mjs';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
+import {documentKey,applicationInit} from './license-fixture.mjs';
 
 const origin='https://asrivastav-healthbrowse-openbiollm.hf.space';
 const generate=origin+'/gradio_api/call/generate';
@@ -37,7 +38,7 @@ function makeFixture(t){
  users.impostor=impostor;
  const calls={space:0,review:0,backup:0,unexpected:0};
  const env={
-  DB,HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',
+  DB,CLINICIAN_DOCUMENT_KEY:documentKey,HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',
   CLINICIAN_MODEL_PROVIDER:'huggingface-space',CLINICIAN_SPACE_URL:origin,
   CLINICIAN_MODEL:openBioModel,HB_API_KEY:'synthetic-qa-space-key',
   CLINICIAN_REVIEWER_IDS:reviewer.id,SUPABASE_URL:issuer,
@@ -83,10 +84,15 @@ function makeFixture(t){
   calls.unexpected++;
   throw Error('Unexpected network request in synthetic QA');
  });
- const send=(who,path,body)=>accountAPI(new Request('https://desk.example'+accountPath+path,{
-  method:body?'POST':'GET',headers:{authorization:'Bearer '+tokenFor(who),'content-type':'application/json'},
-  ...(body?{body:JSON.stringify(body)}:{})
- }),env);
+ const send=(who,path='',body)=>{
+  // Staging now requires a signed, synthetic image of a license, rather than
+  // accepting JSON-only clinician applications. Never weaken the real endpoint.
+  const init=path===''&&body
+   ? {...applicationInit(body,users[who].id),headers:{authorization:'Bearer '+tokenFor(who)}}
+   : {method:body?'POST':'GET',headers:{authorization:'Bearer '+tokenFor(who),'content-type':'application/json'},
+      ...(body?{body:JSON.stringify(body)}:{})};
+  return accountAPI(new Request('https://desk.example'+accountPath+path,init),env);
+ };
  const access=async who=>(await send(who,'')).json();
  const research=(who,mode,patch={})=>modelAPI(new Request('https://desk.example/api/ai/answer',{
   method:'POST',headers:{authorization:'Bearer '+tokenFor(who),'content-type':'application/json'},

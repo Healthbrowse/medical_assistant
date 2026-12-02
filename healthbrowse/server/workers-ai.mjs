@@ -24,7 +24,10 @@ export function runWorkersCompletion(config,messages,maxTokens,schema,signal){
  const prompt=isGemma?[{...messages[0],content:messages[0].content+'\nReturn only JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)]:messages;
  return config.ai.run(config.model,{
   messages:prompt,stream:false,temperature:0,max_completion_tokens:maxTokens,
-  ...(config.model===qwen?{reasoning_effort:'low'}:{}),
+  // Cloudflare issue #16165 reports that low + strict json_schema can stall
+  // on some inputs. Medium retains strict schema enforcement; validate live
+  // before lifting the operator's temporary model quarantine.
+  ...(config.model===qwen?{reasoning_effort:'medium'}:{}),
   ...(isGemma?{chat_template_kwargs:{enable_thinking:false}}:{}),
   response_format:isGemma?{type:'json_object'}:{type:'json_schema',json_schema:{name:'healthbrowse',strict:true,schema}}
  },{signal,returnRawResponse:true});
