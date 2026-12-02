@@ -1,3 +1,4 @@
+import {imagingQuestions,imagingTopic} from './imaging-methods.js';
 import {heartIntent} from './heart-visual.js';
 import {faqQuestions} from './faq-spec.js';
 import {buddyLearningQuestions} from './learning-questions.js';
@@ -45,7 +46,9 @@ export function publicResearchInput(input,index){
  const compare=q.match(/^(?:compare|(?:what is|explain) the difference between) (.+?) (?:with|and|versus) (.+)$/);
  const verb=q.match(/^(?:how (?:is|does) (.+?) (work|diagnosed|treated|pump blood)|what causes (.+)|how (?:do|does) (.+?) (function))$/);
  const cardiac={flow:'How does the heart pump blood?',chambers:'What are the chambers of the human heart?',valves:'What are the valves of the heart?',conditions:'What are common heart conditions?'}[heartIntent(q)];
- if(cardiac){topic='Heart';question=cardiac;}
+ const method=Object.keys(imagingQuestions).find(kind=>input.question===imagingQuestions[kind]&&input.topic===imagingTopic(kind));
+ if(method){topic=imagingTopic(method);question=imagingQuestions[method];}
+ else if(cardiac){topic='Heart';question=cardiac;}
  else if(deck&&active){topic=active;question=topic+' — '+deck;}
  else if(relation||role){
   const match=relation||role;

@@ -1,3 +1,4 @@
+import {licenseDropzone,downloadLicense} from './clinician-license.js';
 import {accountRequest} from './account-client.js';
 
 const base='/api/me/clinician-access';
@@ -28,9 +29,11 @@ export function loadClinicianPanel(host,enabled,userId){
    const state=await accountRequest(base);
    if(!root.isConnected)return;
    notice.textContent=state.reviewerSetupRequired?'Your request is saved. A staging administrator needs to designate another account to review it.':messages[state.status];
-   if(['none','denied','revoked'].includes(state.status)){
+   if(['none','denied','revoked'].includes(state.status)||state.needsImagingCredentials){
     const form=node('form');
+    if(state.needsImagingCredentials)form.append(node('p','To add private imaging to your existing grant, submit your license for review. Submitting pauses clinician research access until a reviewer approves your credentials.'));
     form.append(node('p','Use the details on your public professional register. These are visible to HealthBrowse reviewers. Do not enter patient information.'));
+    const submitLicense=licenseDropzone(form);
     for(const [name,title,limit] of [['fullName','Registered professional name',100],['authority','Licensing authority and jurisdiction',120],['registration','Professional registration number',64]]){
      const label=node('label',title),input=node('input');
      Object.assign(input,{name,required:true,minLength:2,maxLength:limit});
@@ -40,12 +43,15 @@ export function loadClinicianPanel(host,enabled,userId){
     form.onsubmit=async event=>{
      event.preventDefault();submit.disabled=true;
      try{
-      await accountRequest(base,{method:'POST',body:{...Object.fromEntries(new FormData(form)),revision:state.revision}});
+      await submitLicense(state.revision);
       await load();
      }catch(error){notice.textContent=error.message;submit.disabled=false;}
     };
    }else if(state.status==='pending')own.append(action('Refresh status',load));
    if(state.reviewer)setupReviews(reviews,userId);
+   const target=location.hash==='#clinician-review'?reviews:location.hash==='#clinician-access'?root:null;
+   const heading=target?.querySelector('h3');
+   if(heading){heading.tabIndex=-1;heading.focus()}
   }catch(error){notice.textContent=error.message;own.append(action('Retry access check',load));}
  }
  void load();
@@ -68,6 +74,7 @@ function setupReviews(root,userId){
    for(const entry of data.items){
     const row=node('article');row.className='row';
     row.append(node('strong',entry.fullName||entry.email),node('p',[entry.email,entry.authority,entry.registration].filter(Boolean).join(' · ')));
+    if(entry.hasLicense)row.append(action('Download license for verification',async()=>{try{await downloadLicense(entry.id)}catch(error){status.textContent=error.message}}));
     if(entry.id===userId)row.append(node('small','Another reviewer must decide your own access.'));
     else for(const [decision,label] of (entry.status==='pending'?[['approved','Approve'],['denied','Decline']]:[['revoked','Revoke access']])){
      row.append(action(label,async()=>{

@@ -40,22 +40,3 @@ export function resolveSearch(input, entitiesOrIndex) {
   }
   return {choices:[...choices], keywords:tokens.filter(w=>!omit.has(w)).join(' ')};
 }
-const base='https://www.ebi.ac.uk/europepmc/webservices/rest/';
-export async function findFigures(subject,signal) {
-  const query=new URLSearchParams({query:'TITLE:"'+subject+'" AND OPEN_ACCESS:Y AND SRC:MED',format:'json',pageSize:'5'});
-  const response=await fetch(base+'search?'+query,{signal,credentials:'omit'});
-  if(!response.ok)throw Error('Figure search unavailable');
-  const data=await response.json();
-  const candidates=(data.resultList?.result||[]).filter(r=>/^PMC\d+$/.test(r.pmcid)&&!/(retract|withdraw|correction|erratum)/i.test(r.title)).slice(0,3);
-  const pages=await Promise.allSettled(candidates.map(async r=>{
-    const response=await fetch(base+r.pmcid+'/fullTextXML',{signal,credentials:'omit'});
-    if(!response.ok)throw Error('Article unavailable');
-    const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
-    if(xml.querySelector('parsererror'))throw Error('Invalid article');
-    const figure=[...xml.querySelectorAll('fig[id]')].find(f=>f.querySelector('graphic') && f.querySelector('label'));
-    if(!figure)return null;
-    return {title:figure.querySelector('label').textContent+' · '+r.title,publisher:'PubMed Central',kind:'Published figure',url:'https://pmc.ncbi.nlm.nih.gov/articles/'+r.pmcid+'/figure/'+encodeURIComponent(figure.id||figure.getAttribute('id'))+'/',detail:'Open the original figure and caption. Educational research material.'};
-  }));
-  if(candidates.length&&pages.every(x=>x.status==='rejected'))throw Error('Figure sources unavailable');
-  return pages.flatMap(x=>x.status==='fulfilled'&&x.value?[x.value]:[]);
-}

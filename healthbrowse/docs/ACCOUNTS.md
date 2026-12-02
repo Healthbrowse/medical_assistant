@@ -43,3 +43,13 @@ To enforce the same limit for clients that use Supabase directly, set **Time-box
 The Settings page edits the display name in the owner-scoped workspace database. Email changes use Supabase `auth.updateUser({ email })`, never an editable database identity column. Keep **Secure email change** enabled in Supabase; confirmation delivery depends on your configured email sender. The UI reports a requested change, not delivery or successful verification. A pending email is displayed separately from the current email.
 
 Saved conversations are distinct from the opt-in topic activity list. See [Workspace storage](WORKSPACE.md) for deletion, retention, and cross-account tests.
+
+## Notifications on staging
+
+Open **Account → Notifications** on the staging `workers.dev` address to see the inbox. Each designated reviewer can select **Enable browser alerts** and allow the browser permission on the devices they use. Select **Disable browser alerts** to stop alerts on that browser. The inbox also works on browsers without push support. The signed-in research desk shows the unread count in its Account menu.
+
+Submitting a clinician access request creates a receipt for the applicant and an inbox item for every other UID listed in `CLINICIAN_REVIEWER_IDS`. **Review clinician requests** opens the profile with the existing review controls. Approvals, declines, and revocations notify the applicant. Browser alerts contain generic text. Application details remain behind reviewer authentication.
+
+After the first verified sign-in, the inbox shows the account creation date supplied by Supabase. When Supabase returns a recovery request timestamp, the next authenticated inbox refresh records it. A recent recovery request can then alert opted-in devices. A successful password change also confirms in the form and can alert the browser that completed it. Confirmation and recovery codes or links continue through Supabase Auth.
+
+The staging Worker uses the existing D1 binding to store private, issuer-scoped inboxes, per-origin signing keys and opted-in devices. It generates its Web Push key on first use. No email-sending domain, external messaging account or additional secret is required for these alerts. A push service failure leaves the inbox available.

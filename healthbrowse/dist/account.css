@@ -47,3 +47,14 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
   .auth-entry #authPanel{padding:clamp(12px,3.5vw,18px)}
   .auth-entry .auth-divider{margin-block:12px}
 }
+
+.license-upload {
+  display: grid;
+  gap: .6rem;
+  padding: 1rem;
+  border: 1px dashed currentColor;
+  border-radius: .65rem;
+  cursor: pointer;
+}
+.license-upload:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.license-upload input { max-width: 100%; }

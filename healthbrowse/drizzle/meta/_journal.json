@@ -50,6 +50,27 @@
       "when": 1796151452229,
       "tag": "0006_clinician_access",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796156596075,
+      "tag": "0007_account_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796173519462,
+      "tag": "0008_clinician_imaging",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796174150860,
+      "tag": "0009_license_scan_limit",
+      "breakpoints": true
     }
   ]
 }

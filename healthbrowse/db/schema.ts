@@ -1,5 +1,5 @@
 import {sql} from 'drizzle-orm';
-import {sqliteTable,text,integer,index,primaryKey} from 'drizzle-orm/sqlite-core';
+import {sqliteTable,text,integer,index,uniqueIndex,primaryKey} from 'drizzle-orm/sqlite-core';
 // One bounded request counter per account; no prompts, answers or model secrets.
 export const modelLimits=sqliteTable('hb_model_limits',{
  userId:text('user_id').primaryKey(),bucket:integer('bucket').notNull(),requests:integer('requests').notNull()
@@ -54,4 +54,35 @@ export const clinicianAccess=sqliteTable('hb_clinician_access',{
  registration:text('registration').notNull().default(''),status:text('status').notNull(),
  revision:integer('revision').notNull().default(1),reviewerId:text('reviewer_id'),
  updatedAt:text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`)
+},t=>[primaryKey({columns:[t.issuer,t.userId]})]);
+
+// The staging notification store contains event types, never clinical text.
+export const notifications=sqliteTable('hb_notifications',{
+ id:integer('id').primaryKey({autoIncrement:true}),issuer:text('issuer').notNull(),userId:text('user_id').notNull(),
+ eventKey:text('event_key').notNull(),kind:text('kind').notNull(),createdAt:text('created_at').notNull(),seen:integer('seen').notNull().default(0)
+},t=>[uniqueIndex('hb_notice_event').on(t.issuer,t.userId,t.eventKey),index('hb_notice_owner').on(t.issuer,t.userId,t.id)]);
+export const pushKeys=sqliteTable('hb_push_keys',{
+ origin:text('origin').primaryKey(),publicKey:text('public_key').notNull(),privateKey:text('private_key').notNull()
+});
+export const pushDevices=sqliteTable('hb_push_devices',{
+ endpoint:text('endpoint').primaryKey(),issuer:text('issuer').notNull(),userId:text('user_id').notNull(),origin:text('origin').notNull(),
+ auth:text('auth').notNull(),p256dh:text('p256dh').notNull()
+},t=>[index('hb_push_owner').on(t.issuer,t.userId)]);
+
+export const deskAgreements=sqliteTable('hb_desk_agreements',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),version:text('version').notNull(),acceptedAt:text('accepted_at').notNull()
+},t=>[primaryKey({columns:[t.issuer,t.userId,t.version]})]);
+
+export const licenseChunks=sqliteTable('hb_license_chunks',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),revision:integer('revision').notNull(),part:integer('part').notNull(),
+ mime:text('mime').notNull(),iv:text('iv').notNull(),ciphertext:text('ciphertext').notNull()
+},t=>[primaryKey({columns:[t.issuer,t.userId,t.revision,t.part]})]);
+
+export const imagingAudit=sqliteTable('hb_imaging_audit',{
+ id:text('id').primaryKey(),issuer:text('issuer').notNull(),userId:text('user_id').notNull(),revision:integer('revision').notNull(),
+ status:text('status').notNull(),credentialRef:text('credential_ref').notNull(),createdAt:text('created_at').notNull()
+});
+
+export const licenseScanLimits=sqliteTable('hb_license_limits',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),hour:integer('hour').notNull(),requests:integer('requests').notNull()
 },t=>[primaryKey({columns:[t.issuer,t.userId]})]);
