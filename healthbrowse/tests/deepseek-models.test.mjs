@@ -56,11 +56,14 @@ test('Workers AI serves both Browser roles and Buddy, with a verified Groq fallb
  const AI={async run(model,payload,options){
   assert.equal(options.returnRawResponse,true);assert.ok(options.signal instanceof AbortSignal);
   assert.ok(payload.max_completion_tokens>0);
-  if(model===workersModels.general){
+  if([workersModels.general,workersModels.professional].includes(model)){
    assert.deepEqual(payload.response_format,{type:'json_object'});
-   assert.equal(payload.chat_template_kwargs.enable_thinking,false);
-   assert.match(payload.messages[0].content,/Return only JSON matching this schema:/);
-  }else assert.equal(payload.response_format.type,'json_schema');
+   assert.match(payload.messages[0].content,/Return only final JSON matching this schema:/);
+   assert.equal(payload.messages[0].content.includes('"additionalProperties":false'),true,
+    'model instructions retain the full local validation contract');
+   if(model===workersModels.general)
+    assert.equal(payload.chat_template_kwargs.enable_thinking,false);
+  }
   assert.equal(payload.reasoning_effort,model===workersModels.professional?'medium':undefined);
   assert.equal(JSON.stringify(payload).includes(env.HF_TOKEN),false);
   return completion(model,payload);
