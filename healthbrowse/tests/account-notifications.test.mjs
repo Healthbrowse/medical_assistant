@@ -1,3 +1,4 @@
+import {documentKey,applicationInit} from './license-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createECDH,randomBytes,hkdfSync,createDecipheriv} from 'node:crypto';
@@ -28,8 +29,8 @@ function device(){
 }
 function fixture(t){
  const DB=openWorkspace(':memory:');t.after(()=>DB.close());
- for(const file of ['0006_clinician_access','0007_account_notifications'])DB.exec(readFileSync('drizzle/'+file+'.sql','utf8'));
- const env={DB,HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:ids.reviewer};
+ for(const file of ['0006_clinician_access','0007_account_notifications','0008_clinician_imaging'])DB.exec(readFileSync('drizzle/'+file+'.sql','utf8'));
+ const env={DB,CLINICIAN_DOCUMENT_KEY:documentKey,HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:ids.reviewer};
  const users=Object.fromEntries(Object.entries(ids).map(([name,id])=>[name,{id,email:name+'@example.test',created_at:'2025-01-01T00:00:00Z'}]));
  const pushes=[];let responseStatus=201;
  t.mock.method(globalThis,'fetch',async(url,init)=>{
@@ -39,7 +40,7 @@ function fixture(t){
   }
   assert.equal(new URL(url).hostname,'fcm.googleapis.com');pushes.push({url,...init});return new Response(null,{status:responseStatus});
  });
- const call=(who,path=base,body,method=body?'POST':'GET',origin)=>accountAPI(new Request('https://fixture.workers.dev'+path,{
+ const call=(who,path=base,body,method=body?'POST':'GET',origin)=>accountAPI(new Request('https://fixture.workers.dev'+path,path===access&&body?{...applicationInit(body,ids[who]),headers:{authorization:'Bearer '+who}}:{
   method,headers:{authorization:'Bearer '+who,'content-type':'application/json',...(origin?{origin}:{})},...(body?{body:JSON.stringify(body)}:{})
  }),env);
  const inbox=async who=>(await call(who)).json();
@@ -116,15 +117,19 @@ test('the Worker delivers a review alert after committing to real D1 and keeps t
   define:{HEALTHBROWSE_STAGING_MIGRATIONS:JSON.stringify(await stagingMigrations())},bundle:true,format:'esm',write:false});
  const browser=device(),pushes=[];
  const mf=new Miniflare({modules:true,script:outputFiles[0].text,compatibilityDate:'2026-08-06',cf:false,d1Databases:['DB'],
-  bindings:{HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:ids.reviewer},
+  bindings:{CLINICIAN_DOCUMENT_KEY:documentKey,HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:ids.reviewer},
   outboundService:async req=>{
    if(req.url===browser.sub.endpoint){pushes.push(browser.decode(await req.arrayBuffer()));return new WorkerResponse(null,{status:201})}
    assert.equal(req.url,'https://auth.example/auth/v1/user');const who=req.headers.get('authorization').slice(7);
    return WorkerResponse.json({id:ids[who],email:who+'@example.test'});
   }});
  t.after(()=>mf.dispose());
- const call=(who,path,body,method=body?'POST':'GET')=>mf.dispatchFetch('https://healthbrowse-test.workers.dev'+path,{
-  method,headers:{authorization:'Bearer '+who,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+ const call=async(who,path,body,method=body?'POST':'GET')=>{
+  const req=new Request('https://healthbrowse-test.workers.dev'+path,path===access&&body?
+   {...applicationInit(body,ids[who]),headers:{authorization:'Bearer '+who}}:
+   {method,headers:{authorization:'Bearer '+who,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+  return mf.dispatchFetch(req.url,{method:req.method,headers:Object.fromEntries(req.headers),...(body?{body:await req.arrayBuffer()}:{})});
+ };
  assert.equal((await call('reviewer',base+'/key')).status,200);
  assert.equal((await call('reviewer',base+'/device',browser.sub)).status,200);
  assert.equal((await call('user',access,details)).status,201);

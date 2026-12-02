@@ -68,3 +68,21 @@ export const pushDevices=sqliteTable('hb_push_devices',{
  endpoint:text('endpoint').primaryKey(),issuer:text('issuer').notNull(),userId:text('user_id').notNull(),origin:text('origin').notNull(),
  auth:text('auth').notNull(),p256dh:text('p256dh').notNull()
 },t=>[index('hb_push_owner').on(t.issuer,t.userId)]);
+
+export const deskAgreements=sqliteTable('hb_desk_agreements',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),version:text('version').notNull(),acceptedAt:text('accepted_at').notNull()
+},t=>[primaryKey({columns:[t.issuer,t.userId,t.version]})]);
+
+export const licenseChunks=sqliteTable('hb_license_chunks',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),revision:integer('revision').notNull(),part:integer('part').notNull(),
+ mime:text('mime').notNull(),iv:text('iv').notNull(),ciphertext:text('ciphertext').notNull()
+},t=>[primaryKey({columns:[t.issuer,t.userId,t.revision,t.part]})]);
+
+export const imagingAudit=sqliteTable('hb_imaging_audit',{
+ id:text('id').primaryKey(),issuer:text('issuer').notNull(),userId:text('user_id').notNull(),revision:integer('revision').notNull(),
+ status:text('status').notNull(),credentialRef:text('credential_ref').notNull(),createdAt:text('created_at').notNull()
+});
+
+export const licenseScanLimits=sqliteTable('hb_license_limits',{
+ issuer:text('issuer').notNull(),userId:text('user_id').notNull(),hour:integer('hour').notNull(),requests:integer('requests').notNull()
+},t=>[primaryKey({columns:[t.issuer,t.userId]})]);

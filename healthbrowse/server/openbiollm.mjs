@@ -7,7 +7,7 @@ export const openBioProtocol='openbiollm-gradio-v1';
 const origin='https://asrivastav-healthbrowse-openbiollm.hf.space';
 const generateURL=origin+'/gradio_api/call/generate';
 const buildBranch=typeof HEALTHBROWSE_BUILD_BRANCH==='undefined'?'':HEALTHBROWSE_BUILD_BRANCH;
-const researchPreview=buildBranch==='staging'||buildBranch==='feature/openbiollm-clinician-integration';
+const researchPreview=buildBranch==='staging'||['feature/openbiollm-clinician-integration','feature/clinician-imaging-onboarding'].includes(buildBranch);
 
 export function openBioEnabled(env){
  const eligible=env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&researchPreview);

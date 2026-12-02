@@ -24,7 +24,7 @@ async function applyMissing(db){
 }
 
 export function isStagingWorkspace(env){
- const stagingPreview=env.HEALTHBROWSE_ENV==='preview'&&['staging','feature/openbiollm-clinician-integration'].includes(branch);
+ const stagingPreview=env.HEALTHBROWSE_ENV==='preview'&&['staging','feature/openbiollm-clinician-integration','feature/clinician-imaging-onboarding'].includes(branch);
  return env.HEALTHBROWSE_ENV==='staging'||stagingPreview;
 }
 

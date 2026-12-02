@@ -19,7 +19,7 @@ import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
 import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
-import {prepareStagingWorkspace} from './staging-schema.mjs';
+import {prepareStagingWorkspace,isStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
@@ -300,6 +300,13 @@ export async function modelAPI(request,env,assets){
    return reply({status:'unavailable',code:interrupted?'evidence_unavailable':'no_evidence',error:interrupted?'The medical sources could not be reached. Please retry shortly; your question was accepted.':'No sufficiently relevant passage was retrieved for this question. Add a medical detail or inspect the sources; no answer has been invented.',retrieval:evidence?.retrieval,...(interrupted?{retryAfterSeconds:15}:{})},interrupted?503:200);
   }
   if(!grounded||documentMode){fallbackEvidence=evidence;fallbackInput=b;}
+  // Arbitrary document prose cannot be certified de-identified. Keep legacy Buddy uploads
+  // on local cited excerpts in the staging research workspace.
+  if(documentMode&&isStagingWorkspace(env)){
+   const prepared=prepareCited(b,evidence),result=presentCited({answer:[]},prepared,b,'');
+   return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:'',decks:[],documentMode:true,
+    message:'Showing locally matched document passages. Use private imaging for a de-identified report or scan.'});
+  }
   if(!config)fail(503,'model_not_configured',b.buddyModel?'The selected Buddy model is unavailable. Choose another model or read the cited excerpts.':'The AI service is not configured. Retrieved source passages are shown below.');
   if(grounded&&documentMode)fail(503,'document_model_unavailable','The document review model is unavailable. Retrieved document passages are shown below.');
   if(!reviewer)fail(503,'reviewer_not_configured','The support reviewer is not configured. Showing source excerpts instead.');
