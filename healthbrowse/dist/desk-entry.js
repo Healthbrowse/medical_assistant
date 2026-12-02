@@ -47,15 +47,15 @@ async function enterDesk(){
       signOut.disabled=false;
     }
   };
-  document.documentElement.classList.remove('checking-session');
  try{
   const {enterResearchWorkspace}=await import('./entry.js');
-  enterResearchWorkspace(client,session.user);
+  await enterResearchWorkspace(client,session.user);
+  document.documentElement.classList.remove('checking-session');
   // The picker uses the current account access decision. Inference verifies access independently.
   const [option]=await Promise.all([clinicianModelOption(publicConfig.clinicianResearchModel),loadDefaultReadingMode()]);
   publicConfig.researchOption=option;
   await import('./app.js');
- }catch{searchUI.fail()}
+ }catch{document.documentElement.classList.remove('checking-session');searchUI.fail()}
 }
 enterDesk();
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});

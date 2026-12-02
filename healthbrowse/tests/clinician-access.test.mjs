@@ -1,3 +1,4 @@
+import {documentKey,applicationInit} from './license-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,8 +7,8 @@ import {accountAPI} from '../server/account-api.mjs';
 import {hasClinicianAccess} from '../server/clinician-access.mjs';
 import {openWorkspace} from '../server/sqlite-workspace.mjs';
 
-const migration=['0006_clinician_access','0007_account_notifications'].map(name=>readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8')).join('\n');
-const settings={
+const migration=['0006_clinician_access','0007_account_notifications','0008_clinician_imaging'].map(name=>readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8')).join('\n');
+const settings={CLINICIAN_DOCUMENT_KEY:documentKey,
  HEALTHBROWSE_ENV:'staging',OPENBIOLLM_ENABLED:'true',SUPABASE_URL:'https://auth.example',
  SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',CLINICIAN_REVIEWER_IDS:'22222222-2222-4222-8222-222222222222'
 };
@@ -19,6 +20,7 @@ const people={
 const details={fullName:'Example Clinician',authority:'Example Licensing Council',registration:'DEMO-123',revision:0};
 const base='https://preview.example/api/me/clinician-access';
 function request(who,path,body){
+ if(path===''&&body)return new Request(base,{...applicationInit(body,people[who].id),headers:{authorization:'Bearer '+who}});
  return new Request(base+path,{method:body?'POST':'GET',
   headers:{...(who?{authorization:'Bearer '+who}:{}),'content-type':'application/json'},
   ...(body?{body:JSON.stringify(body)}:{})});
@@ -61,7 +63,7 @@ test('only verified sessions can request access, and only designated reviewers c
  assert.equal((await call('reviewer','/reviews')).headers.get('cache-control'),'private, no-store');
  assert.equal((await decide('reviewer','applicant','approved',1)).status,200);
  assert.equal(await eligible('applicant'),true);
- assert.deepEqual(await state('applicant'),{status:'approved',reviewer:false,revision:2});
+ assert.deepEqual(await state('applicant'),{status:'approved',reviewer:false,revision:2,imaging:true});
  assert.equal((await list()).items.length,0);
  assert.equal((await list('approved')).items.length,1);
  assert.equal((await decide('reviewer','applicant','denied',1)).status,409);
@@ -132,10 +134,19 @@ test('the bundled access handler provisions an empty staging D1 database on firs
  t.after(()=>mf.dispose());
  async function send(who,path='',body){
   const req=request(who,path,body);
-  return mf.dispatchFetch(req.url,{method:req.method,headers:Object.fromEntries(req.headers),...(body?{body:JSON.stringify(body)}:{})});
+  return mf.dispatchFetch(req.url,{method:req.method,headers:Object.fromEntries(req.headers),...(body?{body:await req.arrayBuffer()}:{})});
  }
  assert.deepEqual(await (await send('applicant')).json(),{status:'none',reviewer:false,revision:0});
  assert.equal((await send('applicant','',details)).status,201);
  assert.equal((await send('reviewer','/reviews/'+people.applicant.id,{decision:'approved',revision:1})).status,200);
  assert.equal((await (await send('applicant')).json()).status,'approved');
+});
+
+test('legacy clinician can opt into credential review and unlock private imaging after approval',async t=>{
+ const {state,decide,call}=fixture(t);
+ const legacy=await state('legacy');assert.equal(legacy.needsImagingCredentials,true);assert.equal(legacy.imaging,undefined);
+ assert.equal((await call('legacy','',{...details,revision:legacy.revision})).status,201);
+ const pending=await state('legacy');assert.equal(pending.status,'pending');assert.equal(pending.imaging,undefined);
+ assert.equal((await decide('reviewer','legacy','approved',pending.revision)).status,200);
+ assert.equal((await state('legacy')).imaging,true);
 });

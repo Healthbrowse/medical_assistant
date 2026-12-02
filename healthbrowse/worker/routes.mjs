@@ -29,7 +29,7 @@ export async function respond(request,env,assets,ctx) {
   if(url.pathname==='/api/browser/medical-figure')return medicalFigureResponse(request,assets);
   if(url.pathname==='/api/education-image')return educationImage(request,assets);
   if(url.pathname.startsWith('/api/me/')||['/api/feedback','/api/contact'].includes(url.pathname)){
-    return accountAPI(request,env,ctx);
+    return accountAPI(request,env,ctx,assets);
   }
   if(url.pathname==='/api/care')return careLookup(request,headers);
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers});
@@ -69,7 +69,7 @@ export async function respond(request,env,assets,ctx) {
     const origin=browserConfig(env).supabaseUrl;
     headers['Content-Security-Policy']=[
       "default-src 'self'","script-src 'self'","style-src 'self'","img-src 'self' data:",
-      "connect-src 'self' https://www.ebi.ac.uk"+(origin?' '+origin:''),
+      "connect-src 'self'"+(origin?' '+origin:''),
       "object-src 'none'","base-uri 'none'","form-action 'self'","frame-ancestors 'self'"
     ].join('; ');
   }

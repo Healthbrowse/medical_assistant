@@ -1,3 +1,4 @@
+import {readApplication,scanLicense,documentWrites,reviewerDocument} from './clinician-license.mjs';
 // Professional registration details belong only to the applicant and designated reviewers.
 import {resolveAuthConfig} from './auth-config.mjs';
 import {clinicianReviewers} from './account-notifications.mjs';
@@ -8,27 +9,27 @@ const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const base='/api/me/clinician-access';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const problem=(status,error)=>reply({error},status);
-const ownStatus='SELECT status,revision FROM hb_clinician_access WHERE issuer=? AND user_id=?';
+const ownStatus='SELECT status,revision,registration,authority FROM hb_clinician_access WHERE issuer=? AND user_id=?';
 
 function store(env,ctx){
  const db=env.DB?.withSession?.('first-primary')??env.DB;
  const issuer=resolveAuthConfig(env).url;
  const statement=(sql,params)=>db.prepare(sql).bind(issuer,...params);
  const query=(sql,params,action)=>statement(sql,params)[action]();
- async function transition(sql,params,target,revision,status,recipients){
+ async function transition(sql,params,target,revision,status,recipients,document=[]){
   const key='clinician:'+target+':'+revision;
   const notices=db.prepare(`INSERT OR IGNORE INTO hb_notifications(issuer,user_id,event_key,kind,created_at)
    SELECT a.issuer,r.key,?,r.value,? FROM hb_clinician_access a,json_each(?) r
    WHERE a.issuer=? AND a.user_id=? AND a.revision=? AND a.status=? AND changes()>0`)
    .bind(key,new Date().toISOString(),JSON.stringify(Object.fromEntries(recipients)),issuer,target,revision,status);
-  const [result]=await db.batch([statement(sql,params),notices]);
+  const [result]=await db.batch([statement(sql,params),...document,notices]);
   if(result.meta.changes){
    const delivery=deliverNotices(db,issuer,recipients,key).catch(()=>{});
    if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;
   }
   return result;
  }
- return {query,transition,read:userId=>query(ownStatus,[userId],'first')};
+ return {database:db,issuer,query,transition,read:userId=>query(ownStatus,[userId],'first')};
 }
 
 function effectiveStatus(row,user){
@@ -53,14 +54,16 @@ async function currentAccess(db,user,reviewer,reviewers){
  }
  const status=effectiveStatus(row,user);
  const needsReviewer=status==='pending'&&!reviewers.some(id=>id!==user.id.toLowerCase());
- return reply({status,revision:row?.revision??0,reviewer,...(needsReviewer?{reviewerSetupRequired:true}:{})});
+ return reply({status,revision:row?.revision??0,reviewer,...(status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
 }
 
 function validField(value,max){
  return typeof value==='string'&&value.trim().length>=2&&value.trim().length<=max&&!/[\x00-\x1f\x7f]/u.test(value);
 }
 
-async function apply(db,user,body,reviewer,reviewers){
+async function apply(db,user,request,env,reviewer,reviewers){
+ const application=await readApplication(request,env,db.issuer,user.id);
+ const body=application.body;
  if(Object.keys(body).some(k=>!['fullName','authority','registration','revision'].includes(k))||
     !Number.isSafeInteger(body.revision)||body.revision<0||!validField(body.fullName,100)||
     !validField(body.authority,120)||!validField(body.registration,64)){
@@ -69,15 +72,16 @@ async function apply(db,user,body,reviewer,reviewers){
  if(!user.email)return problem(400,'Use an account with an email address.');
  const row=await db.read(user.id);
  const status=effectiveStatus(row,user);
- if(status==='pending'||status==='approved')return reply({status,reviewer});
+ if(status==='pending'||(status==='approved'&&row?.status!=='legacy'))return reply({status,reviewer});
  if(body.revision!==(row?.revision??0))return problem(409,'Your access status changed. Reload the page.');
  const recipients=[[user.id.toLowerCase(),'access_pending'],...reviewers.filter(id=>id!==user.id.toLowerCase()).map(id=>[id,'review_requested'])];
+ const document=await documentWrites(env,db.database,db.issuer,user.id,body.revision+1,application);
  const result=await db.transition(`INSERT INTO hb_clinician_access(issuer,user_id,email,full_name,authority,registration,status)
   VALUES(?,?,?,?,?,?,'pending') ON CONFLICT(issuer,user_id) DO UPDATE SET
   email=excluded.email,full_name=excluded.full_name,authority=excluded.authority,registration=excluded.registration,
   status='pending',revision=revision+1,reviewer_id=NULL,updated_at=CURRENT_TIMESTAMP
   WHERE status IN ('denied','revoked','legacy') AND revision=?`,
-  [user.id,user.email,body.fullName.trim(),body.authority.trim(),body.registration.trim(),body.revision],user.id,body.revision+1,'pending',recipients);
+  [user.id,user.email,body.fullName.trim(),body.authority.trim(),body.registration.trim(),body.revision],user.id,body.revision+1,'pending',recipients,document);
  if(result.meta.changes)return reply({status:'pending',reviewer},201);
  const latest=effectiveStatus(await db.read(user.id),user);
  return ['pending','approved'].includes(latest)?reply({status:latest,reviewer}):problem(409,'Your access status changed. Reload the page.');
@@ -87,8 +91,9 @@ async function listReviews(db,params){
  const status=params.get('status')||'pending';
  const after=params.get('after')||'';
  if(!['pending','approved'].includes(status)||(after&&!uuid.test(after)))return problem(400,'Invalid review filter.');
- const {results}=await db.query(`SELECT user_id AS id,email,full_name AS fullName,authority,registration,status,revision
-  FROM hb_clinician_access WHERE issuer=? AND status IN (?,?) AND user_id>? ORDER BY user_id LIMIT 26`,
+ const {results}=await db.query(`SELECT user_id AS id,email,full_name AS fullName,authority,registration,status,revision,
+  EXISTS(SELECT 1 FROM hb_license_chunks c WHERE c.issuer=a.issuer AND c.user_id=a.user_id) AS hasLicense
+  FROM hb_clinician_access a WHERE issuer=? AND status IN (?,?) AND user_id>? ORDER BY user_id LIMIT 26`,
   [status,status==='approved'?'legacy':status,after],'all');
  const items=results.slice(0,25);
  return reply({items,next:results.length>25?items.at(-1).id:null});
@@ -116,10 +121,13 @@ export async function clinicianAccessAPI(request,env,user,readBody,ctx){
  const db=store(env,ctx);
  if(pathname===base){
   if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers);
-  if(request.method==='POST')return apply(db,user,await readBody(request),reviewer,reviewers);
+  if(request.method==='POST')return apply(db,user,request,env,reviewer,reviewers);
   return problem(405,'Method not supported.');
  }
+ if(pathname===base+'/license-scan'&&request.method==='POST')return scanLicense(request,env,db.issuer,user.id);
  if(!reviewer)return problem(403,'Reviewer access is required.');
+ const license=pathname.match(/^\/api\/me\/clinician-access\/licenses\/([a-f0-9-]+)$/i);
+ if(license&&uuid.test(license[1])&&request.method==='GET')return reviewerDocument(env,db.database,db.issuer,license[1].toLowerCase());
  if(pathname===base+'/reviews'&&request.method==='GET')return listReviews(db,searchParams);
  if(pathname.startsWith(base+'/reviews/')&&request.method==='POST'){
   const target=pathname.slice((base+'/reviews/').length);
