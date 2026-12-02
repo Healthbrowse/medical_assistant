@@ -43,6 +43,13 @@ function medicalEndpoint(env,{model,setting}){
  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!url.pathname.endsWith('/v1/chat/completions'))return null;
  return {url:url.href,key,model,protocol:medicalProtocol,compact:false};
 }
+// Research stays clinician-gated; when the Workers reviewer is deliberately
+// disabled, use the separately configured Sarvam model as an identified backup.
+// This is an availability fallback, not a claim of independent clinical review.
+export function clinicianResearchBackupEndpoint(env){
+ return workersEndpoint(env,'professional') ||
+  (env.MODEL_PROVIDER==='sarvam'?sarvamEndpoint(env,'professional'):null);
+}
 const sarvamModels=new Set([SARVAM_FLASH_MODEL,SARVAM_FLASH_MODEL+'-interactive']);
 export function sarvamModelId(env){
  const model=env.SARVAM_MODEL||SARVAM_FLASH_MODEL;
