@@ -25,7 +25,7 @@ test('direct Workers probe sends only bounded synthetic input and never exposes 
   assert.equal(init.headers.Authorization,'Bearer '+token);
   const body=JSON.parse(init.body);
   assert.ok(body.max_completion_tokens<=256);
-  assert.ok(JSON.stringify(body).includes('2 + 3')||JSON.stringify(body).includes('"5"'));
+  assert.ok(body.messages[1].content.includes('2 + 3')||body.messages[1].content.includes('answer set to "5"'));
   assert.equal(body.stream,false);
  }
  const output=JSON.stringify(result);
