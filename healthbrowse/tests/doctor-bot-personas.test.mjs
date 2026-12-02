@@ -24,6 +24,7 @@ const impostor={id:'30000000-0000-4000-8000-000000000001',email:'qa-self-declare
 const testAssets=Object.fromEntries(['medline-topics','clinical-passages','grounded-sources','topic-list']
  .map(name=>['/'+name+'.json',{text:readFileSync(new URL('../dist/'+name+'.json',import.meta.url),'utf8')}]));
 const accountPath='/api/me/clinician-access';
+const tokenFor=who=>'synthetic-'+who+'-session-token';
 const question={role:'Clinicians',topic:'Leukemia',question:'What is leukemia?',mode:'search',deck:0};
 
 function makeFixture(t){
@@ -59,7 +60,8 @@ function makeFixture(t){
  t.mock.method(globalThis,'fetch',async(url,init={})=>{
   if(url===issuer+'/auth/v1/user'){
    const token=new Headers(init.headers).get('authorization')?.replace(/^Bearer /i,'');
-   return users[token]?Response.json(users[token]):Response.json({},{status:401});
+   const who=Object.keys(users).find(key=>token===tokenFor(key));
+   return who?Response.json(users[who]):Response.json({},{status:401});
   }
   if(url===generate){
    assert.equal(init.redirect,'manual');
@@ -82,12 +84,12 @@ function makeFixture(t){
   throw Error('Unexpected network request in synthetic QA');
  });
  const send=(who,path,body)=>accountAPI(new Request('https://desk.example'+accountPath+path,{
-  method:body?'POST':'GET',headers:{authorization:'Bearer '+who,'content-type':'application/json'},
+  method:body?'POST':'GET',headers:{authorization:'Bearer '+tokenFor(who),'content-type':'application/json'},
   ...(body?{body:JSON.stringify(body)}:{})
  }),env);
  const access=async who=>(await send(who,'')).json();
  const research=(who,mode,patch={})=>modelAPI(new Request('https://desk.example/api/ai/answer',{
-  method:'POST',headers:{authorization:'Bearer '+who,'content-type':'application/json'},
+  method:'POST',headers:{authorization:'Bearer '+tokenFor(who),'content-type':'application/json'},
   body:JSON.stringify({...question,mode,deck:mode==='chat'?2:0,
    ...(mode==='chat'?{buddyModel:openBioModel}:{browserModel:openBioModel}),...patch})
  }),env,testAssets);
