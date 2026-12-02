@@ -45,9 +45,9 @@ export function failureCode(http,code){
   if(http>=500)return 'provider_unavailable';
   return 'provider_error';
 }
-function requestBody(name,mode){
+function requestBody(name,mode,qwenReasoning){
  const body={messages,stream:false,max_completion_tokens:mode==='plain'?128:256};
- if(name==='qwen')body.reasoning_effort='low';
+ if(name==='qwen')body.reasoning_effort=qwenReasoning;
  else body.chat_template_kwargs={enable_thinking:false};
  if(mode==='structured'){
   body.messages=[...messages.slice(0,1),{role:'user',content:'Return ONLY a JSON object with answer set to "5".'}];
@@ -64,7 +64,7 @@ function outputPresent(payload){
 }
 export async function probeWorkersRest({
   accountId,token,fetcher=fetch,timeoutMs=defaultTimeoutMs,only='both',
-  structured=false,now=()=>performance.now()
+  structured=false,qwenReasoning='low',now=()=>performance.now()
 }={}){
  const result={version:1,checkedAt:new Date().toISOString(),source:'Cloudflare REST /ai/run',
   clinicalValidation:false,requests:0,status:'not_run',results:[]};
@@ -72,13 +72,13 @@ export async function probeWorkersRest({
   result.code='missing_or_invalid_credentials';return result;
  }
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000||
-    !['both','qwen','gemma'].includes(only)||typeof structured!=='boolean'){
+    !['both','qwen','gemma'].includes(only)||typeof structured!=='boolean'||!['low','medium'].includes(qwenReasoning)){
   result.code='invalid_options';return result;
  }
  for(const [name,model] of Object.entries(modelIds)){
   if(only!=='both'&&only!==name)continue;
   for(const mode of (structured?['plain','structured']:['plain'])){
-   const record={model,mode,elapsedMs:0,status:'failed'};
+   const record={model,mode,...(name==='qwen'?{reasoningEffort:qwenReasoning}:{}),elapsedMs:0,status:'failed'};
    const controller=new AbortController();
    const timer=setTimeout(()=>controller.abort(),timeoutMs);
    const started=now();
@@ -88,7 +88,7 @@ export async function probeWorkersRest({
      'https://api.cloudflare.com/client/v4/accounts/'+accountId+'/ai/run/'+model,{
       method:'POST',redirect:'manual',signal:controller.signal,
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify(requestBody(name,mode))
+      body:JSON.stringify(requestBody(name,mode,qwenReasoning))
      });
     record.httpStatus=response.status;
     // Never surface response contents, including provider diagnostics.
@@ -117,16 +117,17 @@ export async function probeWorkersRest({
  return result;
 }
 export function parseCLI(args){
- let only='both',structured=false,timeoutMs=defaultTimeoutMs;
+ let only='both',structured=false,timeoutMs=defaultTimeoutMs,qwenReasoning='low';
  for(const argument of args){
   if(argument==='--structured')structured=true;
   else if(argument.startsWith('--only='))only=argument.slice(7);
   else if(argument.startsWith('--timeout-ms='))timeoutMs=Number(argument.slice(13));
+  else if(argument.startsWith('--qwen-reasoning='))qwenReasoning=argument.split('=')[1];
   else throw Error('Unsupported option');
  }
- if(!['both','qwen','gemma'].includes(only)||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>60000)
+ if(!['both','qwen','gemma'].includes(only)||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>60000||!['low','medium'].includes(qwenReasoning))
   throw Error('Invalid options');
- return {only,structured,timeoutMs};
+ return {only,structured,timeoutMs,qwenReasoning};
 }
 export async function main(args=process.argv.slice(2),env=process.env,{write=console.log,fetcher=fetch}={}){
  let result;
