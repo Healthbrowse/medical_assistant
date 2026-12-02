@@ -74,6 +74,73 @@ Reference documentation:
 - https://developers.cloudflare.com/workers-ai/platform/errors/
 - https://developers.cloudflare.com/workers-ai/platform/limits/
 
+## Diagnostics without the Cloudflare Observability dashboard
+
+### Option A: Wrangler real-time tail (no Workers Logs subscription)
+
+In a Windows PowerShell terminal, open the checked-out HealthBrowse project and run:
+
+
+~~~powershell
+cd healthbrowse
+npx wrangler login
+npx wrangler tail --env staging --format pretty
+~~~
+
+Trigger one synthetic test request from the staging web application while the
+terminal is listening. Wrangler streams **current** Worker events even when
+persistent Workers Logs / Observability is not enabled. The CLI requires
+appropriate Cloudflare access and an already deployed Worker, and only sees
+events that occur while the tail is connected.
+
+Never share raw request bodies, Authorization headers or patient information.
+Application logs intentionally include only safe model identifiers, phase and
+error category. If Tail is also unavailable, use Option B.
+
+### Option B: Cloudflare REST API direct diagnostic (no Worker logs)
+
+The repository contains `scripts/probe-workers-ai-rest.mjs`.
+It directly calls the two **fixed model IDs** with a short public arithmetic
+prompt. The default is one call per model, without any structured JSON
+constraint; passing `--structured` additionally runs one small JSON-mode
+request per selected model. No patient data or arbitrary URL is accepted.
+
+Run locally on Node.js 24 from `healthbrowse/` with
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set
+securely in the environment:
+
+
+~~~shell
+node scripts/probe-workers-ai-rest.mjs --only=both
+node scripts/probe-workers-ai-rest.mjs --only=qwen --structured
+~~~
+
+Or use the **HealthBrowse Workers AI direct diagnostics** manual GitHub Action
+after its workflow has been merged into the repository's default branch:
+
+1. Configure repository `CLOUDFLARE_ACCOUNT_ID` as an Actions variable
+   (or secret), and `CLOUDFLARE_AI_DIAGNOSTIC_TOKEN` as an Actions
+   secret. An existing `CLOUDFLARE_API_TOKEN` secret is also supported.
+   Use a scoped, short-lived token with Workers AI inference permission.
+2. Open GitHub → Actions → HealthBrowse Workers AI direct diagnostics →
+   **Run workflow**. Choose `both`, leave structured off initially,
+   and run. This action is deliberately manual to avoid surprise billable use.
+3. Open the run's **Artifacts** and inspect
+   `healthbrowse-workers-ai-direct-probe`. It contains only
+   model IDs, response status, numeric Cloudflare error codes, elapsed
+   milliseconds, and fixed test metadata—not credentials or generated text.
+4. If basic inference passes, rerun with structured on. If basic succeeds but
+   structured fails or stalls, investigate output schema handling and token
+   budgets. If both succeed but Buddy fails, investigate the two-step medical
+   generation/review deadlines and evidence-retrieval work. If both fail, check
+   Cloudflare access, capacity, quotas and model access rather than extending
+   Buddy deadlines.
+
+The diagnostic runs *outside* the deployed Worker and therefore does not test
+its actual AI binding, Supabase authentication or medical citation safety.
+It can consume Workers AI allocation or incur charges according to the account
+plan. No production feature flags are changed by running it.
+
 ## Verification status
 
 Only deterministic fixture tests are included in this change. They verify the
