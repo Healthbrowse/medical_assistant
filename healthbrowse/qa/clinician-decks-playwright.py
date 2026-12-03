@@ -53,6 +53,12 @@ def check_clinician_decks(browser, service, width, generated):
         expect(entry).to_be_enabled()
         assert requests[-1]["mode"] == "chat" and requests[-1]["deck"] == 0, requests[-1]
         expect(latest.locator(".clinical-report")).to_be_visible()
+        jump = latest.get_by_role("button", name="View six decks", exact=True)
+        expect(jump).to_be_visible()
+        jump.click()
+        first_summary = latest.locator(".buddy-deck > summary").first
+        expect(first_summary).to_be_focused()
+        expect(first_summary).to_be_in_viewport()
         if generated:
             expect(latest.locator(".buddy-decks")).to_contain_text("Fixture deck 6")
             expect(latest).to_contain_text(model)
@@ -67,6 +73,9 @@ def check_clinician_decks(browser, service, width, generated):
         page.locator("#buddyClose").click()
         cards = page.locator("#card .buddy-deck")
         expect(cards).to_have_count(6)
+        page.locator("#card").get_by_role("button", name="View six decks", exact=True).click()
+        expect(cards.first.locator(":scope > summary")).to_be_focused()
+        expect(cards.first.locator(":scope > summary")).to_be_in_viewport()
         expect(cards.first.locator(":scope > summary")).to_be_visible()
         expect(page.locator("#card .buddy-decks .inline-citations a").first).to_be_visible()
         assert cards.first.evaluate("el => el.scrollWidth <= el.clientWidth + 1")

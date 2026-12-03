@@ -106,4 +106,16 @@ export function renderBuddyDecks(parent, decks, renderCheck, pending = false) {
     group.append(detail);
   }
   parent.append(group);
+  const report = parent.querySelector(':scope > .clinical-report');
+  if (report) {
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'act';
+    jump.textContent = 'View six decks';
+    jump.addEventListener('click', () => {
+      group.querySelector('summary').focus({preventScroll: true});
+      group.scrollIntoView({block: 'start'});
+    });
+    report.before(jump);
+  }
 }

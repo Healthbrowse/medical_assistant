@@ -115,7 +115,6 @@ export function setupCopilot(browserContext,actions={}){
   for(const t of history){const turn=node('div','');turn.className='turn';const question=node('p',t.question);question.className='buddy-user-message';question.setAttribute('aria-label','You');const response=node('div','');response.className='buddy-response';const author=node('span','Buddy');author.className='buddy-message-author';response.append(author);turn.append(question,response);
    const renderTurn=t.clinicalSynthesis?renderClinicalSynthesis:renderAnswer;
    renderTurn(response,{...t,blocks:t.blocks||[],style:t.style||''},renderCheck,t===history.at(-1)&&!busy?()=>{history=history.filter(item=>item!==t);publicTurns=publicTurns.filter(item=>item!==t);void ask(t.question,true,t.buddyDecks?0:t.deck)}:undefined);
-   if(t.visual)renderEducationalVisual(response,t.visual);
    if(t.buddyDecks){
     // Enrichment updates a turn in place while the reader may have a deck open.
     const previous=deckViews.get(t);
@@ -124,6 +123,7 @@ export function setupCopilot(browserContext,actions={}){
     if(expanded && (previous.querySelector('.buddy-deck .inline-citations a') || expanded.some((open,i)=>open && i>0) || !expanded.some(Boolean)))response.querySelectorAll('.buddy-deck').forEach((item,i)=>item.open=expanded[i]??false);
     deckViews.set(t,response);
    }
+   if(t.visual)renderEducationalVisual(response,t.visual);
    if(t.frameworkVersion!==frameworkVersion)response.append(node('small','Saved using the previous framework. Section numbers refer to that version.'));
    if(t.evidenceChoices&&t===history.at(-1)&&!busy&&!$('scopeQuestion').childElementCount){
     const choices=node('div','');
