@@ -20,6 +20,8 @@ import {requestSynthesis,synthesisKey} from './model-client.js';
 import {renderAnswer,renderClinicalSynthesis} from './answer-view.js';
 import {generalMode,searchAnswer,fetchJSON} from './search-experience.js';
 import {buddyLearningQuestions} from './learning-questions.js';
+import {isClinicalTopicOverview} from './buddy-deck-intent.js';
+import {localBuddyDecks,renderBuddyDecks} from './buddy-decks.js';
 import {setupBuddy} from './buddy.js';
 import {frameworkVersion,professionalRole,medlinePassages,orderedPassages,sectionLinks} from './disease-framework.js';
 import {createChatHistory} from './chat-history.js';
@@ -260,6 +262,7 @@ function render(){
   document.body.classList.add('buddy-enabled');$('copilot-heading').textContent='Buddy';
   card.setAttribute('aria-label',general?'Medical answer':'Clinical report');
   const sameResult=card.dataset.query===activeQuery&&card.dataset.role===roles[role];
+  const previousDecks=sameResult?card.querySelector('.buddy-decks'):null;
   const openResources=sameResult&&!!card.querySelector('.resource-shelf')?.open;
   card.replaceChildren();card.dataset.query=activeQuery;card.dataset.role=roles[role];
   let direct=null;
@@ -287,6 +290,17 @@ function render(){
     if(clinicalReport)direct={...direct,clinicalSynthesis:true};
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
     renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
+    if(clinicalReport&&!direct.diagnosisNotice&&canSaveResearchQuestion(activeQuery)&&isClinicalTopicOverview(activeQuery,context)){
+      const decks=localBuddyDecks({...context,directAnswer:direct});
+      renderBuddyDecks(overview,decks,renderCheck);
+      if(previousDecks){
+        const previous=new Map([...previousDecks.querySelectorAll('details.buddy-deck')].map(d=>[d.firstElementChild.textContent,d.open]));
+        for(const detail of overview.querySelectorAll('details.buddy-deck')){
+          const title=detail.firstElementChild.textContent;
+          if(previous.has(title))detail.open=previous.get(title);
+        }
+      }
+    }
     if(state?.code==='provider_model_mismatch'&&browserPicker.options.length>1)
       overview.append(button('Choose another model',openBrowserModels));
     if(queryNotice)overview.append(el('small',role===1?'Clinical reference; interpret evidence against the patient context and local protocols.'+(queryNotice.includes('not saved')?' This personal question is not saved to chat history.':''):queryNotice,'query-interpretation'));
