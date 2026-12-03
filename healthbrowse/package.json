@@ -32,7 +32,7 @@
     "@fontsource/instrument-serif": "5.3.0",
     "axe-core": "4.10.3",
     "drizzle-kit": "0.31.10",
-    "drizzle-orm": "0.45.2",
+    "drizzle-orm": "0.45.4",
     "esbuild": "0.28.2",
     "lucide-static": "0.468.0",
     "miniflare": "4.20260730.0",
