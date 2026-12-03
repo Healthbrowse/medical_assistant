@@ -50,6 +50,7 @@ export async function withModelFallback(primary, backup, signal, primaryMs, run,
   const result = await attempt(primary, primarySignal);
   if (result.response.ok || !await retryableResponse(result.response, primary)) return result;
   failure = {reason:'upstream_http', httpStatus:result.response.status};
+  if (result.failureStage) failure.failureStage = result.failureStage;
   if (!result.response.bodyUsed) await result.response.body?.cancel();
  } catch (error) {
   signal.throwIfAborted();

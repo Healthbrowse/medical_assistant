@@ -139,7 +139,9 @@ async function checkedCompletion(primary,backup,messages,signal,maxTokens,schema
   if(res.status===402)fail(503,'provider_credits','AI provider credits are unavailable. Showing source excerpts instead.');
   if(res.status===429)fail(503,'provider_busy','The AI service has reached a usage limit. '+(config.protocol==='groq-cited-v1'?'The reading modes share this provider quota. ':'')+'Cited source excerpts remain available.',retryDelay(res.headers.get('retry-after')));
   if(res.status===400||res.status===404||res.status===422)fail(503,'provider_configuration','The AI provider could not accept this model request. Showing source excerpts instead.');
-  fail(503,'provider_unavailable','The AI provider is temporarily unavailable. Showing source excerpts instead.');
+  const error=new Failure(503,'provider_unavailable','The AI provider is temporarily unavailable. Showing source excerpts instead.');
+  if(result.failureStage)error.failureStage=result.failureStage;
+  throw error;
  }
  return result;
 }
@@ -442,7 +444,7 @@ export async function modelAPI(request,env,assets){
   if(modelStage && request.signal?.aborted)return reply({status:'unavailable',code:'request_cancelled',error:'The request was cancelled.'},499);
   if(modelStage && error.name==='TimeoutError')
    error=new Failure(503,'model_timeout',phase==='support_review'?'Source review timed out. Showing cited source passages.':'Answer generation timed out. Showing cited source passages.');
-  const failureStage=error instanceof CompletionError?error.failureStage:undefined;
+  const failureStage=error instanceof CompletionError||error instanceof Failure?error.failureStage:undefined;
   if(modelStage && error instanceof CompletionError){
    const messages={
     provider_refusal:'The model declined this request.',

@@ -37,6 +37,7 @@ test('chat renders six accessible disclosures with citations and explicit gaps',
     constructor(tag) { this.tag = tag; this.children = []; this.attributes = {}; }
     append(...children) { this.children.push(...children); }
     addEventListener() {}
+    querySelector() { return null; }
     setAttribute(attr, value) { this.attributes[attr] = value; }
     descendants(tag) {
       return this.children.flatMap(el => [...(el.tag === tag ? [el] : []), ...el.descendants(tag)]);

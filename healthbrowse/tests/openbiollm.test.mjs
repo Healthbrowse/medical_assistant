@@ -90,6 +90,8 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
   calls.push({kind:'event'});
   if(outcome==='cold')await new Promise(resolve=>setTimeout(resolve,70));
   if(outcome==='event-stall'||outcome==='alternate-review-down')return new Response(new ReadableStream({cancel(){calls.push({kind:'cancelled'})}}));
+  if(outcome==='queue-closed'||(outcome==='queue-recovers'&&calls.filter(c=>c.kind==='event').length===1))
+   return new Response('event: error\ndata: "Connection closed by visitor on queue success"\n\n');
   if(outcome==='outage')return new Response('event: error\ndata: null\n\n');
   if(outcome==='invalid')return eventStream('{"answer":');
   if(outcome==='refusal')return eventStream('I cannot answer this request.');
@@ -153,7 +155,7 @@ test('malformed tickets, truncated streams, wrong schema and oversized frames fa
  let queue=[];
  t.mock.method(globalThis,'fetch',async()=>queue.shift());
  for(const [stream,stage] of [
-   [new Response('event: generating\ndata: ["a"]\n\n'),'gradio_stream'],
+   [new Response('event: complete\ndata: ["unfinished'),'gradio_stream'],
    [new Response('x'.repeat(65537)),'gradio_stream'],
    [eventStream('{"answer":'),'output_json'],
    [eventStream('{"other":[]}'),'output_validation'],
@@ -284,7 +286,7 @@ for(const outcome of ['quota','outage','invalid','timeout'])test('automatic fall
  const handle=setInterval(()=>{},1000);t.after(()=>clearInterval(handle));
  const res=await (await request({...input,browserModel:openBioModel})).json();
  assert.equal(res.model,workersModels.professional);assert.equal(res.answer.generation.model,res.model);
- assert.equal(res.modelFallback.failureStage,outcome==='invalid'?'output_json':undefined);
+ assert.equal(res.modelFallback.failureStage,{quota:'gradio_submit_http',outage:'gradio_job',invalid:'output_json'}[outcome]);
  assert.deepEqual([res.modelFallback.phase,res.modelFallback.primaryModel,res.reviewModel],['generation',openBioModel,res.model]);
  assert.equal(calls.filter(c=>c.kind==='submit').length,1);
  assert.deepEqual(calls.slice(-2).map(c=>c.kind),['backup','review']);
@@ -489,4 +491,74 @@ test('a safety refusal from Flash support review withholds the draft without swi
  assert.equal(result.status,'sourced');assert.equal(result.answer.generation,undefined);assert.equal(result.code,'provider_refusal');
  assert.equal(calls.filter(c=>c.kind==='sarvam-review').length,1);
  assert.ok(!calls.some(c=>c.kind==='review'));
+});
+
+for(const outcome of ['queue-recovers','queue-closed']){
+ test(outcome+' retries only once and reviews the actual serving model',async t=>{
+  const {request,calls}=gateway(t,{outcome,settings:flash});
+  const result=await requestSynthesis({topic:input.topic,role:input.role,researchModel:openBioModel},input.question,{
+   mode:'chat',deck:0,buddyModel:openBioModel,tokenProvider:async()=>'synthetic-session-123',
+   fetcher:(_url,options)=>request(JSON.parse(options.body))
+  });
+  assert.equal(result.status,'generated');
+  const expectedModel=outcome==='queue-recovers'?openBioModel:SARVAM_FLASH_MODEL;
+  assert.equal(result.model,expectedModel);
+  assert.equal(result.answer.generation.model,expectedModel);
+  assert.equal(result.reviewModel,SARVAM_FLASH_MODEL);
+  assert.equal(calls.filter(c=>c.kind==='submit').length,2);
+  assert.equal(calls.filter(c=>c.kind==='event').length,2);
+  if(outcome==='queue-recovers')assert.equal(result.modelFallback,undefined);
+  else{
+   assert.equal(result.modelFallback.failureStage,'gradio_queue_disconnect');
+   assert.match(result.answer.routingNotice,/queue connection closed/);
+  }
+ });
+}
+
+test('a broken result connection is reopened on the original ticket',async t=>{
+ let replies=[],calls=[];
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  calls.push([options.method||'GET',url]);
+  const next=replies.shift();
+  if(next instanceof Error)throw next;
+  return next;
+ });
+ for(const interrupted of [new TypeError('connection reset'),new Response(null,{status:502}),new Response('event: heartbeat\ndata: null\n\n')]){
+  calls=[];
+  replies=[Response.json({event_id:'same-ticket'}),interrupted,eventStream('{"answer":["OK"]}')];
+  const result=await completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal);
+  assert.deepEqual(result.value,{answer:['OK']});
+  assert.deepEqual(calls,[['POST',call],['GET',call+'/same-ticket'],['GET',call+'/same-ticket']]);
+ }
+ calls=[];
+ replies=[Response.json({event_id:'same-ticket'}),new Response(null,{status:503}),new Response(null,{status:503})];
+ const failed=await completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal);
+ assert.equal(failed.failureStage,'gradio_result_connection');
+ assert.equal(failed.response.status,503);
+ assert.equal(calls.length,3);
+});
+
+test('caller cancellation at queue handoff never starts another job',async t=>{
+ const controller=new AbortController();
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  calls.push(url);
+  if(url===call)return Response.json({event_id:'stopped'});
+  return new Response(new ReadableStream({
+   start(c){c.enqueue(new TextEncoder().encode('event: error\ndata: "Connection closed by visitor on queue success"\n\n'))},
+   cancel(){controller.abort()}
+  }));
+ });
+ await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,controller.signal),{name:'AbortError'});
+ assert.deepEqual(calls,[call,call+'/stopped']);
+});
+
+test('queue disconnect without a backup leaves the evidence available and identifies the failed stage',async t=>{
+ const {request,env,calls}=gateway(t,{outcome:'queue-closed'});
+ delete env.AI;
+ const result=await (await request({...input,browserModel:openBioModel})).json();
+ assert.equal(result.status,'sourced');
+ assert.equal(result.modelFailure.failureStage,'gradio_queue_disconnect');
+ assert.equal(result.answer.generation,undefined);
+ assert.equal(calls.filter(c=>c.kind==='submit').length,2);
 });

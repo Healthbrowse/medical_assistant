@@ -28,6 +28,12 @@ function invalid(failureStage){
  throw error;
 }
 const bytes=new TextEncoder();
+const queueDisconnect=/^(?:RuntimeError: )?Connection closed by visitor (?:on queue success|while queueing)$/;
+function isQueueDisconnect(data){
+ let message=data;
+ try{const parsed=JSON.parse(data);message=typeof parsed==='string'?parsed:parsed?.error}catch{/* Plain SSE error text. */}
+ return typeof message==='string'&&queueDisconnect.test(message);
+}
 // Llama 3 byte-level tokenization uses at most one token per UTF-8 byte.
 // 3,600 bytes leaves room for the Space's fixed system message and role headers.
 export function openBioPrompt(messages,schema){
@@ -78,33 +84,34 @@ async function readEvents(response,signal){
     if(event==='error'){
      if(/refus|moderation|safety|content.filter/i.test(data))throw new CompletionError('provider_refusal');
      const status=/\bunauthorized\b|invalid api key/i.test(data)?401:/ZeroGPU quota|quota exceeded/i.test(data)?429:503;
-     return {response:new Response(null,{status})};
+     return {response:new Response(null,{status}),failureStage:isQueueDisconnect(data)?'gradio_queue_disconnect':'gradio_job'};
     }
     if(event!=='complete')continue;
     let values;try{values=JSON.parse(data)}catch{invalid('gradio_stream')}
     if(!Array.isArray(values)||values.length!==1||typeof values[0]!=='string')invalid('gradio_stream');
     return {content:values[0]};
    }
-   if(done)invalid('gradio_stream');
+   if(done){
+    if(buffer.trim())invalid('gradio_stream');
+    return {response:new Response(null,{status:503}),failureStage:'gradio_result_connection'};
+   }
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
 
-function upstreamFailure(response){
+function upstreamFailure(response,failureStage){
  // Never follow an upstream redirect or propagate the Space's response body,
  // which can include provider diagnostics. Preserve useful availability codes.
  void response.body?.cancel().catch(()=>{});
  const status=response.status>=300&&response.status<400?503:response.status;
- return {response:new Response(null,{status})};
+ return {response:new Response(null,{status}),failureStage};
 }
 
-export async function completeOpenBio(config,messages,schema,signal){
- const prompt=openBioPrompt(messages,schema);
- const options={redirect:'manual',signal};
+async function submitJob(prompt,key,signal){
  // The deployed function authenticates its second positional argument. Never
  // put it in a URL, forwarded user token, event stream request or client config.
- const submit=await fetch(generateURL,{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt,config.key]})});
- if(!submit.ok)return upstreamFailure(submit);
+ const submit=await fetch(generateURL,{redirect:'manual',signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt,key]})});
+ if(!submit.ok)return upstreamFailure(submit,'gradio_submit_http');
  const reader=submit.body?.getReader();if(!reader)invalid('gradio_ticket');
  let ticket='',size=0;
  try{
@@ -117,13 +124,38 @@ export async function completeOpenBio(config,messages,schema,signal){
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
  let id;try{id=JSON.parse(ticket).event_id}catch{invalid('gradio_ticket')}
  if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))invalid('gradio_ticket');
- const response=await fetch(generateURL+'/'+id,options);
- if(!response.ok)return upstreamFailure(response);
- const event=await readEvents(response,signal);
+ return {id};
+}
+
+async function jobResult(id,signal){
+ try{
+  const response=await fetch(generateURL+'/'+id,{redirect:'manual',signal,headers:{Accept:'text/event-stream'}});
+  if(!response.ok)return upstreamFailure(response,[502,503,504].includes(response.status)?'gradio_result_connection':'gradio_result_http');
+  return await readEvents(response,signal);
+ }catch(error){
+  signal.throwIfAborted();
+  if(!(error instanceof TypeError))throw error;
+  return {response:new Response(null,{status:503}),failureStage:'gradio_result_connection'};
+ }
+}
+
+export async function completeOpenBio(config,messages,schema,signal){
+ const prompt=openBioPrompt(messages,schema);
+ let ticket=await submitJob(prompt,config.key,signal);
+ if(ticket.response)return ticket;
+ let event=await jobResult(ticket.id,signal);
+ // A transport interruption can leave a live job. Read its original ticket.
+ // Only a confirmed cancellation before GPU execution warrants a fresh job.
+ if(event.failureStage==='gradio_result_connection'||event.failureStage==='gradio_queue_disconnect'){
+  signal.throwIfAborted();
+  if(event.failureStage==='gradio_queue_disconnect'){
+   ticket=await submitJob(prompt,config.key,signal);
+   if(ticket.response)return ticket;
+  }
+  event=await jobResult(ticket.id,signal);
+ }
  if(event.response)return event;
- // The Space uses text generation without a JSON grammar. Normalize only
- // presentation defaults. The strict decoder, citation checks and review still
- // validate every claim and reject refusals, unknown fields and invented IDs.
+ // Normalize presentation defaults before schema and source checks.
  let content=event.content.trim().replace(/^Here is (?:the |your )?(?:requested )?JSON(?: response)?:\s*(?=```|\{)/i,'');
  if(schema.properties.answer?.items?.properties?.section){
   const json=content.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
