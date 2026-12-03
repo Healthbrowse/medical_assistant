@@ -2,13 +2,17 @@ import {resolveAuthConfig} from './auth-config.mjs';
 import {isStagingWorkspace} from './staging-schema.mjs';
 import {signingKeys,validSubscription,deliverNotices} from './notification-push.mjs';
 
+export function accountNotificationsEnabled(env){
+ return Boolean(env.DB)&&(env.HEALTHBROWSE_ENV==='production'||isStagingWorkspace(env));
+}
+
 export function clinicianReviewers(env){
  return [...new Set((env.CLINICIAN_REVIEWER_IDS||'').toLowerCase().split(',').map(x=>x.trim())
   .filter(x=>/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(x)))];
 }
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 export async function notificationsAPI(request,env,user,readBody,ctx){
- if(!isStagingWorkspace(env)||!env.DB)return reply({error:'Account notifications are unavailable here.'},404);
+ if(!accountNotificationsEnabled(env))return reply({error:'Account notifications are unavailable here.'},404);
  const db=env.DB.withSession?.('first-primary')??env.DB;
  const issuer=resolveAuthConfig(env).url,uid=user.id.toLowerCase(),url=new URL(request.url);
  const path=url.pathname.slice('/api/me/notifications'.length),method=request.method;

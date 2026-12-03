@@ -18,6 +18,11 @@ export async function readLimited(stream,maximum){
  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
  return bytes;
 }
+// Production collects credentials only when encrypted storage and the private scanner are configured.
+export function privateUploadsAvailable(env){
+ try{return Boolean(env.MONAI_SERVICE?.fetch&&env.MONAI_SERVICE_TOKEN&&un64(env.CLINICIAN_DOCUMENT_KEY).length===32)}
+ catch{return false}
+}
 export async function privateService(env,path,bytes,type,study=''){
  if(!env.MONAI_SERVICE?.fetch||!env.MONAI_SERVICE_TOKEN)reject(503,'The private research service is unavailable.');
  let response;

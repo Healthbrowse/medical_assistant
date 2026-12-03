@@ -73,7 +73,7 @@ def check_clinician_decks(browser, service, width, generated):
         page.locator("#buddyLauncher").click()
         page.locator("#buddyModel").select_option(model)
         entry = page.locator("#question")
-        entry.fill("What is asthma?")
+        entry.fill("Show all six decks for asthma" if generated else "What is asthma?")
         entry.press("Enter")
         latest = page.locator("#thread .turn").last
         expect(latest.locator(".buddy-deck")).to_have_count(6)

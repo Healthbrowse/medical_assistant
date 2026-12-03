@@ -68,7 +68,8 @@ test('only authenticated owners receive account and recovery notices, with an un
  assert.equal((await inbox('user')).items.filter(i=>i.kind==='reset_requested').length,1);
  env.SUPABASE_URL='https://separate.example';
  assert.deepEqual((await inbox('reviewer')).items.map(i=>i.kind),['account_created']);
- env.HEALTHBROWSE_ENV='production';assert.equal((await call('user')).status,404);
+ env.HEALTHBROWSE_ENV='production';assert.equal((await call('user')).status,200);
+ env.HEALTHBROWSE_ENV='preview';assert.equal((await call('user')).status,404);
 });
 test('Web Push signs requests, encrypts generic content, suppresses duplicates and removes expired subscriptions',async t=>{
  const {call,users,inbox,pushes,setPushStatus}=fixture(t),browser=device();
