@@ -11,6 +11,15 @@ function normalize(text) {
     .replace(/[?!.\s]+$/, '').replace(/,?\s+please$/i, '');
 }
 
+// A clinician can ask for a public topic overview by name or by its catalog alias.
+// Matching the whole subject keeps a question about one aspect of it focused.
+export function isClinicalTopicOverview(question, context) {
+  if (!context.topic) return false;
+  const subject = normalize(question).replace(overviewPrefix, '').toLowerCase();
+  return currentSubject.test(subject) || [context.topic, ...(context.aliases || [])]
+    .some(name => normalize(name).toLowerCase() === subject);
+}
+
 function explicitSubject(q, match) {
   const after = q.slice(match.index + match[0].length).trim();
   const suffix = after.match(/^(?:(?:overview|breakdown|answer|response|report|format)\s+)?(?:for|about|on|of|covering)\s+(.+)$|^[:–—-]\s*(.+)$/i);

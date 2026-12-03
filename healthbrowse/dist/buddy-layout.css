@@ -146,10 +146,10 @@
 }
 @media(min-width:761px) and (max-height:650px){#buddyDialog{inset:12px 16px 12px auto;height:calc(100dvh - 24px)}#buddyDialog .buddy-empty{margin:12px auto}}
 
-#buddyDialog .buddy-decks { margin-block: 1.25rem; }
-#buddyDialog .buddy-decks > h3 { margin: 0 0 .625rem; font: 650 1rem/1.5 system-ui; }
-#buddyDialog .buddy-deck { margin: .375rem 0; border: 1px solid var(--line); border-radius: .625rem; }
-#buddyDialog .buddy-deck > summary {
+:is(#buddyDialog, #card) .buddy-decks { margin-block: 1.25rem; }
+:is(#buddyDialog, #card) .buddy-decks > h3 { margin: 0 0 .625rem; font: 650 1rem/1.5 system-ui; }
+:is(#buddyDialog, #card) .buddy-deck { margin: .375rem 0; border: 1px solid var(--line); border-radius: .625rem; }
+:is(#buddyDialog, #card) .buddy-deck > summary {
  display: grid;
  grid-template-columns: auto minmax(0, 1fr) auto;
  align-items: baseline;
@@ -161,8 +161,8 @@
  list-style: none;
  cursor: pointer;
 }
-#buddyDialog .buddy-deck > summary::-webkit-details-marker { display: none; }
-#buddyDialog .buddy-deck > summary::after {
+:is(#buddyDialog, #card) .buddy-deck > summary::-webkit-details-marker { display: none; }
+:is(#buddyDialog, #card) .buddy-deck > summary::after {
  content: '';
  align-self: center;
  width: .45rem;
@@ -171,12 +171,14 @@
  border-width: 0 1.5px 1.5px 0;
  transform: rotate(45deg);
 }
-#buddyDialog .buddy-deck[open] > summary::after { transform: rotate(225deg); }
-#buddyDialog .buddy-deck > summary:hover { background: var(--panel); }
-#buddyDialog .buddy-deck-number { white-space: nowrap; font: 600 .75rem/1.5 system-ui; color: var(--link); }
-#buddyDialog .buddy-deck-content { padding: .125rem .75rem .75rem; }
-#buddyDialog .buddy-deck-content > :last-child { margin-bottom: 0; }
-#buddyDialog .buddy-deck-gap { margin: 0; font-size: .875rem; color: var(--dim); }
+:is(#buddyDialog, #card) .buddy-deck[open] > summary::after { transform: rotate(225deg); }
+:is(#buddyDialog, #card) .buddy-deck > summary:hover { background: var(--panel); }
+:is(#buddyDialog, #card) .buddy-deck-number { white-space: nowrap; font: 600 .75rem/1.5 system-ui; color: var(--link); }
+:is(#buddyDialog, #card) .buddy-deck-content { padding: .125rem .75rem .75rem; }
+:is(#buddyDialog, #card) .buddy-decks .inline-citations { max-width: 100%; margin-inline-start: 0; }
+:is(#buddyDialog, #card) .buddy-decks .inline-citations a { white-space: normal; overflow-wrap: anywhere; }
+:is(#buddyDialog, #card) .buddy-deck-content > :last-child { margin-bottom: 0; }
+:is(#buddyDialog, #card) .buddy-deck-gap { margin: 0; font-size: .875rem; color: var(--dim); }
 #buddyDialog .buddy-invitation { margin: 1rem 0 0; border-top: 1px solid var(--line); }
 #buddyDialog .buddy-invitation summary {
  min-height: 44px; padding: .75rem 0; color: var(--link);
