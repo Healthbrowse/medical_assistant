@@ -237,6 +237,22 @@ function renderCodes(body){
   if(Object.values(codes?.sourceStatus||{}).includes('unavailable'))box.append(el('p','An ICD source was unavailable for this lookup.','meta'));
   box.append(el('p',codes?.snomedStatus||'SNOMED CT lookup requires licensed terminology access.','meta'));body.append(box);
 }
+function topicSourceGuide(){
+  const guide=el('details',undefined,'source-directory topic-source-guide');
+  const summary=el('summary');
+  summary.append(el('span','Source guide'),el('small',authorities.length+' organizations'));
+  const body=el('div',undefined,'topic-source-list');
+  body.append(el('p','Explore the roles of these medical and public-health organizations. A citation does not imply that an organization reviewed or certified this answer.'));
+  const list=el('ul');
+  for(const authority of authorities){
+    const item=el('li');
+    reference(item,authority.name,authority.url);
+    item.append(el('span',authority.scope));
+    list.append(item);
+  }
+  body.append(list);guide.append(summary,body);
+  return guide;
+}
 function render(){
   showImaging?.(professionalRole(role));
   updateResearchOption();
@@ -262,6 +278,8 @@ function render(){
   card.setAttribute('aria-label',general?'Medical answer':'Clinical report');
   const sameResult=card.dataset.query===activeQuery&&card.dataset.role===roles[role];
   const openResources=sameResult&&!!card.querySelector('.resource-shelf')?.open;
+  const existingGuide=sameResult&&card.querySelector('.topic-source-guide');
+  const focusedAction=sameResult ? card.querySelector(':is(.topic-save-actions, .topic-source-guide) :focus') : null;
   card.replaceChildren();card.dataset.query=activeQuery;card.dataset.role=roles[role];
   let direct=null;
   const header=el('div',undefined,'cardhead');header.append(responseBadge('medical'),el('h2',unresolved?'Topic not resolved':topic),el('p','View: '+(professionalRole(role)?'Clinical Professional':'General Public'),'deck-subtitle'));
@@ -293,11 +311,10 @@ function render(){
       overview.append(button('Choose another model',openBrowserModels));
     if(queryNotice)overview.append(el('small',role===1?'Clinical reference; interpret evidence against the patient context and local protocols.'+(queryNotice.includes('not saved')?' This personal question is not saved to chat history.':''):queryNotice,'query-interpretation'));
     overview.classList.add('primary-medical-response');
-    header.append(overview,saveControls(topic));
-    const guide=el('details',undefined,'source-directory');guide.append(el('summary','Source guide · 10 medical and public-health organizations'),el('p','These organizations have different responsibilities. A publisher citation does not mean it reviewed or certified this HealthBrowse response.'));
-    for(const a of authorities){const item=el('p');reference(item,a.name,a.url);item.append(document.createTextNode(' · '+a.scope));guide.append(item)}header.append(guide)
+    header.append(overview,saveControls(topic),existingGuide||topicSourceGuide());
   }
   card.append(header);
+  if(focusedAction?.isConnected)focusedAction.focus({preventScroll:true});
   $('clinicalNotice').textContent=professionalRole(role)?'Professional research reference. Check current guidelines, patient context and local protocols before clinical use. This tool is not clinically validated.':'HealthBrowse provides general education, not a diagnosis or an individual treatment plan. Discuss care with a licensed healthcare professional.';
   if(direct){
     const refs=answerReferences(direct);
