@@ -55,6 +55,10 @@
   },
 
   "previews": {
+    "vpc_services": [{
+       "binding": "MONAI_SERVICE",
+       "service_id": "01a23c56-c62b-7ba1-9311-d76542b6cdba"
+  }],
     "vars": {
       "HEALTHBROWSE_ENV": "preview",
       "OPENBIOLLM_ENABLED": "true",
