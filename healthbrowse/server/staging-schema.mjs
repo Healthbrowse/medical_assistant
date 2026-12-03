@@ -23,9 +23,13 @@ async function applyMissing(db){
  await db.batch(batch);
 }
 
+export function isStagingWorkspace(env){
+ const stagingPreview=env.HEALTHBROWSE_ENV==='preview'&&['staging','feature/openbiollm-clinician-integration','feature/clinician-imaging-onboarding'].includes(branch);
+ return env.HEALTHBROWSE_ENV==='staging'||stagingPreview;
+}
+
 export async function prepareStagingWorkspace(env){
- const stagingPreview=env.HEALTHBROWSE_ENV==='preview'&&['staging','feature/openbiollm-clinician-integration'].includes(branch);
- if((env.HEALTHBROWSE_ENV!=='staging'&&!stagingPreview)||!migrations.length||!env.DB||completed.has(env.DB))return;
+ if(!isStagingWorkspace(env)||!migrations.length||!env.DB||completed.has(env.DB))return;
  const db=env.DB.withSession?.('first-primary')??env.DB;
  try{await applyMissing(db)}
  catch(error){

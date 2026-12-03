@@ -61,7 +61,7 @@ test('Workers AI serves both Browser roles and Buddy, with a verified Groq fallb
    assert.equal(payload.chat_template_kwargs.enable_thinking,false);
    assert.match(payload.messages[0].content,/Return only JSON matching this schema:/);
   }else assert.equal(payload.response_format.type,'json_schema');
-  assert.equal(payload.reasoning_effort,model===workersModels.professional?'low':undefined);
+  assert.equal(payload.reasoning_effort,model===workersModels.professional?'medium':undefined);
   assert.equal(JSON.stringify(payload).includes(env.HF_TOKEN),false);
   return completion(model,payload);
  }};

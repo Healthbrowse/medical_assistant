@@ -119,7 +119,15 @@ export function clinicalFeedbackPayload(answer,{rating='',tags=[],note=''}={}){
  return {message,category:correction||selected.includes('Missing Nuance / Edge Case')?'source-correction':'usability'};
 }
 
-function renderFeedback(parent,answer,{request,makeId}){
+// Keep an open form, its draft and its submission receipt with this answer
+// when either surface rebuilds the DOM. Notes stay in memory.
+const feedbackForms=new WeakMap();
+export function renderClinicalFeedback(parent,answer,{request=accountRequest,makeId=()=>crypto.randomUUID()}={}){
+ if(answer.safety||answer.clarification||answer.kind==='clarification'||answer.kind==='platform')return;
+ const existing=feedbackForms.get(answer);
+ if(existing){parent.append(existing);return}
+ const hasCitedBlocks=part=>clinicalSections(part).some(group=>group.blocks.length);
+ if(!hasCitedBlocks(answer)&&!answer.buddyDecks?.some(hasCitedBlocks))return;
  const disclosure=element('details','','clinical-feedback');
  disclosure.append(element('summary','Rate this clinical answer (optional)'));
  const form=element('form');
@@ -144,6 +152,7 @@ function renderFeedback(parent,answer,{request,makeId}){
  const button=element('button','Submit feedback','act'),status=element('p','','clinical-feedback-status');button.type='submit';
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  form.append(button,status);disclosure.append(form);parent.append(disclosure);
+ feedbackForms.set(answer,disclosure);
  let attempt=null,pending=false,submitted=false;
  form.onsubmit=async event=>{
   event.preventDefault();if(pending||submitted)return;
@@ -163,10 +172,9 @@ function renderFeedback(parent,answer,{request,makeId}){
  };
 }
 
-export function renderClinicalResponseExtras(parent,answer={},options={}){
+export function renderClinicalResponseExtras(parent,answer={}){
  if(!answer.clinicalInteraction||answer.safety||answer.clarification||answer.kind==='clarification'||!clinicalSections(answer).some(group=>group.blocks.length))return false;
  const container=element('div','','clinical-response-extras');
  renderVisual(container,answer);renderReading(container,answer);
- renderFeedback(container,answer,{request:options.request||accountRequest,makeId:options.makeId||(()=>crypto.randomUUID())});
  parent.append(container);return true;
 }

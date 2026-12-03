@@ -7,7 +7,7 @@ export const openBioProtocol='openbiollm-gradio-v1';
 const origin='https://asrivastav-healthbrowse-openbiollm.hf.space';
 const generateURL=origin+'/gradio_api/call/generate';
 const buildBranch=typeof HEALTHBROWSE_BUILD_BRANCH==='undefined'?'':HEALTHBROWSE_BUILD_BRANCH;
-const researchPreview=buildBranch==='staging'||buildBranch==='feature/openbiollm-clinician-integration';
+const researchPreview=buildBranch==='staging'||['feature/openbiollm-clinician-integration','feature/clinician-imaging-onboarding'].includes(buildBranch);
 
 export function openBioEnabled(env){
  const eligible=env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&researchPreview);
@@ -22,8 +22,18 @@ export function openBioEndpoint(env){
  return {protocol:openBioProtocol,model:openBioModel,key:env.HB_API_KEY};
 }
 
-const invalid=()=>{throw new CompletionError('provider_output_invalid')};
+function invalid(failureStage){
+ const error=new CompletionError('provider_output_invalid');
+ error.failureStage=failureStage;
+ throw error;
+}
 const bytes=new TextEncoder();
+const queueDisconnect=/^(?:RuntimeError: )?Connection closed by visitor (?:on queue success|while queueing)$/;
+function isQueueDisconnect(data){
+ let message=data;
+ try{const parsed=JSON.parse(data);message=typeof parsed==='string'?parsed:parsed?.error}catch{/* Plain SSE error text. */}
+ return typeof message==='string'&&queueDisconnect.test(message);
+}
 // Llama 3 byte-level tokenization uses at most one token per UTF-8 byte.
 // 3,600 bytes leaves room for the Space's fixed system message and role headers.
 export function openBioPrompt(messages,schema){
@@ -45,10 +55,10 @@ export function openBioPrompt(messages,schema){
   packet.passages.push(passage);
   if(bytes.encode(encode()).length>3600){
    packet.passages.pop();
-   if(review)invalid();
+   if(review)invalid('prompt_packet');
   }
  }
- if(!packet.passages.length||bytes.encode(encode()).length>3600)invalid();
+ if(!packet.passages.length||bytes.encode(encode()).length>3600)invalid('prompt_packet');
  return encode();
 }
 
@@ -56,14 +66,14 @@ export function openBioPrompt(messages,schema){
 // bound memory across the whole stream, and release the connection on completion.
 async function readEvents(response,signal){
  const reader=response.body?.getReader();
- if(!reader)invalid();
+ if(!reader)invalid('gradio_stream');
  let buffer='',size=0;
  const decoder=new TextDecoder();
  try{
   for(;;){
    signal.throwIfAborted();
    const {value,done}=await abortable(reader.read(),signal);
-   if(!done && (size+=value.byteLength)>65536)invalid();
+   if(!done && (size+=value.byteLength)>65536)invalid('gradio_stream');
    buffer+=done?decoder.decode():decoder.decode(value,{stream:true});
    let boundary;
    while((boundary=/\r?\n\r?\n/.exec(buffer))){
@@ -74,52 +84,78 @@ async function readEvents(response,signal){
     if(event==='error'){
      if(/refus|moderation|safety|content.filter/i.test(data))throw new CompletionError('provider_refusal');
      const status=/\bunauthorized\b|invalid api key/i.test(data)?401:/ZeroGPU quota|quota exceeded/i.test(data)?429:503;
-     return {response:new Response(null,{status})};
+     return {response:new Response(null,{status}),failureStage:isQueueDisconnect(data)?'gradio_queue_disconnect':'gradio_job'};
     }
     if(event!=='complete')continue;
-    let values;try{values=JSON.parse(data)}catch{invalid()}
-    if(!Array.isArray(values)||values.length!==1||typeof values[0]!=='string')invalid();
+    let values;try{values=JSON.parse(data)}catch{invalid('gradio_stream')}
+    if(!Array.isArray(values)||values.length!==1||typeof values[0]!=='string')invalid('gradio_stream');
     return {content:values[0]};
    }
-   if(done)invalid();
+   if(done){
+    if(buffer.trim())invalid('gradio_stream');
+    return {response:new Response(null,{status:503}),failureStage:'gradio_result_connection'};
+   }
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
 
-function upstreamFailure(response){
+function upstreamFailure(response,failureStage){
  // Never follow an upstream redirect or propagate the Space's response body,
  // which can include provider diagnostics. Preserve useful availability codes.
  void response.body?.cancel().catch(()=>{});
  const status=response.status>=300&&response.status<400?503:response.status;
- return {response:new Response(null,{status})};
+ return {response:new Response(null,{status}),failureStage};
 }
 
-export async function completeOpenBio(config,messages,schema,signal){
- const prompt=openBioPrompt(messages,schema);
- const options={redirect:'manual',signal};
+async function submitJob(prompt,key,signal){
  // The deployed function authenticates its second positional argument. Never
  // put it in a URL, forwarded user token, event stream request or client config.
- const submit=await fetch(generateURL,{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt,config.key]})});
- if(!submit.ok)return upstreamFailure(submit);
- const reader=submit.body?.getReader();if(!reader)invalid();
+ const submit=await fetch(generateURL,{redirect:'manual',signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt,key]})});
+ if(!submit.ok)return upstreamFailure(submit,'gradio_submit_http');
+ const reader=submit.body?.getReader();if(!reader)invalid('gradio_ticket');
  let ticket='',size=0;
  try{
   const decoder=new TextDecoder();
   for(;;){
    const {value,done}=await abortable(reader.read(),signal);if(done){ticket+=decoder.decode();break}
-   if((size+=value.byteLength)>1024)invalid();
+   if((size+=value.byteLength)>1024)invalid('gradio_ticket');
    ticket+=decoder.decode(value,{stream:true});
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
- let id;try{id=JSON.parse(ticket).event_id}catch{invalid()}
- if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))invalid();
- const response=await fetch(generateURL+'/'+id,options);
- if(!response.ok)return upstreamFailure(response);
- const event=await readEvents(response,signal);
+ let id;try{id=JSON.parse(ticket).event_id}catch{invalid('gradio_ticket')}
+ if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))invalid('gradio_ticket');
+ return {id};
+}
+
+async function jobResult(id,signal){
+ try{
+  const response=await fetch(generateURL+'/'+id,{redirect:'manual',signal,headers:{Accept:'text/event-stream'}});
+  if(!response.ok)return upstreamFailure(response,[502,503,504].includes(response.status)?'gradio_result_connection':'gradio_result_http');
+  return await readEvents(response,signal);
+ }catch(error){
+  signal.throwIfAborted();
+  if(!(error instanceof TypeError))throw error;
+  return {response:new Response(null,{status:503}),failureStage:'gradio_result_connection'};
+ }
+}
+
+export async function completeOpenBio(config,messages,schema,signal){
+ const prompt=openBioPrompt(messages,schema);
+ let ticket=await submitJob(prompt,config.key,signal);
+ if(ticket.response)return ticket;
+ let event=await jobResult(ticket.id,signal);
+ // A transport interruption can leave a live job. Read its original ticket.
+ // Only a confirmed cancellation before GPU execution warrants a fresh job.
+ if(event.failureStage==='gradio_result_connection'||event.failureStage==='gradio_queue_disconnect'){
+  signal.throwIfAborted();
+  if(event.failureStage==='gradio_queue_disconnect'){
+   ticket=await submitJob(prompt,config.key,signal);
+   if(ticket.response)return ticket;
+  }
+  event=await jobResult(ticket.id,signal);
+ }
  if(event.response)return event;
- // The Space uses text generation without a JSON grammar. Normalize only
- // presentation defaults. The strict decoder, citation checks and review still
- // validate every claim and reject refusals, unknown fields and invented IDs.
+ // Normalize presentation defaults before schema and source checks.
  let content=event.content.trim().replace(/^Here is (?:the |your )?(?:requested )?JSON(?: response)?:\s*(?=```|\{)/i,'');
  if(schema.properties.answer?.items?.properties?.section){
   const json=content.replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
@@ -133,6 +169,6 @@ export async function completeOpenBio(config,messages,schema,signal){
    content=JSON.stringify(draft);
   }
  }
- const value=readDeepSeekResult({choices:[{message:{content}}]},config.model,schema);
+ const value=readDeepSeekResult({choices:[{message:{content}}]},config.model,schema,invalid);
  return {response:new Response(null),value};
 }

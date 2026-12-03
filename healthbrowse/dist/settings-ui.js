@@ -1,8 +1,9 @@
+import {passwordChangedAlert} from './account-notifications.js';
 import {accountRequest,getAccessToken} from './account-client.js';
 import {changeAccountPassword,authErrorMessage} from './account-flows.js';
 import {normalizeReadingRole} from './account-utils.js';
 export const settingsSections=['profile','security','notifications','settings','privacy','chats','saved','help'];
-export const settingsSection=hash=>({workspace:'profile',history:'chats',contact:'help',feedback:'help',deleteHistory:'privacy'}[hash.replace(/^#/,'')]|| (settingsSections.includes(hash.replace(/^#/,''))?hash.replace(/^#/,''):'profile'));
+export const settingsSection=hash=>({'clinician-review':'profile','clinician-access':'profile',workspace:'profile',history:'chats',contact:'help',feedback:'help',deleteHistory:'privacy'}[hash.replace(/^#/,'')]|| (settingsSections.includes(hash.replace(/^#/,''))?hash.replace(/^#/,''):'profile'));
 export function passwordCriteria(password,confirmation){return {length:Array.from(password).length>=12,bytes:password.length>0&&new TextEncoder().encode(password).length<=72,match:password.length>0&&password===confirmation}}
 export function setupAccountSettings({getClient,getSession}){
  const $=id=>document.getElementById(id);let enabled=false,avatar='',originalEmail='',timezone='UTC',toastTimer;
@@ -84,7 +85,7 @@ export function setupAccountSettings({getClient,getSession}){
  $('newPassword').oninput=$('confirmPassword').oninput=updateStrength;
  $('changePasswordForm').onsubmit=async event=>{
   event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
-  try{await changeAccountPassword(getClient().auth,$('currentPassword').value,$('newPassword').value,$('confirmPassword').value);event.target.reset();updateStrength();message('passwordStatus','Password updated.');toast('Password updated')}
+  try{await changeAccountPassword(getClient().auth,$('currentPassword').value,$('newPassword').value,$('confirmPassword').value);event.target.reset();updateStrength();message('passwordStatus','Password updated.');toast('Password updated');void passwordChangedAlert(getSession()?.user.id)}
   catch(error){message('passwordStatus',authErrorMessage(error))}finally{button.disabled=false}
  };
  $('signOutOthers').onclick=async()=>{

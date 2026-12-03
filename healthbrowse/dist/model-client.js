@@ -8,16 +8,28 @@ function browserSummary(context,history){
  const titles=(context.browserSources||[]).slice(0,5).map(ref=>ref.title).filter(Boolean).join(' | ');
  return [summary,titles].filter(Boolean).join('\n').slice(0,1200);
 }
+const openBioStageMessages=new Map([
+ ['prompt_packet','the evidence packet could not fit the Space prompt'],
+ ['gradio_ticket','the Space returned an invalid queue ticket'],
+ ['gradio_stream','the Space returned an incomplete or invalid result stream'],
+ ['gradio_queue_disconnect','the GPU queue connection closed before generation'],
+ ['gradio_result_connection','the connection to the queued result failed'],
+ ['gradio_submit_http','the Space could not accept the queued request'],
+ ['gradio_result_http','the Space could not return the queued result'],
+ ['gradio_job','the Space reported a job error'],
+ ['output_json','the model returned unreadable JSON'],
+ ['output_validation','the model output failed structured-answer validation']
+]);
 function describeFallback(detail){
  if(!detail?.primaryModel || !detail.fallbackModel)return '';
  const primary=detail.primaryModel.split('/').pop(), backup=detail.fallbackModel.split('/').pop();
  const action=detail.phase==='support_review'?'source review':'answer generation';
  const http={401:'access was rejected',402:'provider credits were unavailable',403:'access was denied',404:'model was unavailable',410:'model was retired',429:'provider rate or usage limit was reached'};
  const reason=detail.reason==='timeout'?'request timed out':detail.reason==='network_error'?'connection failed':
-  detail.reason==='provider_output_invalid'?'the response format was invalid':detail.reason==='provider_output_truncated'?'the response was incomplete':
+  detail.reason==='provider_output_invalid'?(openBioStageMessages.get(detail.failureStage)||'the response format was invalid'):detail.reason==='provider_output_truncated'?'the response was incomplete':
   detail.reason==='provider_model_mismatch'?'the provider returned another model':
   detail.reason==='primary_unconfigured'?'binding or credentials unavailable':
-  (http[detail.httpStatus]||'provider unavailable')+(Number.isInteger(detail.httpStatus)?' (HTTP '+detail.httpStatus+')':'');
+  (http[detail.httpStatus]||openBioStageMessages.get(detail.failureStage)||'provider unavailable')+(Number.isInteger(detail.httpStatus)?' (HTTP '+detail.httpStatus+')':'');
  if(detail.provider==='huggingface'&&detail.inferenceProvider==='deepinfra')
   return primary+' — '+reason+'. Retried '+backup+' via Hugging Face (DeepInfra) for '+action+'.';
  return primary+' — '+reason+'. Switched to '+backup+' for '+action+'.';

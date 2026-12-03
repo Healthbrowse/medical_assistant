@@ -1,7 +1,7 @@
 import {asksPressureRoutine,pressureDecks,pressureAnswer,pressureSections,pressureTopic,pressureQuestion} from './blood-pressure-routine.js';
 import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
 import {buddyLearningQuestions} from './learning-questions.js';
-import {buddyDeckIntent} from './buddy-deck-intent.js';
+import {buddyDeckIntent,isClinicalTopicOverview} from './buddy-deck-intent.js';
 import {invitationTopic,invitationChoices,invitationReply,buddyEvidenceChoices} from './buddy-invitation.js';
 import {renderEducationalVisual} from './education-visual.js';
 import {loadBuddySnapshot} from './buddy-snapshot.js';
@@ -11,6 +11,7 @@ import {auditBrowserAnswer,generalBuddyAnswer} from './buddy-audit.js';
 import {screenGeneralQuery,classifyResponseMode} from './response-mode.js';
 import {clarifyQuery,renderClarification,retrievalTerms,usesActiveTopic,isMedicalSectionFollowUp} from './query-understanding.js';
 import {withAudienceDisclaimer} from './medical-contract.js';
+import {renderClinicalFeedback} from './clinical-response-extras.js';
 import {notifySafety} from './safety-notification.js';
 import {safetyAnswer} from './safety-policy.js';
 import {buddyHelpAnswer} from './buddy-policy.js';
@@ -113,9 +114,11 @@ export function setupCopilot(browserContext,actions={}){
   $('ask').querySelector('label').textContent='Ask a follow-up question';$('copilot').querySelector('.eyebrow').textContent='HEALTHBROWSE';
   $('thread').replaceChildren();
   for(const t of history){const turn=node('div','');turn.className='turn';const question=node('p',t.question);question.className='buddy-user-message';question.setAttribute('aria-label','You');const response=node('div','');response.className='buddy-response';const author=node('span','Buddy');author.className='buddy-message-author';response.append(author);turn.append(question,response);
-   const renderTurn=t.clinicalSynthesis&&!t.buddyDecks?renderClinicalSynthesis:renderAnswer;
+   const renderTurn=t.clinicalSynthesis?renderClinicalSynthesis:renderAnswer;
+   if(readingProfile(c.role).index===1&&(t.clinicalSynthesis||t.buddyDecks)&&(!busy||t!==history.at(-1))){
+    renderClinicalFeedback(response,t);
+   }
    renderTurn(response,{...t,blocks:t.blocks||[],style:t.style||''},renderCheck,t===history.at(-1)&&!busy?()=>{history=history.filter(item=>item!==t);publicTurns=publicTurns.filter(item=>item!==t);void ask(t.question,true,t.buddyDecks?0:t.deck)}:undefined);
-   if(t.visual)renderEducationalVisual(response,t.visual);
    if(t.buddyDecks){
     // Enrichment updates a turn in place while the reader may have a deck open.
     const previous=deckViews.get(t);
@@ -124,6 +127,7 @@ export function setupCopilot(browserContext,actions={}){
     if(expanded && (previous.querySelector('.buddy-deck .inline-citations a') || expanded.some((open,i)=>open && i>0) || !expanded.some(Boolean)))response.querySelectorAll('.buddy-deck').forEach((item,i)=>item.open=expanded[i]??false);
     deckViews.set(t,response);
    }
+   if(t.visual)renderEducationalVisual(response,t.visual);
    if(t.frameworkVersion!==frameworkVersion)response.append(node('small','Saved using the previous framework. Section numbers refer to that version.'));
    if(t.evidenceChoices&&t===history.at(-1)&&!busy&&!$('scopeQuestion').childElementCount){
     const choices=node('div','');
@@ -207,8 +211,10 @@ export function setupCopilot(browserContext,actions={}){
   // Once the conversation is underway, a targeted follow-up can stay focused.
   const newSubject=!!c.topic&&(!history.length||previousTopic!==c.topic);
   const asksForBrief=/\b(?:brief(?:ly)?|short answer|one sentence|just the answer|only|(?:no|without|skip|omit|avoid|do not|don.t)\b[^.!?]{0,35}\bdecks?)\b/i.test(q);
-  const fullTopic=intent.explicit||(!asksForBrief&&(routine||intent.overview||newSubject&&!isRecordListing(q)));
-  const report=status==='ok'&&fullTopic&&(!clinician||intent.explicit)&&!help&&!general&&!audit&&!fileMode&&!guidedDeck&&!prepared.ephemeral&&canSaveResearchQuestion(q);
+  const overview=clinician?intent.overview&&!clinicalFocused&&isClinicalTopicOverview(enteredQuestion,c)
+   :routine||intent.overview||newSubject&&!isRecordListing(q);
+  const fullTopic=intent.explicit||(!asksForBrief&&overview);
+  const report=status==='ok'&&fullTopic&&!help&&!general&&!audit&&!fileMode&&!guidedDeck&&!prepared.ephemeral&&canSaveResearchQuestion(q);
   const localQuestion=report&&intent.explicit?c.topic:q;
   const careDecks=status==='ok'&&routine?pressureDecks():null;
   let answer;
@@ -290,7 +296,7 @@ export function setupCopilot(browserContext,actions={}){
     const decks=report&&grounded?careDecks||mergeBuddyDecks(result.decks,answer.buddyDecks):null;
     answer=decks?{...result.answer,deck:active,buddyDecks:decks}:result.answer;
     if(grounded&&!fileMode&&result.visual)answer={...answer,visual:result.visual};
-    if(clinicalQuestion&&!report&&grounded)answer={...answer,clinicalSynthesis:true};
+    if(clinicalQuestion&&grounded)answer={...answer,clinicalSynthesis:true};
    }else{
     needsNarrowerQuestion=true;
     const hasPassages=!!answer.blocks?.length;

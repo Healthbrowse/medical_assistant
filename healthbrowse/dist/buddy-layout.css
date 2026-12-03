@@ -175,6 +175,8 @@
 #buddyDialog .buddy-deck > summary:hover { background: var(--panel); }
 #buddyDialog .buddy-deck-number { white-space: nowrap; font: 600 .75rem/1.5 system-ui; color: var(--link); }
 #buddyDialog .buddy-deck-content { padding: .125rem .75rem .75rem; }
+#buddyDialog .buddy-decks .inline-citations { max-width: 100%; margin-inline-start: 0; }
+#buddyDialog .buddy-decks .inline-citations a { white-space: normal; overflow-wrap: anywhere; }
 #buddyDialog .buddy-deck-content > :last-child { margin-bottom: 0; }
 #buddyDialog .buddy-deck-gap { margin: 0; font-size: .875rem; color: var(--dim); }
 #buddyDialog .buddy-invitation { margin: 1rem 0 0; border-top: 1px solid var(--line); }

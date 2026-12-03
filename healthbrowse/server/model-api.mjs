@@ -17,9 +17,9 @@ import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedRev
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels,clinicianResearchBackupEndpoint} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
-import {prepareStagingWorkspace} from './staging-schema.mjs';
+import {prepareStagingWorkspace,isStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
@@ -139,7 +139,9 @@ async function checkedCompletion(primary,backup,messages,signal,maxTokens,schema
   if(res.status===402)fail(503,'provider_credits','AI provider credits are unavailable. Showing source excerpts instead.');
   if(res.status===429)fail(503,'provider_busy','The AI service has reached a usage limit. '+(config.protocol==='groq-cited-v1'?'The reading modes share this provider quota. ':'')+'Cited source excerpts remain available.',retryDelay(res.headers.get('retry-after')));
   if(res.status===400||res.status===404||res.status===422)fail(503,'provider_configuration','The AI provider could not accept this model request. Showing source excerpts instead.');
-  fail(503,'provider_unavailable','The AI provider is temporarily unavailable. Showing source excerpts instead.');
+  const error=new Failure(503,'provider_unavailable','The AI provider is temporarily unavailable. Showing source excerpts instead.');
+  if(result.failureStage)error.failureStage=result.failureStage;
+  throw error;
  }
  return result;
 }
@@ -238,7 +240,7 @@ export async function modelAPI(request,env,assets){
   const hostedRetry=userSelected&&!research?sameModelRetryEndpoint(env,primary):null;
   const eligibleRetry=hostedRetry&&!documentMode&&!b.clinicalContext?.caseQuestion&&
    !complexClinicalQuestion(b.question)&&inputs.every(text=>inspectInput(text)==='ok');
-  const backup=research?workersEndpoint(env,'professional'):userSelected?(eligibleRetry?hostedRetry:null):fallbackEndpoint(env);
+  const backup=research?clinicianResearchBackupEndpoint(env):userSelected?(eligibleRetry?hostedRetry:null):fallbackEndpoint(env);
   const config=primary||backup;
   // One GPU job for generation. Use the existing full-context clinician reviewer
   // when available, including when it generated the fallback draft.
@@ -300,6 +302,13 @@ export async function modelAPI(request,env,assets){
    return reply({status:'unavailable',code:interrupted?'evidence_unavailable':'no_evidence',error:interrupted?'The medical sources could not be reached. Please retry shortly; your question was accepted.':'No sufficiently relevant passage was retrieved for this question. Add a medical detail or inspect the sources; no answer has been invented.',retrieval:evidence?.retrieval,...(interrupted?{retryAfterSeconds:15}:{})},interrupted?503:200);
   }
   if(!grounded||documentMode){fallbackEvidence=evidence;fallbackInput=b;}
+  // Arbitrary document prose cannot be certified de-identified. Keep legacy Buddy uploads
+  // on local cited excerpts in the staging research workspace.
+  if(documentMode&&isStagingWorkspace(env)){
+   const prepared=prepareCited(b,evidence),result=presentCited({answer:[]},prepared,b,'');
+   return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:'',decks:[],documentMode:true,
+    message:'Showing locally matched document passages. Use private imaging for a de-identified report or scan.'});
+  }
   if(!config)fail(503,'model_not_configured',b.buddyModel?'The selected Buddy model is unavailable. Choose another model or read the cited excerpts.':'The AI service is not configured. Retrieved source passages are shown below.');
   if(grounded&&documentMode)fail(503,'document_model_unavailable','The document review model is unavailable. Retrieved document passages are shown below.');
   if(!reviewer)fail(503,'reviewer_not_configured','The support reviewer is not configured. Showing source excerpts instead.');
@@ -435,6 +444,7 @@ export async function modelAPI(request,env,assets){
   if(modelStage && request.signal?.aborted)return reply({status:'unavailable',code:'request_cancelled',error:'The request was cancelled.'},499);
   if(modelStage && error.name==='TimeoutError')
    error=new Failure(503,'model_timeout',phase==='support_review'?'Source review timed out. Showing cited source passages.':'Answer generation timed out. Showing cited source passages.');
+  const failureStage=error instanceof CompletionError||error instanceof Failure?error.failureStage:undefined;
   if(modelStage && error instanceof CompletionError){
    const messages={
     provider_refusal:'The model declined this request.',
@@ -448,6 +458,7 @@ export async function modelAPI(request,env,assets){
   if(modelStage && attemptedModel){
    // Include only known route identifiers and stable error codes in diagnostics.
    routing.modelFailure={phase,model:attemptedModel,code:error instanceof Failure?error.code:'model_unavailable'};
+   if(failureStage)routing.modelFailure.failureStage=failureStage;
    console.warn(JSON.stringify({event:'ai_completion_failed',...routing.modelFailure}));
   }
   // Never log questions, tokens, provider bodies, identities or error messages.

@@ -1,3 +1,4 @@
+import {imagingPanel} from './imaging-buddy.js';
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
 import {heartIntent,heartParagraphs} from './heart-visual.js';
 import {enrichResult,readingList,suggestedArticles} from './result-enrichment.js';
@@ -19,6 +20,7 @@ import {requestSynthesis,synthesisKey} from './model-client.js';
 import {renderAnswer,renderClinicalSynthesis} from './answer-view.js';
 import {generalMode,searchAnswer,fetchJSON} from './search-experience.js';
 import {buddyLearningQuestions} from './learning-questions.js';
+import {renderClinicalFeedback} from './clinical-response-extras.js';
 import {setupBuddy} from './buddy.js';
 import {frameworkVersion,professionalRole,medlinePassages,orderedPassages,sectionLinks} from './disease-framework.js';
 import {createChatHistory} from './chat-history.js';
@@ -26,14 +28,14 @@ import {saveControls,recordTopic} from './personal.js';
 import {questionDeck} from './clinical-engine.js';
 import {prepareQuery,publicQuestionTopic,missingSymptomTopic,canSaveResearchQuestion} from './query-input.js';
 import {setupCopilot,readSession,guardMessage} from './workspace.js';
-import {resolveSearch,findFigures,topicIndex} from './discovery.js';
+import {resolveSearch,topicIndex} from './discovery.js';
 import {newSubjects,inScopeChoices} from './topic-scope.js';
 import {createResearchDesk,renderCheck} from './research-session.js';
 import {authorities} from './authorities.js';
 import {sectionNames,remapPassages,sectionSources,correctSpelling,codeQuery} from './medcard.js';
 import {medlineIndex} from './medline.js';
 import {renderCare} from './care.js';
-import {searchEvidence} from './evidence.js';
+import {searchEvidence,findFigures} from './catalog-research.js';
 const $=id=>document.getElementById(id);
 function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
 function button(text,fn,cls='act'){let b=el('button',text,cls);b.onclick=fn;return b}
@@ -61,6 +63,7 @@ const browserModelKey='hb-browser-model';
 const researchOption=publicConfig?.researchOption;
 // Automatic can still resolve to the clinician route on the server if the
 // UI's identity lookup failed. Keep its public-topic privacy checks in place.
+const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
@@ -235,6 +238,7 @@ function renderCodes(body){
   box.append(el('p',codes?.snomedStatus||'SNOMED CT lookup requires licensed terminology access.','meta'));body.append(box);
 }
 function render(){
+  showImaging?.(professionalRole(role));
   updateResearchOption();
   mobile.setModelRole(roles[role]);
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
@@ -282,6 +286,7 @@ function render(){
     if(state?.status==='unavailable'&&!direct.blocks?.length)direct={...direct,text:state.message,modelNotice:''};
     const clinicalReport=!general && !direct.safety && direct.kind!=='platform' && !(['loading','unavailable'].includes(state?.status)&&!direct.blocks?.length);
     if(clinicalReport)direct={...direct,clinicalSynthesis:true};
+    if(clinicalReport&&state?.status!=='loading')renderClinicalFeedback(overview,state?.answer||direct);
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
     renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
     if(state?.code==='provider_model_mismatch'&&browserPicker.options.length>1)

@@ -10,7 +10,7 @@ import {modelAPI} from '../server/model-api.mjs';
 import {publicFigureResponse} from '../server/public-figure.mjs';
 import {generalBrowser} from '../server/general-browser.mjs';
 import {educationImage,medicalFigureResponse} from '../server/education-visuals.mjs';
-export async function respond(request,env,assets) {
+export async function respond(request,env,assets,ctx) {
   if(request.cf?.tlsVersion && request.cf.tlsVersion!=='TLSv1.3')
     return new Response('TLS 1.3 is required.',{status:426});
   const url=new URL(request.url);
@@ -29,7 +29,7 @@ export async function respond(request,env,assets) {
   if(url.pathname==='/api/browser/medical-figure')return medicalFigureResponse(request,assets);
   if(url.pathname==='/api/education-image')return educationImage(request,assets);
   if(url.pathname.startsWith('/api/me/')||['/api/feedback','/api/contact'].includes(url.pathname)){
-    return accountAPI(request,env);
+    return accountAPI(request,env,ctx,assets);
   }
   if(url.pathname==='/api/care')return careLookup(request,headers);
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers});
@@ -69,7 +69,7 @@ export async function respond(request,env,assets) {
     const origin=browserConfig(env).supabaseUrl;
     headers['Content-Security-Policy']=[
       "default-src 'self'","script-src 'self'","style-src 'self'","img-src 'self' data:",
-      "connect-src 'self' https://www.ebi.ac.uk"+(origin?' '+origin:''),
+      "connect-src 'self'"+(origin?' '+origin:''),
       "object-src 'none'","base-uri 'none'","form-action 'self'","frame-ancestors 'self'"
     ].join('; ');
   }

@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {clarifyQuery, retrievalTerms, usesActiveTopic} from '../dist/query-understanding.js';
-import {buddyDeckIntent} from '../dist/buddy-deck-intent.js';
+import {buddyDeckIntent,isClinicalTopicOverview} from '../dist/buddy-deck-intent.js';
 
 const context = {topic: 'Asthma', responseMode: 'medical'};
+test('clinical overviews match the whole selected topic, its aliases and topic references', () => {
+  const topic = {...context, aliases: ['Bronchial asthma']};
+  for (const question of ['Asthma', 'What is asthma?', 'Describe bronchial asthma.', 'Explain this condition']) {
+    assert.equal(isClinicalTopicOverview(question, topic), true, question);
+  }
+  for (const question of ['What are the symptoms of asthma?', 'Explain the pathophysiology of asthma.',
+    'What is asthma? One sentence only.', 'Tell me about diabetes']) {
+    assert.equal(isClinicalTopicOverview(question, topic), false, question);
+  }
+  assert.equal(isClinicalTopicOverview('What is this condition?', {}), false);
+});
+
 test('an explicit six-deck request selects its named subject or retains the active subject', () => {
   for (const [question, topic] of [
     ['Give me all six decks for dengue', 'dengue'],
