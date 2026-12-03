@@ -10,7 +10,7 @@ const buildBranch=typeof HEALTHBROWSE_BUILD_BRANCH==='undefined'?'':HEALTHBROWSE
 const researchPreview=buildBranch==='staging'||['feature/openbiollm-clinician-integration','feature/clinician-imaging-onboarding'].includes(buildBranch);
 
 export function openBioEnabled(env){
- const eligible=env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&researchPreview);
+ const eligible=env.HEALTHBROWSE_ENV==='production'||env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&researchPreview);
  return eligible&&String(env.OPENBIOLLM_ENABLED)==='true';
 }
 

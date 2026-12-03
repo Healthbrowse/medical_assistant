@@ -110,9 +110,9 @@ function gateway(t,{user=clinician,outcome='success',workerDown=false,settings={
  return {env,calls,request};
 }
 
-test('Space credential is bound to the staging origin, checkpoint and feature switch',()=>{
+test('Space credential is bound to the research origin, checkpoint and feature switch',()=>{
  assert.equal(openBioEndpoint(staging).model,openBioModel);
- for(const change of [{HEALTHBROWSE_ENV:'production'},{OPENBIOLLM_ENABLED:'false'},{CLINICIAN_SPACE_URL:origin+'.example'},
+ for(const change of [{HEALTHBROWSE_ENV:'development'},{HEALTHBROWSE_ENV:undefined},{OPENBIOLLM_ENABLED:'false'},{CLINICIAN_SPACE_URL:origin+'.example'},
   {CLINICIAN_MODEL:'other'},{HB_API_KEY:''},{CLINICIAN_MODEL_PROVIDER:'groq'},{MODEL_DISABLED_MODELS:openBioModel}])
   assert.equal(openBioEndpoint({...staging,...change}),null);
 });
@@ -131,7 +131,8 @@ test('Wrangler branch Previews expose the research route only on the two staging
   assert.equal(api.openBioEndpoint(withKey(config.previews.vars))?.model,eligible?openBioModel:undefined,branch);
   assert.equal(api.openBioEndpoint(config.previews.vars),null);
   assert.equal(api.openBioEnabled({...config.previews.vars,OPENBIOLLM_ENABLED:'false'}),false);
-  assert.equal(api.openBioEndpoint(withKey(config.vars)),null);
+  assert.equal(api.openBioEndpoint(withKey(config.vars)).model,openBioModel);
+  assert.equal(api.openBioEndpoint(config.vars),null);
   assert.equal(api.openBioEndpoint(withKey(config.env.staging.vars)).model,openBioModel);
  }
 });
@@ -175,6 +176,9 @@ test('canonical public topics preserve intent and discard all auxiliary free tex
  assert.equal(safe.question,'What is Leukemia?');assert.doesNotMatch(JSON.stringify(safe),/surname|hidden|private/i);
  assert.match(publicResearchInput({...input,question:'What are the symptoms?'},medicalTopicIndex(assets)).question,/symptoms of Leukemia/);
  assert.equal(publicResearchInput({...input,question:'Explain leukemia for Testname Exampleson.'},medicalTopicIndex(assets)),null);
+ const namedDecks=question=>publicResearchInput({...input,topic:'Heart',mode:'chat',question},medicalTopicIndex(assets));
+ assert.equal(namedDecks('Show all six decks for leukemia').question,'What is Leukemia?');
+ assert.equal(namedDecks('Show all six decks for leukemia for Testname Exampleson.'),null);
 });
 
 for(const mode of ['search','chat'])test(mode+' uses the verified clinician Space and shows the actual generation and review models',async t=>{
@@ -236,12 +240,12 @@ test('server rejects explicit Space selection from both surfaces for a self-sele
  assert.ok(!calls.some(c=>c.kind==='submit'));
 });
 
-test('Browser and Buddy enforce current staging approvals and revocations before inference',async t=>{
+for(const environment of ['staging','production'])test('Browser and Buddy enforce '+environment+' approvals and revocations before inference',async t=>{
  const DB=openWorkspace(':memory:');t.after(()=>DB.close());
  const journal=JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url)));
  for(const {tag} of journal.entries)DB.exec(readFileSync(new URL('../drizzle/'+tag+'.sql',import.meta.url),'utf8'));
  const user={id:clinician.id};
- const {request,calls}=gateway(t,{user,settings:{DB}});
+ const {request,calls}=gateway(t,{user,settings:{DB,HEALTHBROWSE_ENV:environment}});
  const search={...input,browserModel:openBioModel},chat={...input,mode:'chat',buddyModel:openBioModel};
  assert.equal((await request(search)).status,403);
  await DB.prepare("INSERT INTO hb_clinician_access(issuer,user_id,email,status) VALUES(?,?,?,'approved')")
