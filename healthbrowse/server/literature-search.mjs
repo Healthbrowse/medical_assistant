@@ -9,7 +9,7 @@ const epmc='https://www.ebi.ac.uk/europepmc/webservices/rest/';
 const pmidPattern=/^[1-9]\d{0,8}$/;
 const doiPattern=/^10\.\d{4,9}\/[a-z0-9./_();:-]{2,180}$/i;
 const markupControl=/<\s*\/?(?:think|thinking|reasoning|analysis|system|assistant|developer)\b|<\|(?:im_start|start_header_id)\|>/i;
-const allowedHosts=new Set(['www.ebi.ac.uk','pubmed.ncbi.nlm.nih.gov','pmc.ncbi.nlm.nih.gov',...guidelineHosts]);
+const allowedHosts=new Set(['www.ebi.ac.uk','eutils.ncbi.nlm.nih.gov','pubmed.ncbi.nlm.nih.gov','pmc.ncbi.nlm.nih.gov',...guidelineHosts]);
 const priorityTypes='(PUB_TYPE:"Practice Guideline" OR PUB_TYPE:"Guideline" OR PUB_TYPE:"Systematic Review" OR PUB_TYPE:"Meta-Analysis" OR PUB_TYPE:"Randomized Controlled Trial" OR JOURNAL:"Cochrane Database of Systematic Reviews")';
 const clean=value=>plainText(String(value||'')).replace(/\s+/g,' ').trim();
 const safeText=value=>!markupControl.test(value)&&!hasUnsafeBuddyOutput(value)&&assessBuddySafety(value).action==='allow'&&assessSafety(value).action==='allow';
@@ -41,13 +41,13 @@ function makeRequest(fetcher,signal,reserve){
  const deadline=AbortSignal.timeout(12000);
  const combined=signal?AbortSignal.any([signal,deadline]):deadline;
  let count=0;
- return async (address,accept='application/json',onIssue,maxBytes=1_250_000)=>{
+ return async (address,accept='application/json',onIssue,maxBytes=1_250_000,attemptSignal)=>{
   const url=new URL(address);
   if(url.protocol!=='https:'||!allowedHosts.has(url.hostname)||url.port||url.username||url.password||url.hash)throw Error('Unknown evidence URL');
   if(combined.aborted||++count>19)throw Error('Retrieval budget reached');
   if(reserve&&!(await reserve(url.hostname)))throw Error('Provider quota reached');
   onIssue?.();
-  const response=await fetcher(url.href,{method:'GET',headers:{Accept:accept},credentials:'omit',redirect:'manual',signal:combined});
+  const response=await fetcher(url.href,{method:'GET',headers:{Accept:accept},credentials:'omit',redirect:'manual',signal:attemptSignal?AbortSignal.any([combined,attemptSignal]):combined});
   if(!response.ok||!response.body){await response.body?.cancel();throw Error('Source unavailable');}
   const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,text='';
   try{
@@ -139,6 +139,39 @@ function matchesLandingPage(html,source,url,id=String(source.id)){
 function matchesTitle(actual,expected){
  const words=new Set(tokens(actual)),terms=tokens(expected);
  return terms.length>0&&terms.filter(t=>words.has(t)).length>=Math.ceil(terms.length*.8);
+}
+
+async function pubmedSummaries(rows,request,trace){
+ if(!rows.length)return null;
+ const ids=rows.map(row=>row.id);
+ const url=new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi');
+ url.search=new URLSearchParams({db:'pubmed',id:ids.join(','),retmode:'json',tool:'HealthBrowse'});
+ try{
+  const raw=await request(url.href,'application/json',()=>trace.push('PubMed record check for PMIDs: '+ids.join(', ')),160_000,AbortSignal.timeout(1800));
+  const {result}=JSON.parse(raw);
+  // A complete batch can explicitly omit or reject an ID. An unavailable
+  // service leaves the existing HTML verifier a share of the time budget.
+  if(!Array.isArray(result?.uids))return null;
+  return new Map(result.uids.filter(id=>ids.includes(id)).map(id=>[id,result[id]]));
+ }catch{return null;}
+}
+
+function normalizedRecordTitle(value){
+ // Preserve word order, numbers and negation. Allow common publisher
+ // typography and the final period often added by an index.
+ return clean(value).normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g,'-')
+  .replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\.$/,'').trim();
+}
+function pubmedRecordIssue(entry,row){
+ if(!entry||entry.error||entry.uid!==row.id)return 'PubMed did not confirm the requested PMID';
+ const types=Array.isArray(entry.pubtype)?entry.pubtype:[];
+ if(types.some(t=>/retract|expression of concern|published erratum|preprint/i.test(t))||
+   /^(?:retracted\b|retraction\b|withdrawn\b|expression of concern\b)/i.test(clean(entry.title))){
+  return 'PubMed flags this record as unsuitable for supporting an answer';
+ }
+ const title=normalizedRecordTitle(row.title);
+ if(!title||normalizedRecordTitle(entry.title)!==title)return 'The PubMed title did not match the indexed study';
+ return null;
 }
 
 function fullTextEligible(row){
@@ -250,19 +283,25 @@ export async function runLiteratureSearch({terms,queries=[],signal,fetcher=fetch
   const expression=(ref.id?'EXT_ID:'+ref.id:'DOI:"'+ref.doi+'"')+' AND SRC:MED';
   const rows=await query(expression);
   const record=rows.find(row=>(ref.id?row.id===ref.id:row.doi?.toLowerCase()===ref.doi)&&topicMatch(row.title+' '+clean(row.abstractText),phrases));
-  if(record){verifiedParents.set(record.id,ref.parent.id);return record;}
+  if(record){verifiedParents.set('PMID: '+record.id,'PMID: '+ref.parent.id);return record;}
   gaps.add('A cited publication in PMID: '+ref.parent.id+' could not be independently matched to an on-topic indexed record.');return null;
  }));
  // Spend the remaining URL checks on identified primary reports first.
  const selected=uniqueRows([...linked.filter(Boolean),...candidates]).slice(0,5);
  const fullTextIds=new Set(selected.filter(fullTextEligible).slice(0,2).map(row=>row.id));
+ const summaries=await pubmedSummaries(selected,request,trace);
  const records=await Promise.all(selected.map(async row=>{
   const url='https://pubmed.ncbi.nlm.nih.gov/'+row.id+'/';
   const abstractFindings=extractFindings(row.abstractText,row),tryBody=fullTextIds.has(row.id);
   if(!tryBody&&!abstractFindings.length){gaps.add('PMID: '+row.id+' supplied no qualifying outcome or clinical finding in its available abstract.');return null;}
-  try{
-   const html=await request(url,'text/html');if(!matchesLandingPage(html,row,url))throw Error();
-  }catch{gaps.add('The landing page and publication identity for PMID: '+row.id+' could not be verified.');return null;}
+  if(summaries){
+   const issue=pubmedRecordIssue(summaries.get(row.id),row);
+   if(issue){gaps.add(issue+' (PMID: '+row.id+').');return null;}
+  }else{
+   try{
+    const html=await request(url,'text/html');if(!matchesLandingPage(html,row,url))throw Error();
+   }catch{gaps.add('The landing page and publication identity for PMID: '+row.id+' could not be verified.');return null;}
+  }
   let body=null;
   if(tryBody){
    try{body=await licensedFindings(row,phrases,request)}catch{}
@@ -272,13 +311,18 @@ export async function runLiteratureSearch({terms,queries=[],signal,fetcher=fetch
   return {source_id:'PMID: '+row.id,title:clean(row.title),url,publication_year:/^(?:19|20)\d\d$/.test(row.pubYear)?Number(row.pubYear):null,
    evidence_tier:1,study_design:typesOf(row).filter(t=>/review|meta-analysis|trial|observational|cohort|case report|case-control|comparative study|guideline|consensus|validation study/i.test(t)),
    publication_types:typesOf(row),publisher:clean(row.journalInfo?.journal?.title)||'PubMed',
-   ...(body||{abstract_only:true,extracted_findings:abstractFindings}),
-   ...(verifiedParents.has(row.id)?{cited_by:'PMID: '+verifiedParents.get(row.id)}:{})};
+   ...(body||{abstract_only:true,extracted_findings:abstractFindings})};
  }));
  const institutional=await directTask;
  trace.push(...institutionalAttempts);
  for(const gap of institutional.gaps)gaps.add(gap);
- const combined=[...records.filter(Boolean),...institutional.sources];
+ const verified=records.filter(Boolean);
+ const verifiedIds=new Set(verified.map(record=>record.source_id));
+ for(const record of verified){
+  const parentId=verifiedParents.get(record.source_id);
+  if(verifiedIds.has(parentId))record.cited_by=parentId;
+ }
+ const combined=[...verified,...institutional.sources];
  packet.retrieved_sources=combined.sort((a,b)=>a.evidence_tier-b.evidence_tier);
  if(!combined.length)gaps.add('No sufficiently relevant source and supporting clinical passage could be verified in this search.');
  const tags=new Set(combined.flatMap(s=>s.extracted_findings.flatMap(f=>f.tags||[f.field])));

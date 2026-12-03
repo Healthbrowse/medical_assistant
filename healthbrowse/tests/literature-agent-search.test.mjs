@@ -15,6 +15,8 @@ function fixture({search,expected={},references=[],wrongTitle=false,fullText='',
  return {calls,fetcher:async(address,init)=>{
   const u=new URL(address);calls.push(u.href);
   assert.equal(init.redirect,'manual');assert.equal(init.credentials,'omit');assert.equal(init.method,'GET');
+  // The fallback fixtures model an outage of the structured PubMed service.
+  if(u.hostname==='eutils.ncbi.nlm.nih.gov')return new Response('',{status:503});
   if(u.hostname==='pubmed.ncbi.nlm.nih.gov'){
    const p=expected[u.pathname.split('/')[1]];return new Response(p?landing(wrongTitle?{...p,title:'Unrelated landing page'}:p):'<title>Not found</title>',{status:p?200:404});
   }
