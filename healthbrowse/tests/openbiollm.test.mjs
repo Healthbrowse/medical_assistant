@@ -139,7 +139,7 @@ test('compact prompt retains whole passages and original IDs within the deployed
  const prompt=openBioPrompt([{}, {content:JSON.stringify(data)}],testSchema);
  assert.ok(Buffer.byteLength(prompt)<=3600);assert.ok(prompt.includes(passage.text));
  assert.doesNotMatch(prompt,/S0|CONFIDENTIAL/);
- assert.throws(()=>openBioPrompt([{}, {content:JSON.stringify({question:'q',claims:[],sources:data.evidence})}],testSchema),/provider_output_invalid/);
+ assert.throws(()=>openBioPrompt([{}, {content:JSON.stringify({question:'q',claims:[],sources:data.evidence})}],testSchema),{code:'provider_output_invalid',failureStage:'prompt_packet'});
 });
 
 test('adapter parses split SSE frames and a JSON code fence without accepting partial output',async t=>{
@@ -152,13 +152,20 @@ test('adapter parses split SSE frames and a JSON code fence without accepting pa
 test('malformed tickets, truncated streams, wrong schema and oversized frames fail closed',async t=>{
  let queue=[];
  t.mock.method(globalThis,'fetch',async()=>queue.shift());
- for(const stream of [new Response('event: generating\ndata: ["a"]\n\n'),eventStream('{"other":[]}'),
-   new Response('x'.repeat(65537)),eventStream('{"answer":[42]}')]){
+ for(const [stream,stage] of [
+   [new Response('event: generating\ndata: ["a"]\n\n'),'gradio_stream'],
+   [new Response('x'.repeat(65537)),'gradio_stream'],
+   [eventStream('{"answer":'),'output_json'],
+   [eventStream('{"other":[]}'),'output_validation'],
+   [eventStream('{"answer":[42]}'),'output_validation']
+ ]){
   queue=[Response.json({event_id:'ok'}),stream];
-  await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal),/provider_output_invalid/);
+  await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal),
+   {code:'provider_output_invalid',failureStage:stage});
  }
  queue=[Response.json({event_id:'../something'})];
- await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal),/provider_output_invalid/);
+ await assert.rejects(completeOpenBio(openBioEndpoint(staging),evidenceMessages,testSchema,signal),
+  {code:'provider_output_invalid',failureStage:'gradio_ticket'});
 });
 
 test('canonical public topics preserve intent and discard all auxiliary free text',()=>{
@@ -277,6 +284,7 @@ for(const outcome of ['quota','outage','invalid','timeout'])test('automatic fall
  const handle=setInterval(()=>{},1000);t.after(()=>clearInterval(handle));
  const res=await (await request({...input,browserModel:openBioModel})).json();
  assert.equal(res.model,workersModels.professional);assert.equal(res.answer.generation.model,res.model);
+ assert.equal(res.modelFallback.failureStage,outcome==='invalid'?'output_json':undefined);
  assert.deepEqual([res.modelFallback.phase,res.modelFallback.primaryModel,res.reviewModel],['generation',openBioModel,res.model]);
  assert.equal(calls.filter(c=>c.kind==='submit').length,1);
  assert.deepEqual(calls.slice(-2).map(c=>c.kind),['backup','review']);
@@ -387,6 +395,21 @@ test('a stalled support reviewer releases the request with cited excerpts and wi
  assert.equal(result.code,'model_timeout');assert.ok(result.answer.blocks.length);
  assert.equal(result.answer.generation,undefined);
 });
+test('malformed Space output identifies the decoder stage with and without a backup',async t=>{
+ const {request,env}=gateway(t,{outcome:'invalid'});
+ const client=await requestSynthesis({topic:input.topic,role:input.role,researchModel:openBioModel},input.question,{
+  mode:'chat',buddyModel:openBioModel,tokenProvider:async()=>'synthetic-session-123',
+  fetcher:(_url,options)=>request(JSON.parse(options.body))
+ });
+ assert.equal(client.modelFallback.failureStage,'output_json');
+ assert.match(client.answer.routingNotice,/model returned unreadable JSON/);
+ delete env.AI;
+ const result=await (await request(input)).json();
+ assert.equal(result.status,'sourced');
+ assert.deepEqual(result.modelFailure,{phase:'generation',model:openBioModel,code:'provider_output_invalid',failureStage:'output_json'});
+ assert.equal(result.answer.generation,undefined);
+});
+
 test('a stalled Space without a backup stops at the primary deadline',async t=>{
  shortenDeadline(t,researchTimeouts.space);
  const {request,env,calls}=gateway(t,{outcome:'event-stall'});delete env.AI;

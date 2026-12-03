@@ -22,13 +22,13 @@ export class CompletionError extends Error {
 }
 function invalidOutput(){throw new CompletionError('provider_output_invalid');}
 function refused(){throw new CompletionError('provider_refusal');}
-function validateFinal(value,schema){
+function validateFinal(value,schema,rejectInvalid){
  if(!matchesSchema(value,schema) ||
-    /<\s*\/?\s*(?:think|thinking|reasoning|analysis)\b/i.test(JSON.stringify(value)))invalidOutput();
+    /<\s*\/?\s*(?:think|thinking|reasoning|analysis)\b/i.test(JSON.stringify(value)))rejectInvalid('output_validation');
  return value;
 }
 // Read only final output. A refusal, filter or unexpected model is terminal.
-export function readDeepSeekResult(data,model,schema){
+export function readDeepSeekResult(data,model,schema,rejectInvalid=invalidOutput){
  const choice=data?.choices?.[0],message=choice?.message;
  const native=model.startsWith('@cf/') && data && !Object.hasOwn(data,'choices') && Object.hasOwn(data,'response');
  const finish=native?data.finish_reason:choice?.finish_reason;
@@ -39,22 +39,22 @@ export function readDeepSeekResult(data,model,schema){
  let content=native?data.response:message?.content;
  if(native && content && typeof content==='object'){
   if(content.refusal)refused();
-  return validateFinal(content,schema);
+  return validateFinal(content,schema,rejectInvalid);
  }
- if(typeof content!=='string')invalidOutput();
+ if(typeof content!=='string')rejectInvalid('output_validation');
  content=content.trim();
  if(/^<think>/i.test(content)){
   const end=content.toLowerCase().indexOf('</think>');
-  if(end<0)invalidOutput();
+  if(end<0)rejectInvalid('output_validation');
   content=content.slice(end+8).trim();
  }
  content=content.replace(/^`{3}(?:json)?\s*/i,'').replace(/\s*`{3}$/,'');
  // Plain prose may itself be a refusal. Retry only a recognizable format failure.
  if(content && !content.startsWith('{') && !content.startsWith('['))throw new CompletionError('provider_output_unexpected');
  let result;
- try{result=JSON.parse(content);}catch{invalidOutput();}
+ try{result=JSON.parse(content);}catch{rejectInvalid('output_json');}
  if(result?.refusal)refused();
- return validateFinal(result,schema);
+ return validateFinal(result,schema,rejectInvalid);
 }
 export function deepseekPayload(model,messages,maxTokens,schema){
  // The inference providers support standard chat completions. Communicate the

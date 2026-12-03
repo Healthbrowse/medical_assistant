@@ -57,6 +57,7 @@ export async function withModelFallback(primary, backup, signal, primaryMs, run,
    const canRetryMismatch = error.code === 'provider_model_mismatch' && backup.sameCheckpointAs === primary.model;
    if (!canRetryMismatch && !['provider_output_invalid','provider_output_truncated'].includes(error.code)) throw error;
    failure = {reason:error.code};
+   if (error.failureStage) failure.failureStage = error.failureStage;
   } else if (timer.aborted || error.name === 'TimeoutError') {
    failure = {reason:'timeout'};
   } else if (error instanceof TypeError) {
