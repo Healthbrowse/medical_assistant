@@ -31,6 +31,7 @@ def check_layout(browser, service, width):
     errors = []
     try:
         qa.wire_context(context, service, "flash", [])
+        context.route("**/api/me/desk-agreement", lambda route: route.fulfill(json={"accepted": True}))
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         enter_desk(page)
@@ -103,6 +104,25 @@ def check_layout(browser, service, width):
         expect(page.locator("#query")).to_have_value("")
         expect(page.locator("#card .cardhead")).to_contain_text("diabetes", ignore_case=True)
         expect(page.locator("#card .suggested-articles")).to_be_visible()
+        actions = page.get_by_role("group", name="Save this topic")
+        controls = actions.locator("button,a")
+        expect(controls).to_have_count(3)
+        boxes = controls.evaluate_all("""items => items.map(el => {
+            const r = el.getBoundingClientRect();
+            return {left: r.left, right: r.right, middle: (r.top + r.bottom) / 2, height: r.height};
+        })""")
+        assert all(b["height"] >= 44 and b["left"] >= 0 and b["right"] <= width for b in boxes), boxes
+        if width == 1440:
+            assert max(b["middle"] for b in boxes) - min(b["middle"] for b in boxes) <= 1, boxes
+        guide = page.locator("#card .topic-source-guide")
+        summary = guide.locator("summary")
+        summary.focus()
+        summary.press("Enter")
+        expect(guide.locator("li a")).to_have_count(10)
+        expect(guide.locator("li a").first).to_be_visible()
+        expect(summary).to_contain_text("10 organizations")
+        summary.press("Space")
+        expect(guide.locator("li a").first).to_be_hidden()
         page.wait_for_function("""() => {
             const answer = document.querySelector('#card .cardhead')?.getBoundingClientRect();
             const links = document.querySelector('#card .suggested-articles')?.getBoundingClientRect();
@@ -123,6 +143,15 @@ def check_saved_and_consent(browser, service):
     context = browser.new_context(service_workers="block")
     try:
         qa.wire_context(context, service, "flash", [])
+        agreements = {}
+
+        def agreement_api(route):
+            session = route.request.headers["authorization"]
+            if route.request.method == "POST":
+                agreements[session] = route.request.post_data_json
+            route.fulfill(json=agreements.get(session, {"accepted": False}))
+
+        context.route("**/api/me/desk-agreement", agreement_api)
 
         def saved_api(route):
             req = route.request
@@ -139,6 +168,7 @@ def check_saved_and_consent(browser, service):
         page.get_by_role("button", name="Type 2 diabetes", exact=True).click()
         page.get_by_role("button", name="Add to favourites", exact=True).click()
         expect(page.get_by_role("button", name="Added to favourites")).to_be_disabled()
+        expect(page.get_by_role("group", name="Save this topic").get_by_role("status")).to_have_text("Favourite saved.")
         page.get_by_role("link", name="View saved items").click()
         expect(page.locator("#savedItems")).to_contain_text("favourite")
         assert len(saved) == 1
@@ -156,7 +186,8 @@ def check_saved_and_consent(browser, service):
 
         # The next account in the same browser must accept its own agreement.
         context.route("**/supabase-client.js", lambda route: route.fulfill(
-            content_type="text/javascript", body=qa.SESSION_JS.replace("11111111", "22222222")))
+            content_type="text/javascript", body=qa.SESSION_JS.replace("11111111", "22222222")
+            .replace("fixture-session-only", "other-fixture-session")))
         page.reload()
         expect(page.locator("#welcome")).to_be_visible()
     finally:
