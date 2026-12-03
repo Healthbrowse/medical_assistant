@@ -19,6 +19,28 @@ def check_clinician_decks(browser, service, width, generated):
         context.route("**/api/me/desk-agreement", lambda r: r.fulfill(json={"accepted": True}))
         context.route("**/api/me/clinician-access", lambda r: r.fulfill(json={"status": "approved"}))
         requests = []
+        feedback_requests = []
+
+        def feedback(route):
+            payload = route.request.post_data_json
+            feedback_requests.append(payload)
+            route.fulfill(status=201, json={"requestId": payload["requestId"]})
+
+        context.route("**/api/feedback", feedback)
+
+        def rate(surface, score):
+            form = surface.locator(".clinical-feedback")
+            expect(form).to_have_count(1)
+            assert surface.evaluate("""el => Boolean(el.querySelector('.clinical-feedback')
+                .compareDocumentPosition(el.querySelector('.clinical-report')) & Node.DOCUMENT_POSITION_FOLLOWING)""")
+            form.locator("summary").click()
+            form.get_by_role("combobox").select_option(score)
+            form.get_by_role("button", name="Submit feedback").click()
+            expect(form.get_by_role("status")).to_contain_text("Feedback received for review")
+            sent = feedback_requests[-1]
+            assert set(sent) == {"message", "category", "requestId"}
+            assert score + "/5" in sent["message"] and "Asthma" not in sent["message"]
+            assert ("Model: " + (model if generated else "unavailable")) in sent["message"]
 
         def answer(route):
             request = route.request.post_data_json
@@ -29,6 +51,7 @@ def check_clinician_decks(browser, service, width, generated):
             result = {"blocks": [block], "citations": [source]}
             decks = []
             if generated:
+                result["clinicalInteraction"] = {"promptVersion": "clinician-fixture"}
                 result["generation"] = {"model": model, "label": "AI explanation"}
                 if request["mode"] == "chat" and request["deck"] == 0:
                     decks = [{"deck": n, "title": f"Fixture deck {n}", "blocks": [block] if n == 1 else []}
@@ -43,6 +66,10 @@ def check_clinician_decks(browser, service, width, generated):
         page.locator("#query").fill("What is asthma?")
         page.locator("#searchSubmit").click()
         expect(page.locator("#card .clinical-report")).to_be_visible()
+        card = page.locator("#card")
+        expect(card.locator(".buddy-deck")).to_have_count(0)
+        expect(card.get_by_role("button", name="View six decks")).to_have_count(0)
+        rate(card, "4")
         page.locator("#buddyLauncher").click()
         page.locator("#buddyModel").select_option(model)
         entry = page.locator("#question")
@@ -53,6 +80,11 @@ def check_clinician_decks(browser, service, width, generated):
         expect(entry).to_be_enabled()
         assert requests[-1]["mode"] == "chat" and requests[-1]["deck"] == 0, requests[-1]
         expect(latest.locator(".clinical-report")).to_be_visible()
+        rate(latest, "5")
+        assert len(feedback_requests) == 2
+        page.locator("#buddyClose").click()
+        page.locator("#buddyLauncher").click()
+        expect(latest.get_by_role("button", name="Feedback submitted")).to_be_disabled()
         jump = latest.get_by_role("button", name="View six decks", exact=True)
         expect(jump).to_be_visible()
         jump.click()
@@ -71,18 +103,14 @@ def check_clinician_decks(browser, service, width, generated):
         assert requests[-1]["mode"] == "chat" and requests[-1]["deck"] > 0, requests[-1]
         expect(page.locator("#thread .turn").last.locator(".buddy-deck")).to_have_count(0)
         page.locator("#buddyClose").click()
-        cards = page.locator("#card .buddy-deck")
-        expect(cards).to_have_count(6)
-        page.locator("#card").get_by_role("button", name="View six decks", exact=True).click()
-        expect(cards.first.locator(":scope > summary")).to_be_focused()
-        expect(cards.first.locator(":scope > summary")).to_be_in_viewport()
-        expect(cards.first.locator(":scope > summary")).to_be_visible()
-        expect(page.locator("#card .buddy-decks .inline-citations a").first).to_be_visible()
-        assert cards.first.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        expect(card.locator(".buddy-deck")).to_have_count(0)
         page.locator("#query").fill("What are the symptoms of asthma?")
         page.locator("#searchSubmit").click()
         expect(page.locator("#card .answer-question")).to_contain_text("symptoms")
-        expect(cards).to_have_count(0)
+        expect(card.locator(".buddy-deck")).to_have_count(0)
+        expect(card.locator(".clinical-feedback summary")).to_be_visible()
+        page.get_by_role("radio", name="General", exact=True).check()
+        expect(card.locator(".clinical-feedback, .buddy-deck")).to_have_count(0)
     finally:
         context.close()
 

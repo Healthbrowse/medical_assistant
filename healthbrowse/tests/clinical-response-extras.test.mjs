@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clinicalFeedbackTags,clinicalReadingSources,clinicalFeedbackPayload,renderClinicalResponseExtras} from '../dist/clinical-response-extras.js';
+import {clinicalFeedbackTags,clinicalReadingSources,clinicalFeedbackPayload,renderClinicalFeedback,renderClinicalResponseExtras} from '../dist/clinical-response-extras.js';
 import {renderClinicalSynthesis} from '../dist/answer-view.js';
 
 const first={id:'S1',title:'Verified guideline excerpt',url:'https://example.org/guideline',sourceType:'clinical guideline',date:'2024; retrieved 2026-11-28'};
@@ -56,12 +56,27 @@ test('full clinical renderer adds extras only with interaction metadata and acce
  assert(parent.all('h3').some(node=>node.textContent==='Matching clinical sources'));
  assert.match(text(parent),/No suitable verified visual/);
  assert.match(text(parent),/supporting sources together/);
- assert.equal(parent.all('input').length,clinicalFeedbackTags.length);
+ assert.equal(parent.all('form').length,0);
  const legacy=new Node('main');renderClinicalSynthesis(legacy,{blocks:answer.blocks});
  assert.equal(legacy.all('form').length,0);
  assert.equal(renderClinicalResponseExtras(new Node('main'),{...answer,safety:{category:'emergency'}}),false);
  assert.equal(renderClinicalResponseExtras(new Node('main'),{...answer,clarification:{text:'Role?'}}),false);
  assert.equal(renderClinicalResponseExtras(new Node('main'),{...answer,blocks:[{text:'Uncited assertion.'}]}),false);
+});
+
+test('rating needs cited clinical content, including deck-only reports, and works without prompt metadata',t=>{
+ const parent=dom(t);
+ const deckOnly={blocks:[],buddyDecks:[{deck:1,blocks:answer.blocks}]};
+ renderClinicalFeedback(parent,deckOnly);
+ assert.equal(parent.all('input').length,clinicalFeedbackTags.length);
+ const again=new Node('main');
+ renderClinicalFeedback(again,deckOnly);
+ assert.equal(again.all('form')[0],parent.all('form')[0]);
+ for(const ineligible of [{...answer,safety:{}},{...answer,clarification:{}},{blocks:[{text:'Uncited.'}]},{buddyDecks:[{blocks:[]}]}]){
+  const empty=new Node('main');
+  renderClinicalFeedback(empty,ineligible);
+  assert.equal(empty.all('form').length,0);
+ }
 });
 
 test('visuals use the existing attributed asset validator and reject arbitrary embedded images',t=>{
@@ -95,7 +110,7 @@ test('feedback contains only explicit ratings, known tags, note and bounded vers
 
 test('feedback is never submitted on rendering; explicit submission checks receipt and reuses ID on retry',async t=>{
  const parent=dom(t),calls=[];let nextId=0;
- renderClinicalResponseExtras(parent,answer,{makeId:()=>`request-${++nextId}`,request:async(path,options)=>{
+ renderClinicalFeedback(parent,{...answer},{makeId:()=>`request-${++nextId}`,request:async(path,options)=>{
   calls.push({path,...options});if(calls.length===1)throw Error('Temporary service failure');
   return {feedback:{id:'saved-feedback'}};
  }});
@@ -119,7 +134,7 @@ test('feedback is never submitted on rendering; explicit submission checks recei
 
 test('an unconfirmed feedback result is not reported as a successful save',async t=>{
  const parent=dom(t);
- renderClinicalResponseExtras(parent,answer,{makeId:()=> 'request-1',request:async()=>({})});
+ renderClinicalFeedback(parent,{...answer},{makeId:()=> 'request-1',request:async()=>({})});
  parent.all('select')[0].value='3';
  await parent.all('form')[0].onsubmit({preventDefault(){}});
  assert.match(text(parent),/receipt could not be confirmed/);
