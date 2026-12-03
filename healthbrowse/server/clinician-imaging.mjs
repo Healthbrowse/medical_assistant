@@ -4,7 +4,7 @@ import {openBioEnabled,openBioModel} from './openbiollm.mjs';
 import {researchAgreementVersion} from '../dist/agreement-version.js';
 import {imagingSources} from './imaging-sources.mjs';
 import {modelAPI} from './model-api.mjs';
-import {b64,encrypt,readLimited,privateService,privateReply,reject} from './private-research.mjs';
+import {b64,encrypt,readLimited,privateService,privateUploadsAvailable,privateReply,reject} from './private-research.mjs';
 
 const allowed=new Set(['application/dicom','application/nifti','application/zip','image/jpeg','image/png','application/pdf']);
 const verified=`SELECT registration,authority,status,revision FROM hb_clinician_access WHERE issuer=? AND user_id=? AND status='approved' AND registration<>'' AND authority<>''`;
@@ -33,6 +33,7 @@ export async function imagingAPI(request,env,user,assets){
   return privateReply({...explanation,...(!model.ok?{message:'The model explanation is unavailable. Public imaging references are shown below.'}:{}),imagingSources:sources});
  }
  if(path!=='/api/me/imaging')reject(404,'Unavailable.');
+ if(env.HEALTHBROWSE_ENV==='production'&&!privateUploadsAvailable(env))reject(503,'The private research service is unavailable.');
  if(request.headers.get('x-deidentified')!=='yes')reject(400,'Confirm the study has been de-identified.');
  const mime=request.headers.get('content-type'),study=request.headers.get('x-study');
  if(!allowed.has(mime))reject(415,'Unsupported imaging or report file.');

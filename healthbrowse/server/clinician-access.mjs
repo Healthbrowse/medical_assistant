@@ -3,6 +3,7 @@ import {readApplication,scanLicense,documentWrites,reviewerDocument} from './cli
 import {resolveAuthConfig} from './auth-config.mjs';
 import {clinicianReviewers} from './account-notifications.mjs';
 import {deliverNotices} from './notification-push.mjs';
+import {privateUploadsAvailable} from './private-research.mjs';
 import {openBioEnabled} from './openbiollm.mjs';
 
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
@@ -42,7 +43,7 @@ export async function hasClinicianAccess(env,user){
  return effectiveStatus(await store(env).read(user.id),user)==='approved';
 }
 
-async function currentAccess(db,user,reviewer,reviewers){
+async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable){
  let row=await db.read(user.id);
  // Import existing grants into the review roster. A local decision always wins.
  if(!row&&user.app_metadata?.healthbrowse_clinician===true){
@@ -54,7 +55,7 @@ async function currentAccess(db,user,reviewer,reviewers){
  }
  const status=effectiveStatus(row,user);
  const needsReviewer=status==='pending'&&!reviewers.some(id=>id!==user.id.toLowerCase());
- return reply({status,revision:row?.revision??0,reviewer,...(status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
+ return reply({status,revision:row?.revision??0,reviewer,...(uploadsUnavailable?{licenseUploadsAvailable:false}:{}),...(status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(!uploadsUnavailable&&row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
 }
 
 function validField(value,max){
@@ -119,8 +120,11 @@ export async function clinicianAccessAPI(request,env,user,readBody,ctx){
  const reviewers=clinicianReviewers(env);
  const reviewer=reviewers.includes(user.id.toLowerCase());
  const db=store(env,ctx);
+ const uploadsUnavailable=env.HEALTHBROWSE_ENV==='production'&&!privateUploadsAvailable(env);
+ if(uploadsUnavailable&&request.method==='POST'&&[base,base+'/license-scan'].includes(pathname))
+  return problem(503,'License uploads are unavailable until the private verification service is connected.');
  if(pathname===base){
-  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers);
+  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers,uploadsUnavailable);
   if(request.method==='POST')return apply(db,user,request,env,reviewer,reviewers);
   return problem(405,'Method not supported.');
  }

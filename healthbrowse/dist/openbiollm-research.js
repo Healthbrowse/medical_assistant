@@ -40,6 +40,7 @@ export function publicResearchInput(input,index){
  if(!q)return null;
  let topic,question;
  const deck=deckQuestions.find(item=>q===normalize(item)||(active&&q===normalize(input.topic+' '+item)));
+ const namedDecks=q.match(/^(?:(?:please )?(?:show|give|list)(?: me)? )?(?:all )?(?:six|6) decks (?:for|on|about) (.+)$/);
  const facet=q.match(facetPattern);
  const relation=q.match(/^how (?:does|do) (.+?) (affect|cause|prevent|regulate|treat|influence) (.+)$/);
  const role=q.match(/^what is the role of (.+?) in (.+)$/);
@@ -48,6 +49,7 @@ export function publicResearchInput(input,index){
  const cardiac={flow:'How does the heart pump blood?',chambers:'What are the chambers of the human heart?',valves:'What are the valves of the heart?',conditions:'What are common heart conditions?'}[heartIntent(q)];
  const method=Object.keys(imagingQuestions).find(kind=>input.question===imagingQuestions[kind]&&input.topic===imagingTopic(kind));
  if(method){topic=imagingTopic(method);question=imagingQuestions[method];}
+ else if(namedDecks){topic=label(namedDecks[1]);question='What is '+topic+'?';}
  else if(cardiac){topic='Heart';question=cardiac;}
  else if(deck&&active){topic=active;question=topic+' — '+deck;}
  else if(relation||role){

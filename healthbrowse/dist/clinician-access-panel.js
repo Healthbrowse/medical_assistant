@@ -28,8 +28,11 @@ export function loadClinicianPanel(host,enabled,userId){
   try{
    const state=await accountRequest(base);
    if(!root.isConnected)return;
-   notice.textContent=state.reviewerSetupRequired?'Your request is saved. A staging administrator needs to designate another account to review it.':messages[state.status];
-   if(['none','denied','revoked'].includes(state.status)||state.needsImagingCredentials){
+   notice.textContent=state.reviewerSetupRequired?'Your request is saved. A HealthBrowse administrator needs to designate another account to review it.':messages[state.status];
+   const canApply=['none','denied','revoked'].includes(state.status)||state.needsImagingCredentials;
+   if(canApply&&state.licenseUploadsAvailable===false){
+    own.append(node('p','License uploads are temporarily unavailable. Applications will open when the private verification service is connected.'));
+   }else if(canApply){
     const form=node('form');
     if(state.needsImagingCredentials)form.append(node('p','To add private imaging to your existing grant, submit your license for review. Submitting pauses clinician research access until a reviewer approves your credentials.'));
     form.append(node('p','Use the details on your public professional register. These are visible to HealthBrowse reviewers. Do not enter patient information.'));

@@ -1,6 +1,6 @@
 import {openBioEnabled,openBioModel} from './openbiollm.mjs';
 import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
-import {isStagingWorkspace} from './staging-schema.mjs';
+import {accountNotificationsEnabled} from './account-notifications.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
 
 export function buddyModelNames(env){
@@ -21,5 +21,5 @@ export function buddyModelNames(env){
 // Reject accidentally supplied secret/service-role keys before returning any browser config.
 export function browserConfig(env){
   const {url,key,authConfig}=resolveAuthConfig(env);
-  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(env.DB&&isStagingWorkspace(env)?{accountNotifications:true}:{}),...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
+  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(accountNotificationsEnabled(env)?{accountNotifications:true}:{}),...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
 }

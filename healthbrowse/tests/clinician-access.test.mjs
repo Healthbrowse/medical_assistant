@@ -95,6 +95,12 @@ test('shared Supabase legacy grants, local overrides and Auth project isolation'
  assert.equal((await state('applicant')).status,'none');
  assert.equal(await eligible('applicant'),false);
  env.HEALTHBROWSE_ENV='production';
+ assert.equal(await eligible('applicant'),false);
+ assert.equal((await state('applicant')).licenseUploadsAvailable,false);
+ assert.equal((await call('applicant','',details)).status,503);
+ assert.equal((await call('applicant','/reviews')).status,403);
+ assert.equal((await call('reviewer','/reviews')).status,200);
+ env.OPENBIOLLM_ENABLED='false';
  assert.equal(await eligible('legacy'),false);
  assert.equal((await call('applicant')).status,404);
  assert.equal((await call('reviewer','/reviews')).status,404);
