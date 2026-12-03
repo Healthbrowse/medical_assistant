@@ -12,9 +12,10 @@ let current;
 document.addEventListener('healthbrowse-session-cleared',()=>{current=null});
 export function saveControls(topic){
   if(current?.topic===topic)return current.group;
-  const group=document.createElement('div');group.className='guide-actions';
+  const group=document.createElement('div');group.className='guide-actions topic-save-actions';
+  group.setAttribute('role','group');group.setAttribute('aria-label','Save this topic');
   current={topic,group};
-  const notice=document.createElement('span');notice.setAttribute('role','status');notice.className='meta';
+  const notice=document.createElement('span');notice.setAttribute('role','status');notice.className='topic-save-status';
   const savedLink=document.createElement('a');savedLink.href='/account.html#saved';savedLink.textContent='View saved items';
   const buttons=new Map();
   function markSaved(kind){
@@ -36,7 +37,7 @@ export function saveControls(topic){
     };
     group.append(button);
   }
-  group.append(notice,savedLink);
+  group.append(savedLink,notice);
   accountRequest('/api/me/saved?'+new URLSearchParams({topic})).then(({items})=>{
     for(const item of items||[])if(item.topic===topic&&!item.url)markSaved(item.kind);
   }).catch(()=>{}); // Saving still works if the initial status read fails.
