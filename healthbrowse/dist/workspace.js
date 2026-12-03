@@ -11,6 +11,7 @@ import {auditBrowserAnswer,generalBuddyAnswer} from './buddy-audit.js';
 import {screenGeneralQuery,classifyResponseMode} from './response-mode.js';
 import {clarifyQuery,renderClarification,retrievalTerms,usesActiveTopic,isMedicalSectionFollowUp} from './query-understanding.js';
 import {withAudienceDisclaimer} from './medical-contract.js';
+import {renderClinicalFeedback} from './clinical-response-extras.js';
 import {notifySafety} from './safety-notification.js';
 import {safetyAnswer} from './safety-policy.js';
 import {buddyHelpAnswer} from './buddy-policy.js';
@@ -114,6 +115,9 @@ export function setupCopilot(browserContext,actions={}){
   $('thread').replaceChildren();
   for(const t of history){const turn=node('div','');turn.className='turn';const question=node('p',t.question);question.className='buddy-user-message';question.setAttribute('aria-label','You');const response=node('div','');response.className='buddy-response';const author=node('span','Buddy');author.className='buddy-message-author';response.append(author);turn.append(question,response);
    const renderTurn=t.clinicalSynthesis?renderClinicalSynthesis:renderAnswer;
+   if(readingProfile(c.role).index===1&&(t.clinicalSynthesis||t.buddyDecks)&&(!busy||t!==history.at(-1))){
+    renderClinicalFeedback(response,t);
+   }
    renderTurn(response,{...t,blocks:t.blocks||[],style:t.style||''},renderCheck,t===history.at(-1)&&!busy?()=>{history=history.filter(item=>item!==t);publicTurns=publicTurns.filter(item=>item!==t);void ask(t.question,true,t.buddyDecks?0:t.deck)}:undefined);
    if(t.buddyDecks){
     // Enrichment updates a turn in place while the reader may have a deck open.
