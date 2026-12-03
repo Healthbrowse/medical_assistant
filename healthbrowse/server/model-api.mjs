@@ -442,6 +442,7 @@ export async function modelAPI(request,env,assets){
   if(modelStage && request.signal?.aborted)return reply({status:'unavailable',code:'request_cancelled',error:'The request was cancelled.'},499);
   if(modelStage && error.name==='TimeoutError')
    error=new Failure(503,'model_timeout',phase==='support_review'?'Source review timed out. Showing cited source passages.':'Answer generation timed out. Showing cited source passages.');
+  const failureStage=error instanceof CompletionError?error.failureStage:undefined;
   if(modelStage && error instanceof CompletionError){
    const messages={
     provider_refusal:'The model declined this request.',
@@ -455,6 +456,7 @@ export async function modelAPI(request,env,assets){
   if(modelStage && attemptedModel){
    // Include only known route identifiers and stable error codes in diagnostics.
    routing.modelFailure={phase,model:attemptedModel,code:error instanceof Failure?error.code:'model_unavailable'};
+   if(failureStage)routing.modelFailure.failureStage=failureStage;
    console.warn(JSON.stringify({event:'ai_completion_failed',...routing.modelFailure}));
   }
   // Never log questions, tokens, provider bodies, identities or error messages.

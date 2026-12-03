@@ -22,7 +22,11 @@ export function openBioEndpoint(env){
  return {protocol:openBioProtocol,model:openBioModel,key:env.HB_API_KEY};
 }
 
-const invalid=()=>{throw new CompletionError('provider_output_invalid')};
+function invalid(failureStage){
+ const error=new CompletionError('provider_output_invalid');
+ error.failureStage=failureStage;
+ throw error;
+}
 const bytes=new TextEncoder();
 // Llama 3 byte-level tokenization uses at most one token per UTF-8 byte.
 // 3,600 bytes leaves room for the Space's fixed system message and role headers.
@@ -45,10 +49,10 @@ export function openBioPrompt(messages,schema){
   packet.passages.push(passage);
   if(bytes.encode(encode()).length>3600){
    packet.passages.pop();
-   if(review)invalid();
+   if(review)invalid('prompt_packet');
   }
  }
- if(!packet.passages.length||bytes.encode(encode()).length>3600)invalid();
+ if(!packet.passages.length||bytes.encode(encode()).length>3600)invalid('prompt_packet');
  return encode();
 }
 
@@ -56,14 +60,14 @@ export function openBioPrompt(messages,schema){
 // bound memory across the whole stream, and release the connection on completion.
 async function readEvents(response,signal){
  const reader=response.body?.getReader();
- if(!reader)invalid();
+ if(!reader)invalid('gradio_stream');
  let buffer='',size=0;
  const decoder=new TextDecoder();
  try{
   for(;;){
    signal.throwIfAborted();
    const {value,done}=await abortable(reader.read(),signal);
-   if(!done && (size+=value.byteLength)>65536)invalid();
+   if(!done && (size+=value.byteLength)>65536)invalid('gradio_stream');
    buffer+=done?decoder.decode():decoder.decode(value,{stream:true});
    let boundary;
    while((boundary=/\r?\n\r?\n/.exec(buffer))){
@@ -77,11 +81,11 @@ async function readEvents(response,signal){
      return {response:new Response(null,{status})};
     }
     if(event!=='complete')continue;
-    let values;try{values=JSON.parse(data)}catch{invalid()}
-    if(!Array.isArray(values)||values.length!==1||typeof values[0]!=='string')invalid();
+    let values;try{values=JSON.parse(data)}catch{invalid('gradio_stream')}
+    if(!Array.isArray(values)||values.length!==1||typeof values[0]!=='string')invalid('gradio_stream');
     return {content:values[0]};
    }
-   if(done)invalid();
+   if(done)invalid('gradio_stream');
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
@@ -101,18 +105,18 @@ export async function completeOpenBio(config,messages,schema,signal){
  // put it in a URL, forwarded user token, event stream request or client config.
  const submit=await fetch(generateURL,{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt,config.key]})});
  if(!submit.ok)return upstreamFailure(submit);
- const reader=submit.body?.getReader();if(!reader)invalid();
+ const reader=submit.body?.getReader();if(!reader)invalid('gradio_ticket');
  let ticket='',size=0;
  try{
   const decoder=new TextDecoder();
   for(;;){
    const {value,done}=await abortable(reader.read(),signal);if(done){ticket+=decoder.decode();break}
-   if((size+=value.byteLength)>1024)invalid();
+   if((size+=value.byteLength)>1024)invalid('gradio_ticket');
    ticket+=decoder.decode(value,{stream:true});
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
- let id;try{id=JSON.parse(ticket).event_id}catch{invalid()}
- if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))invalid();
+ let id;try{id=JSON.parse(ticket).event_id}catch{invalid('gradio_ticket')}
+ if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))invalid('gradio_ticket');
  const response=await fetch(generateURL+'/'+id,options);
  if(!response.ok)return upstreamFailure(response);
  const event=await readEvents(response,signal);
@@ -133,6 +137,6 @@ export async function completeOpenBio(config,messages,schema,signal){
    content=JSON.stringify(draft);
   }
  }
- const value=readDeepSeekResult({choices:[{message:{content}}]},config.model,schema);
+ const value=readDeepSeekResult({choices:[{message:{content}}]},config.model,schema,invalid);
  return {response:new Response(null),value};
 }
