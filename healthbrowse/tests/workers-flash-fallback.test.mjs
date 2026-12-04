@@ -76,6 +76,8 @@ test('hosted Llama uses the native token limit, JSON and only the staging Genera
  assert.equal(body.max_tokens,384);
  assert.equal(body.response_format,undefined);
  assert.match(body.messages[0].content,/Return JSON matching this schema/);
+ await runWorkersCompletion({...endpoint,jsonMode:true},[{role:'system',content:'Use evidence.'}],100,{type:'object'},new AbortController().signal);
+ assert.deepEqual(calls[1][1].response_format,{type:'json_schema',json_schema:{type:'object'}});
  for(const unavailable of [{...env,HEALTHBROWSE_ENV:'production'},{...env,AI:undefined},{...env,MODEL_DISABLED_MODELS:workersLlamaModel}]){
   assert.equal(buddyModelNames(unavailable).workersLlama,undefined);
   assert.equal(buddyEndpoint(unavailable,workersLlamaModel,'general'),null);
@@ -103,6 +105,9 @@ test('70B provenance retains the reported model and rejects substitutions or mal
  for(const model of [undefined,'@cf/meta/llama-3.3-70b-json','@cf/meta/llama-3.1-8b-instruct']){
   assert.throws(()=>readWorkersResult({...raw,model},workersLlamaModel,schema),{code:'provider_model_mismatch'});
  }
+ const jsonModel='@cf/meta/llama-3.3-70b-json';
+ assert.equal(readWorkersResult({...raw,model:jsonModel},workersLlamaModel,schema,true).servedModel,jsonModel);
+ assert.throws(()=>readWorkersResult(raw,workersLlamaModel,schema,true),{code:'provider_model_mismatch'});
  assert.throws(()=>readWorkersResult(raw,workersModels.professional,schema),{code:'provider_model_mismatch'});
  assert.throws(()=>readWorkersResult({...raw,response:{answer:42}},workersLlamaModel,schema),{code:'provider_output_invalid'});
 });

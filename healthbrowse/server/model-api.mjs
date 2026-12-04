@@ -110,7 +110,7 @@ async function requestCompletion(config,messages,signal,maxTokens,schema,validat
   const response=await runWorkersCompletion(config,messages,maxTokens,schema,signal);
   if(!response.ok)return {response};
   const data=await completionBody(response);
-  return {response,...readWorkersResult(data,config.model,schema)};
+  return {response,...readWorkersResult(data,config.model,schema,config.jsonMode)};
  }
  const localLlama=config.protocol===llamaPilotProtocol;
  if(localLlama)maxTokens=Math.min(maxTokens,384);
@@ -240,7 +240,8 @@ export async function modelAPI(request,env,assets){
    if(!safe)fail(422,'research_topic_required',researchTopicNotice);
    b=safe;
   }
-  const primary=research?openBioEndpoint(env):selectedBrowserModel||buddyEndpoint(env,b.buddyModel,route);
+  const selectedEndpoint=research?openBioEndpoint(env):selectedBrowserModel||buddyEndpoint(env,b.buddyModel,route);
+  const primary=selectedEndpoint?.model===workersLlamaModel&&b.mode==='chat'?{...selectedEndpoint,jsonMode:true}:selectedEndpoint;
   const hostedRetry=userSelected&&!research?sameModelRetryEndpoint(env,primary):null;
   const eligibleRetry=hostedRetry&&!documentMode&&!b.clinicalContext?.caseQuestion&&
    !complexClinicalQuestion(b.question)&&inputs.every(text=>inspectInput(text)==='ok');
