@@ -58,7 +58,7 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  const priority=s=>{const rank=heartSourceRank(intent,s);return rank<0?0:1000-rank;};
  const ranked=evidence.sources.filter(s=>!clinical||!containsReasoningTag(s.text)).sort((a,b)=>priority(b)-priority(a)||score(b)-score(a)||a.text.length-b.text.length);
  const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
- const sources=[],seen=new Set();let budget=briefGeneral?3200:9500;
+ const sources=[],seen=new Set();let budget=briefGeneral?2400:9500;
  // Retrieval can classify one passage under several topics. Send the passage
  // once, keeping separate publications and scope qualifiers distinct.
  for(const s of ranked){
@@ -78,7 +78,12 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  }));
  const deckClaim=object({deck:{type:'integer',enum:[1,2,3,4,5,6]},text:{type:'string'},sources:array({type:'string'})});
  const schema=object({answer:{...array(claim),maxItems:briefGeneral?2:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4},...(deckEvidence.length?{deckClaims:array(deckClaim)}:{})});
- const rules=evidence.documentMode?documentGroundingRules+' Return JSON matching the schema. Use complete sentences and supply 1–3 supporting IDs for every claim.':clinical?`${buddyPersona(input.mode,input.role)}
+ const rules=evidence.documentMode?documentGroundingRules+' Return JSON matching the schema. Use complete sentences and supply 1–3 supporting IDs for every claim.':briefGeneral?`You are Buddy, a health education assistant.
+${generationSafetyRules}
+${personalDiagnosisNotice(input.question,input.topic)?diagnosisGenerationRules:''}
+${buddySecurityRules}
+${evidence.learningMode?learningInstructions:''}
+Use only the supplied passages for medical claims. If none answers the question, return an empty answer. When the passages do answer it, write the answer directly. For a definition, choose the clearest source and paraphrase its definition in a short sentence. Preserve scope, population, timing and uncertainty. Write one or two short sentences in everyday language. Return the schema JSON, with the passage ID or IDs supporting each entire sentence in sources.`:clinical?`${buddyPersona(input.mode,input.role)}
 ${generationSafetyRules}
 ${personalDiagnosisNotice(input.question,input.topic)?diagnosisGenerationRules:''}
 ${buddySecurityRules}
@@ -101,7 +106,7 @@ Return JSON matching the schema. Use one independently supported medical point p
  const chatStyle=briefGeneral||input.mode!=='chat'?'':input.role==='Medical professional'
   ? ' Give the clinical interpretation first and address the specific decision. Use distinct cited evidence points to explain the rationale and applicable limitations. Use separate claims for the decision, its rationale, the evidence that would change it, and relevant limitations when the passages support them. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
   : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Use 3–6 distinct cited points for broad explanations when the sources cover them. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
- const deckRules=briefGeneral?' Answer the question in one or two short sentences in everyday language. Prefer a patient-education passage for a definition when available. Preserve qualifiers such as “can” or “may”. Use the passage IDs in sources.':deckEvidence.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
+ const deckRules=deckEvidence.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
  return {briefGeneral,evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules},{role:'user',content:JSON.stringify(payload)}],schema,maxTokens:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
