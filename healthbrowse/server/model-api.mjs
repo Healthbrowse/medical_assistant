@@ -345,7 +345,9 @@ export async function modelAPI(request,env,assets){
     ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?16000:primaryWait)])
     :signal;
    const draftMessages=research?[{...prepared.messages[0],content:prepared.messages[0].content+' For this public research request, write at most two short directly supported claims. Leave deckClaims empty when present.'},prepared.messages[1]]:prepared.messages;
+   const generationStarted=Date.now();
    const draft=await checkedCompletion(primary,backup,draftMessages,generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
+   const generationFinished=Date.now();
    const clinicalBrowser=!research && b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
    const check=prepareCitedReview(draft.value,prepared,b,{sentenceReferences:clinicalBrowser||Boolean(research&&(backup||alternativeReviewer))});
@@ -371,15 +373,17 @@ export async function modelAPI(request,env,assets){
      research?Math.min(check.maxTokens,512+128*check.claims.length):check.maxTokens,check.schema,userSelected,
      onReviewFallback,research?timing.firstReviewer:attemptMs);
    }
+   const measured=localLlama?{timingsMs:{retrievalAndPreparation:generationStarted-started,
+    generation:generationFinished-generationStarted,supportReview:Date.now()-generationFinished}}:{};
    phase='presentation';
    const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
    const result=presentCited(approved,prepared,b,draft.config.model);
    if((research||localLlama)&&!result.answer.generation){
     return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel:draft.config.model,
-     reviewModel:review?.config.model||null,...routing,retrieval:evidence.retrieval,
+     reviewModel:review?.config.model||null,...routing,...measured,retrieval:evidence.retrieval,
      message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});
    }
-   return reply({...result,protocol:draft.config.protocol,...routing,
+   return reply({...result,protocol:draft.config.protocol,...routing,...measured,
     ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel:review?.config.model||null}:{}),
     ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval});
   }

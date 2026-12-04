@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {modelAPI} from '../server/model-api.mjs';
+import {prepareCited,prepareCitedReview} from '../server/model-cited.mjs';
 import {browserModelRoutes,buddyEndpoint,modelEndpoint} from '../server/model-provider.mjs';
 import {buddyModelNames} from '../server/public-config.mjs';
 import {llamaPilotModel as model} from '../dist/llama-pilot.js';
@@ -31,6 +32,7 @@ test('Llama is an opt-in General choice scoped to staging and its dedicated bind
 
 test('selected General Browser and Buddy generate and review using the fixed Ollama service',async t=>{
  const calls=[];
+ let draftContext;
  let reported=model,approve=true;
  const env={...base,LLAMA_SERVICE:{async fetch(request){
   calls.push(request.url);
@@ -43,12 +45,19 @@ test('selected General Browser and Buddy generate and review using the fixed Oll
   assert.ok(body.max_tokens<=384);
   const schema=body.response_format.json_schema.schema.properties;
   if(packet.claims){
-   assert.equal(schema.checks.minItems,packet.claims.length);
+   const {task,claims,...reviewContext}=packet;
+   assert.deepEqual(reviewContext,draftContext.packet);
+   assert.equal(body.messages[0].content,draftContext.system);
+   assert.match(task,/Reject/);
+   assert.equal(schema.checks.minItems,claims.length);
    assert.equal(schema.checks.maxItems,packet.claims.length);
-   assert.deepEqual(schema.checks.items.properties.sources.items.enum,packet.sources.map(s=>s.id));
+   assert.deepEqual(schema.checks.items.properties.sources.items.enum,packet.evidence.map(s=>s.id));
    assert.deepEqual(schema.checks.items.properties.id.enum,packet.claims.map(c=>c.id));
   }else{
-   assert.equal(schema.answer.maxItems,2);
+   const {task,...context}=packet;
+   draftContext={packet:context,system:body.messages[0].content};
+   assert.equal(schema.answer.maxItems,1);
+   assert.ok(packet.evidence.length>0&&packet.evidence.length<=2);
    assert.deepEqual(schema.answer.items.properties.sources.items.enum,packet.evidence.map(s=>s.id));
    assert.equal(packet.deckEvidence,undefined);
   }
@@ -70,6 +79,7 @@ test('selected General Browser and Buddy generate and review using the fixed Oll
   let data=await run(mode);
   assert.equal(data.status,'generated',JSON.stringify([data.code,data.message]));
   assert.equal(data.model,model);assert.equal(data.reviewModel,model);
+  for(const phase of ['retrievalAndPreparation','generation','supportReview'])assert.ok(data.timingsMs[phase]>=0);
   assert.ok(data.answer.blocks.some(b=>b.references?.some(r=>r.quote&&r.url)));
   assert.equal(calls.length,2);calls.length=0;
   data=await run(mode,'Clinicians');assert.equal(data.code,mode==='chat'?'buddy_model_unavailable':'browser_model_unavailable');
@@ -80,4 +90,20 @@ test('selected General Browser and Buddy generate and review using the fixed Oll
  assert.equal(withheld.status,'sourced');assert.equal(withheld.model,null);assert.equal(withheld.draftModel,model);
  reported='llama3.2:1b';calls.length=0;
  assert.equal((await run('chat')).code,'provider_model_mismatch');assert.equal(calls.length,1);
+});
+
+test('the Llama reviewer keeps other evidence and qualifiers for a broader question',()=>{
+ const input={mode:'search',role:'General reader',topic:'Asthma',question:'What symptoms can asthma cause?'};
+ const evidence={sources:[
+  {id:'S1',text:'Asthma can cause coughing.',heading:'Asthma',scopeTerms:['asthma']},
+  {id:'S2',text:'Symptoms may vary among people with asthma.',heading:'Asthma',scopeTerms:['asthma']},
+  {id:'S3',text:'Asthma can cause shortness of breath.',heading:'Asthma',scopeTerms:['asthma']}
+ ]};
+ const prepared=prepareCited(input,evidence,{briefGeneral:true});
+ assert.equal(prepared.schema.properties.answer.maxItems,2);
+ const check=prepareCitedReview({answer:[{text:'Asthma can cause coughing.',sources:['S1']}]},prepared,input);
+ const packet=JSON.parse(check.messages[1].content);
+ assert.equal(packet.evidence.length,3);
+ assert.deepEqual(packet.evidence.find(s=>s.id==='S2').scopeTerms,['asthma']);
+ assert.equal(packet.claims.length,1);
 });
