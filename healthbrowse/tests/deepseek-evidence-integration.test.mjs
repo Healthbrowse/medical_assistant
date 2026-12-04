@@ -15,7 +15,7 @@ const outcome='The primary endpoint was study visit completion at eight weeks.';
 
 // All documents and results in this fixture are synthetic. The trace lets us
 // check what left the retrieval service, including each canonical URL lookup.
-function network(){
+function network({summaries, pageStatus=200}={}){
  const trace=[];
  async function fetcher(address,options){
   const url=new URL(address),body=options.body?JSON.parse(options.body):null;
@@ -35,7 +35,13 @@ function network(){
    const primary=url.searchParams.get('query')==='EXT_ID:401 AND SRC:MED';
    return Response.json({resultList:{result:[primary?trial:review]}});
   }
+  if(url.hostname==='eutils.ncbi.nlm.nih.gov'){
+   assert.equal(url.pathname,'/entrez/eutils/esummary.fcgi');
+   if(!summaries)return new Response('',{status:503});
+   return Response.json(summaries);
+  }
   if(url.hostname==='pubmed.ncbi.nlm.nih.gov'){
+   if(pageStatus!==200)return new Response('',{status:pageStatus});
    const row=[trial,review].find(p=>url.pathname==='/'+p.id+'/');
    assert.ok(row);
    return new Response('<head><title>'+row.title+' - PubMed</title><link rel="canonical" href="'+url.href+'"></head>');
@@ -44,6 +50,52 @@ function network(){
  }
  return {trace,fetcher};
 }
+const summaryRecord=row=>({uid:row.id,title:row.title,pubtype:row.pubTypeList.pubType});
+const batch=(tr=summaryRecord(trial),rev=summaryRecord(review))=>({
+ result:{uids:[trial.id,review.id],[trial.id]:tr,[review.id]:rev}
+});
+
+test('one PubMed summary batch supplies both verified papers to Browser and Buddy when landing pages are unavailable',async()=>{
+ for(const mode of ['search','chat']){
+  clearRetrievalCache();
+  const summaries=batch({...summaryRecord(trial),title:trial.title.toUpperCase()+'.'});
+  const {trace,fetcher}=network({summaries,pageStatus:503});
+  const evidence=await retrieveEvidence({...input,mode},null,env,undefined,fetcher,assets);
+  const packet=evidence.retrieval.evidencePacket;
+  assert.deepEqual(packet.retrieved_sources.map(s=>s.source_id).sort(),['PMID: 400','PMID: 401']);
+  const requests=trace.map(c=>new URL(c.url)).filter(url=>url.hostname==='eutils.ncbi.nlm.nih.gov');
+  assert.equal(requests.length,1);
+  assert.deepEqual(requests[0].searchParams.get('id').split(',').sort(),['400','401']);
+  assert.deepEqual([...requests[0].searchParams.keys()].sort(),['db','id','retmode','tool']);
+  assert.ok(!trace.some(c=>new URL(c.url).hostname==='pubmed.ncbi.nlm.nih.gov'));
+  assert.ok(evidence.sources.some(s=>s.text===outcome&&s.url==='https://pubmed.ncbi.nlm.nih.gov/401/'));
+ }
+});
+
+test('an explicit PubMed record conflict or missing identifier withholds only that paper, even if its landing page would pass',async()=>{
+ for(const bad of [{...summaryRecord(trial),uid:'402'},{...summaryRecord(trial),title:'Outcomes in asthma trials: a nonrandomized trial'},
+   {...summaryRecord(trial),pubtype:['Retracted Publication']},{...summaryRecord(trial),pubtype:['Expression of Concern']},
+   {error:'cannot get document summary'},null]){
+  clearRetrievalCache();
+  const response=batch(bad);
+  if(bad===null){response.result.uids=[review.id];delete response.result[trial.id];}
+  const {trace,fetcher}=network({summaries:response});
+  const evidence=await retrieveEvidence(input,null,env,undefined,fetcher,assets);
+  assert.deepEqual(evidence.retrieval.evidencePacket.retrieved_sources.map(s=>s.source_id),['PMID: 400']);
+  assert.ok(evidence.retrieval.evidencePacket.evidence_gaps.some(g=>g.includes('401')));
+  assert.ok(!evidence.sources.some(s=>s.text===outcome));
+  assert.ok(!trace.some(c=>new URL(c.url).hostname==='pubmed.ncbi.nlm.nih.gov'));
+ }
+});
+
+test('a verified trial keeps its own findings without attributing them to an unverified review',async()=>{
+ clearRetrievalCache();
+ const {fetcher}=network({summaries:batch(summaryRecord(trial),{...summaryRecord(review),pubtype:['Retracted Publication']})});
+ const packet=await retrieveLiteraturePacket(input,env,undefined,fetcher,assets);
+ assert.deepEqual(packet.retrieved_sources.map(s=>s.source_id),['PMID: 401']);
+ assert.equal(packet.retrieved_sources[0].cited_by,undefined);
+ assert.ok(packet.retrieved_sources[0].extracted_findings.some(f=>f.text===outcome));
+});
 test('V3.2 plan, indexed primary follow-up, and matching PubMed pages supply traceable passages to synthesis',async()=>{
  clearRetrievalCache();
  const {trace,fetcher}=network();

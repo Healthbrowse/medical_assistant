@@ -1,5 +1,6 @@
 // Presentation only: existing chat, source verification and account handlers retain ownership.
 import {researchOptionElement} from './clinician-model-option.js';
+import {llamaPilotModel,llamaPilotLabel} from './llama-pilot.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const $=id=>document.getElementById(id);
 const paths = {
@@ -81,13 +82,14 @@ export function setupBuddyLayout(modelNames){
   for(const option of options)option.remove();
   options=[
    ['sarvam',modelNames?.sarvam?.[route]],
+   [llamaPilotModel,modelNames?.llamaPilot?.[route]],
    ['meditron-apertus',modelNames?.['meditron-apertus']?.[route]],
    ['meditron-eurollm',modelNames?.['meditron-eurollm']?.[route]],
    ...[...new Set(Object.values(modelNames?.workers||{}))].map(id=>[id,id]),
    ['deepseek',modelNames?.[route]],
    ['groq',modelNames?.groq]
   ].filter(([,id])=>typeof id==='string'&&id.trim()).map(([value,id])=>{
-   const option=el('option',id+(value==='sarvam'?' · Sarvam':''));option.value=value;return option;
+   const option=el('option',value===llamaPilotModel?llamaPilotLabel:id+(value==='sarvam'?' · Sarvam':''));option.value=value;return option;
   });
   if(route==='professional'&&researchOption)options.unshift(researchOptionElement(researchOption));
   model.disabled=!options.some(option=>!option.disabled);
@@ -99,7 +101,7 @@ export function setupBuddyLayout(modelNames){
   }
   model.append(...options);
   const researchDefault=route==='professional'&&researchOption?.access==='verified'&&researchOption.id;
-  const rolePin=pinned===researchOption?.id&&!researchDefault?'':pinned;
+  const rolePin=(pinned===researchOption?.id&&!researchDefault)||(pinned===llamaPilotModel&&!modelNames?.llamaPilot?.[route])?'':pinned;
   const preferred=researchDefault|| (modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred);
   if(rolePin && !options.some(option=>option.value===rolePin)){
    const unavailable=el('option',pinned+' · unavailable');unavailable.value=pinned;

@@ -37,7 +37,7 @@ test('Qwen is offered for staging Browser and Buddy while production keeps both 
  }
 });
 
-test('only the staging branch Preview can select Qwen in Browser and Buddy',async()=>{
+test('only the staging branch Preview can select the Qwen and Llama pilots in Browser and Buddy',async()=>{
  const {build}=await import('esbuild');
  for(const branch of ['staging','feature/synthetic-research','main','']){
   const {outputFiles}=await build({
@@ -47,8 +47,10 @@ test('only the staging branch Preview can select Qwen in Browser and Buddy',asyn
    bundle:true,format:'esm',write:false
   });
   const gateway=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
-  const env={...config.previews.vars,AI,SARVAM_API_KEY:'synthetic-fixture-only'};
+  const env={...config.previews.vars,AI,LLAMA_SERVICE:{fetch(){}},SARVAM_API_KEY:'synthetic-fixture-only'};
   const isStaging=branch==='staging';
+  assert.equal(gateway.browserModelRoutes(env).has('llama3.2:3b'),isStaging,branch);
+  assert.equal(Boolean(gateway.buddyEndpoint(env,'llama3.2:3b','general')),isStaging,branch);
   assert.equal(gateway.browserModelRoutes(env).has(workersModels.professional),isStaging,branch);
   assert.equal(gateway.buddyModelRoutes(env,'professional').has('workers-ai'),isStaging,branch);
   assert.equal(gateway.buddyEndpoint(env,workersModels.professional,'general')?.model,

@@ -223,3 +223,17 @@ test('research pickers follow the authenticated access decision and fail closed'
  assert.equal((await clinicianModelOption(id,()=>{throw Error('offline')})).access,'unknown');
  assert.equal(await clinicianModelOption(null,()=>assert.fail('unexpected request')),null);
 });
+
+test('the pinned local Llama baseline is selectable only in General mode',t=>{
+ const {form}=fixture(t);
+ const names={preferred:'sarvam',sarvam:{general:'flash',professional:'flash'},
+  llamaPilot:{general:'llama3.2:3b',professional:null}};
+ const layout=setupBuddyLayout(names),select=form.querySelector('#buddyModel');
+ assert.equal(select.value,'sarvam');
+ select.value='llama3.2:3b';select.dispatchEvent({type:'change'});
+ assert.equal(select.title,'Llama 3.2 3B · staging baseline');
+ layout.setModelRole('Medical professional');
+ assert.deepEqual(select.children.map(option=>option.value),['sarvam']);
+ assert.equal(select.value,'sarvam');
+ layout.setModelRole('General reader');assert.equal(select.value,'llama3.2:3b');
+});
