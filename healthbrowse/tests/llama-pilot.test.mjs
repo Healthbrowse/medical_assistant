@@ -30,11 +30,29 @@ test('Llama is an opt-in General choice scoped to staging and its dedicated bind
  }
 });
 
-test('selected General Browser and Buddy generate and review using the fixed Ollama service',async t=>{
+test('production offers General users only the dedicated production Ollama binding',()=>{
+ const production={fetch(){}},staging={fetch(){}};
+ const env={...base,HEALTHBROWSE_ENV:'production',PRODUCTION_LLAMA_SERVICE:production,LLAMA_SERVICE:staging};
+ assert.equal(buddyEndpoint(env,model,'general').service,production);
+ assert.equal(browserModelRoutes(env).get(model).service,production);
+ assert.deepEqual(buddyModelNames(env).llamaPilot,{general:model,professional:null,label:'Llama 3.2 3B'});
+ assert.equal(buddyEndpoint(env,model,'professional'),null);
+ assert.ok(!browserModelRoutes(env,'professional').has(model));
+ assert.notEqual(modelEndpoint(env,'general').model,model);
+ for(const unavailable of [{...env,MODEL_DISABLED_MODELS:model},{...env,PRODUCTION_LLAMA_SERVICE:undefined},
+  {...env,HEALTHBROWSE_ENV:'preview'},{...base,PRODUCTION_LLAMA_SERVICE:production}]){
+  assert.equal(buddyModelNames(unavailable).llamaPilot,undefined);
+  assert.ok(!browserModelRoutes(unavailable).has(model));
+ }
+ assert.equal(buddyEndpoint({...env,HEALTHBROWSE_ENV:'staging'},model,'general').service,staging);
+});
+
+for(const [environment,binding] of [['staging','LLAMA_SERVICE'],['production','PRODUCTION_LLAMA_SERVICE']]){
+test(`selected General Browser and Buddy generate and review via the ${environment} Ollama service`,async t=>{
  const calls=[];
  let draftContext;
  let reported=model,approve=true;
- const env={...base,LLAMA_SERVICE:{async fetch(request){
+ const env={...base,HEALTHBROWSE_ENV:environment,[binding]:{async fetch(request){
   calls.push(request.url);
   assert.equal(request.url,'http://127.0.0.1:11434/v1/chat/completions');
   assert.equal(request.redirect,'manual');
@@ -91,6 +109,7 @@ test('selected General Browser and Buddy generate and review using the fixed Oll
  reported='llama3.2:1b';calls.length=0;
  assert.equal((await run('chat')).code,'provider_model_mismatch');assert.equal(calls.length,1);
 });
+}
 
 test('the Llama reviewer keeps other evidence and qualifiers for a broader question',()=>{
  const input={mode:'search',role:'General reader',topic:'Asthma',question:'What symptoms can asthma cause?'};
