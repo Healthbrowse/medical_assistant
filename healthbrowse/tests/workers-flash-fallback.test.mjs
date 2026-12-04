@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {clinicianResearchBackupEndpoint,buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint} from '../server/model-provider.mjs';
 import {buddyModelNames} from '../server/public-config.mjs';
 import {workersModels} from '../server/workers-ai.mjs';
+import {runWorkersCompletion} from '../server/workers-ai.mjs';
+import {workersLlamaModel} from '../dist/llama-pilot.js';
 import {SARVAM_FLASH_MODEL} from '../server/sarvam-client.mjs';
 
 const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)));
@@ -51,12 +53,32 @@ test('only the staging branch Preview can select the Qwen and Llama pilots in Br
   const isStaging=branch==='staging';
   assert.equal(gateway.browserModelRoutes(env).has('llama3.2:3b'),isStaging,branch);
   assert.equal(Boolean(gateway.buddyEndpoint(env,'llama3.2:3b','general')),isStaging,branch);
+  assert.equal(gateway.browserModelRoutes(env).has(workersLlamaModel),isStaging,branch);
+  assert.equal(Boolean(gateway.buddyEndpoint(env,workersLlamaModel,'general')),isStaging,branch);
+  assert.ok(!gateway.browserModelRoutes(env,'professional').has(workersLlamaModel));
+  assert.equal(gateway.buddyEndpoint(env,workersLlamaModel,'professional'),null);
   assert.equal(gateway.browserModelRoutes(env).has(workersModels.professional),isStaging,branch);
   assert.equal(gateway.buddyModelRoutes(env,'professional').has('workers-ai'),isStaging,branch);
   assert.equal(gateway.buddyEndpoint(env,workersModels.professional,'general')?.model,
    isStaging?workersModels.professional:undefined,branch);
   assert.equal(gateway.modelEndpoint(env,'general').model,SARVAM_FLASH_MODEL,branch);
   assert.equal(gateway.clinicianResearchBackupEndpoint(env).model,SARVAM_FLASH_MODEL,branch);
+ }
+});
+
+test('hosted Llama uses the native token limit, JSON and only the staging General route',async()=>{
+ const calls=[];
+ const env={...config.env.staging.vars,AI:{run(...args){calls.push(args);return Response.json({response:'{}'})}}};
+ const endpoint=buddyEndpoint(env,workersLlamaModel,'general');
+ assert.equal(buddyModelNames(env).workersLlama.general,workersLlamaModel);
+ await runWorkersCompletion(endpoint,[{role:'system',content:'Use evidence.'}],5000,{type:'object'},new AbortController().signal);
+ const [[model,body]]=calls;
+ assert.equal(model,workersLlamaModel);
+ assert.equal(body.max_tokens,384);
+ assert.deepEqual(body.response_format,{type:'json_object'});
+ for(const unavailable of [{...env,HEALTHBROWSE_ENV:'production'},{...env,AI:undefined},{...env,MODEL_DISABLED_MODELS:workersLlamaModel}]){
+  assert.equal(buddyModelNames(unavailable).workersLlama,undefined);
+  assert.equal(buddyEndpoint(unavailable,workersLlamaModel,'general'),null);
  }
 });
 

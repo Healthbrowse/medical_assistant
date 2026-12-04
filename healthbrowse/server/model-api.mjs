@@ -24,7 +24,7 @@ import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
-import {llamaPilotTimeoutMs} from '../dist/llama-pilot.js';
+import {llamaPilotTimeoutMs,workersLlamaModel} from '../dist/llama-pilot.js';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
 import {documentEvidence} from './document-evidence.mjs';
@@ -270,6 +270,7 @@ export async function modelAPI(request,env,assets){
   }
   const quickChat=b.mode==='chat' && !documentMode;
   const localLlama=config?.protocol===llamaPilotProtocol;
+  const briefGeneral=localLlama||config?.model===workersLlamaModel;
   const budget=localLlama?llamaPilotTimeoutMs:research?timing.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;
@@ -331,7 +332,7 @@ export async function modelAPI(request,env,assets){
     console.warn(JSON.stringify({event:'ai_model_fallback',...routing.modelFallback}));
    };
    phase='preparation';
-   const prepared=prepareCited(b,evidence,{briefGeneral:localLlama});
+   const prepared=prepareCited(b,evidence,{briefGeneral});
    // Give Gemma enough time for a normal completion while reserving time for
    // review and an actual provider failure inside the existing request deadline.
    const primaryWait=research?timing.space:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
@@ -373,12 +374,12 @@ export async function modelAPI(request,env,assets){
      research?Math.min(check.maxTokens,512+128*check.claims.length):check.maxTokens,check.schema,userSelected,
      onReviewFallback,research?timing.firstReviewer:attemptMs);
    }
-   const measured=localLlama?{timingsMs:{retrievalAndPreparation:generationStarted-started,
+   const measured=briefGeneral?{timingsMs:{retrievalAndPreparation:generationStarted-started,
     generation:generationFinished-generationStarted,supportReview:Date.now()-generationFinished}}:{};
    phase='presentation';
    const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
    const result=presentCited(approved,prepared,b,draft.config.model);
-   if((research||localLlama)&&!result.answer.generation){
+   if((research||briefGeneral)&&!result.answer.generation){
     return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel:draft.config.model,
      reviewModel:review?.config.model||null,...routing,...measured,retrieval:evidence.retrieval,
      message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});

@@ -1,6 +1,6 @@
 import {openBioProtocol} from './openbiollm.mjs';
 import {workersEndpoint,workersModels,workersProtocol,isStagingModelPilot} from './workers-ai.mjs';
-import {llamaPilotModel} from '../dist/llama-pilot.js';
+import {llamaPilotModel,workersLlamaModel} from '../dist/llama-pilot.js';
 import {SARVAM_API_BASE,SARVAM_FLASH_MODEL} from './sarvam-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
 // Credentials are resolved only on the server, never in the browser bundle.
@@ -108,6 +108,8 @@ export function buddyModelRoutes(env,route){
   ['workers-ai',workersEndpoint(env,route)],
   ['deepseek',deepseekEndpoint(env,route)],
   ['groq',groqEndpoint(env)],
+  [workersLlamaModel,route==='general'&&isStagingModelPilot(env)&&typeof env.AI?.run==='function'&&!isModelDisabled(env,workersLlamaModel)
+    ?{model:workersLlamaModel,protocol:workersProtocol,ai:env.AI}:null],
   [llamaPilotModel,route==='general'&&isStagingModelPilot(env)&&typeof env.LLAMA_SERVICE?.fetch==='function'&&!isModelDisabled(env,llamaPilotModel)
     ?{model:llamaPilotModel,protocol:llamaPilotProtocol,service:env.LLAMA_SERVICE}:null],
   ...(route==='agent'?[]:Object.entries(medicalBuddyModels).map(([choice,spec])=>[choice,medicalEndpoint(env,spec)]))
@@ -115,6 +117,7 @@ export function buddyModelRoutes(env,route){
 }
 // Buddy accepts named choices only. Credentials and endpoints stay server-side.
 export function buddyEndpoint(env,choice,route){
+ if(choice===workersLlamaModel)return buddyModelRoutes(env,route).get(choice)||null;
  if(typeof choice==='string' && choice.startsWith('@cf/')){
   return ['general','professional'].map(role=>workersEndpoint(env,role)).find(config=>config?.model===choice)||null;
  }
@@ -125,7 +128,7 @@ export function browserModelRoutes(env,role){
  const roles=['general','professional'].map(role=>buddyModelRoutes(env,role)),endpoints=[];
  for(const choice of ['sarvam','workers-ai','deepseek','groq'])
   for(const routes of roles)endpoints.push(routes.get(choice));
- if(role!=='professional')endpoints.push(roles[0].get(llamaPilotModel));
+ if(role!=='professional')endpoints.push(roles[0].get(llamaPilotModel),roles[0].get(workersLlamaModel));
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){

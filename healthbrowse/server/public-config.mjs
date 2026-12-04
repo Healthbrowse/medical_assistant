@@ -1,5 +1,5 @@
 import {openBioEnabled,openBioModel} from './openbiollm.mjs';
-import {llamaPilotModel} from '../dist/llama-pilot.js';
+import {llamaPilotModel,workersLlamaModel} from '../dist/llama-pilot.js';
 import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
 import {accountNotificationsEnabled} from './account-notifications.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
@@ -15,6 +15,7 @@ export function buddyModelNames(env){
     ...(choices.includes('workers-ai')?{workers:names('workers-ai')}:{}),
     ...(choices.includes('sarvam')?{sarvam:names('sarvam')}:{}),
     ...(general.has(llamaPilotModel)?{llamaPilot:names(llamaPilotModel)}:{}),
+    ...(general.has(workersLlamaModel)?{workersLlama:names(workersLlamaModel)}:{}),
     ...Object.fromEntries(Object.keys(medicalBuddyModels).filter(choice=>choices.includes(choice)).map(choice=>[choice,names(choice)])),
     ...(preferred?{preferred}:{})
   };

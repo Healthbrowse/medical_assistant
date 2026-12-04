@@ -9,7 +9,7 @@ import {researchResources} from './research-resources.js';
 import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
 import {researchOptionElement} from './clinician-model-option.js';
-import {llamaPilotModel,llamaPilotLabel} from './llama-pilot.js';
+import {llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
 import {notifySafety} from './safety-notification.js';
 import {personalDiagnosisNotice} from './safety-policy.js';
@@ -68,6 +68,7 @@ const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
  [llamaPilotModel]:llamaPilotLabel,
+ [workersLlamaModel]:workersLlamaLabel,
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
  '@cf/qwen/qwen3.8-27b':'Qwen3.8 27B',
@@ -79,16 +80,16 @@ for(const id of publicConfig?.browserModels||[]){
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
- if(saved && saved!==researchOption?.id && (saved!==llamaPilotModel||publicConfig?.buddyModels?.llamaPilot?.general&&!professionalRole(role))){
+ const generalLlama=saved===llamaPilotModel||saved===workersLlamaModel;
+ if(saved && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
 }catch{}
 function updateResearchOption(){
- const pilot=[...browserPicker.options].find(item=>item.value===llamaPilotModel);
- if(pilot){
+ for(const pilot of [...browserPicker.options].filter(item=>item.value===llamaPilotModel||item.value===workersLlamaModel)){
   pilot.hidden=pilot.disabled=professionalRole(role);
-  if(pilot.disabled&&browserPicker.value===llamaPilotModel){browserPicker.value='';updateModelHint()}
+  if(pilot.disabled&&browserPicker.value===pilot.value){browserPicker.value='';updateModelHint()}
  }
  $('clinicianAccessLink').hidden=!researchOption||!professionalRole(role)||researchOption.access==='verified';
  if(!researchOption)return;
