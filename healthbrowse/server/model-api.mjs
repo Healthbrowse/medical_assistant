@@ -110,6 +110,15 @@ async function requestCompletion(config,messages,signal,maxTokens,schema,validat
   const response=await runWorkersCompletion(config,messages,maxTokens,schema,signal);
   if(!response.ok)return {response};
   const data=await completionBody(response);
+  if(config.model===workersLlamaModel){
+   try{return {response,value:readStructuredResult(data,config.model,schema)}}
+   catch(error){
+    if(error.code!=='provider_model_mismatch')throw error;
+    const id=typeof data?.model==='string'?data.model:'';
+    const safe=/^[a-z0-9@_.:/-]{1,120}$/i.test(id);
+    fail(502,'provider_model_mismatch','Staging model identity check failed. Cloudflare reported '+(safe&&id?id:'an unrecognized identifier')+'. Showing cited source passages.');
+   }
+  }
   return {response,value:readStructuredResult(data,config.model,schema)};
  }
  const localLlama=config.protocol===llamaPilotProtocol;
