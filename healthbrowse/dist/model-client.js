@@ -3,6 +3,7 @@ import {normalizeReadingRole} from './reading-profiles.js';
 import {getAccessToken} from './account-client.js';
 import {researchTimeouts,selectedResearchTimeouts} from './openbiollm-research.js';
 import {abortable} from './request-deadline.js';
+import {llamaPilotModel,llamaPilotTimeoutMs} from './llama-pilot.js';
 function browserSummary(context,history){
  const summary=[context.answerSummary||'',history.at(-1)?.text||''].filter(Boolean).join(' ').slice(0,850);
  const titles=(context.browserSources||[]).slice(0,5).map(ref=>ref.title).filter(Boolean).join(' | ');
@@ -40,7 +41,7 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
  const selected=mode==='chat'?buddyModel:context.browserModel;
  const research=normalizeReadingRole(context.role)==='Medical professional'&&context.researchModel&&(!selected||selected===context.researchModel);
  const researchTiming=selected?selectedResearchTimeouts:researchTimeouts;
- const timer=setTimeout(abort,research?researchTiming.client:mode==='chat'&&!context.attachments?.length?35000:150000);
+ const timer=setTimeout(abort,selected===llamaPilotModel?llamaPilotTimeoutMs+15000:research?researchTiming.client:mode==='chat'&&!context.attachments?.length?35000:150000);
  try{
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};

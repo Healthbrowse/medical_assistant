@@ -1,5 +1,6 @@
 import {openBioProtocol} from './openbiollm.mjs';
-import {workersEndpoint,workersModels,workersProtocol,qwenStagingPilot} from './workers-ai.mjs';
+import {workersEndpoint,workersModels,workersProtocol,isStagingModelPilot} from './workers-ai.mjs';
+import {llamaPilotModel} from '../dist/llama-pilot.js';
 import {SARVAM_API_BASE,SARVAM_FLASH_MODEL} from './sarvam-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
 // Credentials are resolved only on the server, never in the browser bundle.
@@ -33,6 +34,7 @@ export const medicalBuddyModels=Object.freeze({
  'meditron-eurollm':{model:'EPFLiGHT/EuroLLM-9B-MeditronFO',setting:'MEDITRON_EUROLLM'}
 });
 export const medicalProtocol='medical-cited-v1';
+export const llamaPilotProtocol='ollama-cited-v1';
 
 // Each operator-owned endpoint has its own credential. Its URL and token never enter the public catalog.
 function medicalEndpoint(env,{model,setting}){
@@ -49,7 +51,7 @@ function medicalEndpoint(env,{model,setting}){
 export function clinicianResearchBackupEndpoint(env){
  // During the Qwen staging pilot, OpenBioLLM research remains on the
  // already-configured Flash reviewer, not the unvalidated Qwen checkpoint.
- if(qwenStagingPilot(env)&&env.MODEL_PROVIDER==='sarvam')
+ if(isStagingModelPilot(env)&&env.MODEL_PROVIDER==='sarvam')
   return sarvamEndpoint(env,'professional');
  return workersEndpoint(env,'professional') ||
   (env.MODEL_PROVIDER==='sarvam'?sarvamEndpoint(env,'professional'):null);
@@ -106,6 +108,8 @@ export function buddyModelRoutes(env,route){
   ['workers-ai',workersEndpoint(env,route)],
   ['deepseek',deepseekEndpoint(env,route)],
   ['groq',groqEndpoint(env)],
+  [llamaPilotModel,route==='general'&&isStagingModelPilot(env)&&typeof env.LLAMA_SERVICE?.fetch==='function'&&!isModelDisabled(env,llamaPilotModel)
+    ?{model:llamaPilotModel,protocol:llamaPilotProtocol,service:env.LLAMA_SERVICE}:null],
   ...(route==='agent'?[]:Object.entries(medicalBuddyModels).map(([choice,spec])=>[choice,medicalEndpoint(env,spec)]))
  ].filter(([,config])=>config));
 }
@@ -117,14 +121,15 @@ export function buddyEndpoint(env,choice,route){
  return choice===undefined?modelEndpoint(env,route):buddyModelRoutes(env,route).get(choice)||null;
 }
 // Only expose model IDs with a configured, server-owned cited-answer endpoint.
-export function browserModelRoutes(env){
+export function browserModelRoutes(env,role){
  const roles=['general','professional'].map(role=>buddyModelRoutes(env,role)),endpoints=[];
  for(const choice of ['sarvam','workers-ai','deepseek','groq'])
   for(const routes of roles)endpoints.push(routes.get(choice));
+ if(role!=='professional')endpoints.push(roles[0].get(llamaPilotModel));
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){
- return config?.protocol===openBioProtocol||config?.protocol===medicalProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
+ return config?.protocol===openBioProtocol||config?.protocol===medicalProtocol||config?.protocol===llamaPilotProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;
 }
 export function modelEndpoint(env,route){
  if(!Object.hasOwn(DEEPSEEK_MODELS,route))return null;

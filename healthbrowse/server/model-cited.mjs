@@ -49,7 +49,7 @@ export function citedEvidence(assets,input){
  }
  return {...base,sources};
 }
-export function prepareCited(input,evidence){
+export function prepareCited(input,evidence,{briefGeneral=false}={}){
  const clinical=clinicalMode(input,evidence);
  const query=words(input.question+' '+(input.searchQuery||''));
  const definition=definitionSubject(input.question,input.topic);
@@ -58,7 +58,7 @@ export function prepareCited(input,evidence){
  const priority=s=>{const rank=heartSourceRank(intent,s);return rank<0?0:1000-rank;};
  const ranked=evidence.sources.filter(s=>!clinical||!containsReasoningTag(s.text)).sort((a,b)=>priority(b)-priority(a)||score(b)-score(a)||a.text.length-b.text.length);
  const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
- const sources=[],seen=new Set();let budget=9500;
+ const sources=[],seen=new Set();let budget=briefGeneral?3200:9500;
  // Retrieval can classify one passage under several topics. Send the passage
  // once, keeping separate publications and scope qualifiers distinct.
  for(const s of ranked){
@@ -69,13 +69,13 @@ export function prepareCited(input,evidence){
  }
  const claim=object({text:{type:'string'},sources:array({type:'string'}),...(clinical?{section:{type:'string',enum:clinicalSections}}:{})});
  const overviewDecks=evidence.dailyPressure?[]:buddyOverviewDecks(input,evidence);
- const deckEvidence=overviewDecks.map(({deck,title,blocks})=>({
+ const deckEvidence=briefGeneral?[]:overviewDecks.map(({deck,title,blocks})=>({
   deck,title,passages:blocks.flatMap(block=>block.references.map(ref=>({
    id:ref.id,text:ref.quote,title:ref.title,scopeTerms:ref.scopeTerms,sourceType:ref.sourceType,abstractOnly:ref.abstractOnly
   })))
  }));
  const deckClaim=object({deck:{type:'integer',enum:[1,2,3,4,5,6]},text:{type:'string'},sources:array({type:'string'})});
- const schema=object({answer:{...array(claim),maxItems:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4},...(overviewDecks.length?{deckClaims:array(deckClaim)}:{})});
+ const schema=object({answer:{...array(claim),maxItems:briefGeneral?2:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4},...(deckEvidence.length?{deckClaims:array(deckClaim)}:{})});
  const rules=evidence.documentMode?documentGroundingRules+' Return JSON matching the schema. Use complete sentences and supply 1–3 supporting IDs for every claim.':clinical?`${buddyPersona(input.mode,input.role)}
 ${generationSafetyRules}
 ${personalDiagnosisNotice(input.question,input.topic)?diagnosisGenerationRules:''}
@@ -95,12 +95,12 @@ Before returning, check each claim against its cited passage and remove or corre
 Return JSON matching the schema. Use one independently supported medical point per claim and up to 3 supporting IDs. Each entry becomes a paragraph with inline citations. Use at most 4 paragraphs for General search and 6 for a follow-up. For Clinicians the schema maxItems sets the available depth; use fewer claims when evidence is limited. Use complete sentences. Do not include URLs, citation markers or Markdown in text.`;
  const payload={question:input.question,topic:input.topic,mode:input.mode,role:input.role,browserQuestion:input.searchQuery||input.question,
   ...(input.mode==='chat'?{activeDeck:input.deck,priorQuestions:(input.history||[]).slice(-3).map(s=>s.slice(0,500)),browserContext:(input.browserContext||'').slice(0,1200)}:{}),
-  ...(clinical?{clinicalContext:input.clinicalContext||{}}:{}),evidence:sources.map(sourceContext),...(overviewDecks.length?{deckEvidence}:{})};
- const chatStyle=input.mode!=='chat'?'':input.role==='Medical professional'
+  ...(clinical?{clinicalContext:input.clinicalContext||{}}:{}),evidence:sources.map(sourceContext),...(deckEvidence.length?{deckEvidence}:{})};
+ const chatStyle=briefGeneral||input.mode!=='chat'?'':input.role==='Medical professional'
   ? ' Give the clinical interpretation first and address the specific decision. Use distinct cited evidence points to explain the rationale and applicable limitations. Use separate claims for the decision, its rationale, the evidence that would change it, and relevant limitations when the passages support them. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
   : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Use 3–6 distinct cited points for broad explanations when the sources cover them. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
- const deckRules=overviewDecks.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
- return {evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules},{role:'user',content:JSON.stringify(payload)}],schema,maxTokens:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
+ const deckRules=briefGeneral?' Answer the question in one or two short sentences in everyday language. Prefer a patient-education passage for a definition when available. Preserve qualifiers such as “can” or “may”. Use the passage IDs in sources.':deckEvidence.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
+ return {briefGeneral,evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules},{role:'user',content:JSON.stringify(payload)}],schema,maxTokens:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
 function acceptable(c,map){
@@ -134,7 +134,7 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  const map=new Map(prepared.evidence.sources.map(s=>[s.id,s])),claims=[];
  const clinical=clinicalMode(input,prepared.evidence);
  const rows=Array.isArray(raw.answer)?raw.answer:[];
- for(const [index,c] of rows.slice(0,clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4).entries()){
+ for(const [index,c] of rows.slice(0,prepared.briefGeneral?2:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4).entries()){
   if(!acceptable(c,map)||hasUnstatedTemperatureUnit(input.question,c.text))continue;
   const section=clinical?claimSection(c.section,index):null;
   if(clinical&&!section)continue;
@@ -142,7 +142,9 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  }
  const deckClaims=candidatesForDeckReview(raw.deckClaims,prepared,input);
  claims.push(...deckClaims);
- const schema=object({checks:array(object({id:{type:'string'},verdict:{type:'string',enum:clinical?['supported','unsupported','conflicting']:['supported','unsupported']},sources:array({type:'string'}),...(clinical?{quotes:array({type:'string'})}:{})}))});
+ const checkId=prepared.briefGeneral&&claims.length?{type:'string',enum:claims.map(c=>c.id)}:{type:'string'};
+ const checks=array(object({id:checkId,verdict:{type:'string',enum:clinical?['supported','unsupported','conflicting']:['supported','unsupported']},sources:array({type:'string'}),...(clinical?{quotes:array({type:'string'})}:{})}));
+ const schema=object({checks:prepared.briefGeneral?{...checks,minItems:claims.length,maxItems:claims.length}:checks});
  const sentencesBySource=new Map();
  const sources=prepared.evidence.sources.map(({id,text,scopeTerms,title,sourceType,publicationTypes,abstractOnly,date})=>{
   const entry={id,scopeTerms,...(clinical?{title,sourceType,publicationTypes,abstractOnly,date}:{})};

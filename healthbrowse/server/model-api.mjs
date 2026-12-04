@@ -17,13 +17,14 @@ import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedRev
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,medicalBuddyModels,clinicianResearchBackupEndpoint} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,llamaPilotProtocol,medicalBuddyModels,clinicianResearchBackupEndpoint} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {prepareStagingWorkspace,isStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
+import {llamaPilotTimeoutMs} from '../dist/llama-pilot.js';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
 import {documentEvidence} from './document-evidence.mjs';
@@ -111,20 +112,23 @@ async function requestCompletion(config,messages,signal,maxTokens,schema,validat
   const data=await completionBody(response);
   return {response,value:readStructuredResult(data,config.model,schema)};
  }
+ const localLlama=config.protocol===llamaPilotProtocol;
+ if(localLlama)maxTokens=Math.min(maxTokens,384);
  const deepseek=config.protocol==='deepseek-cited-v1';
  const hostedRetry=!!config.sameCheckpointAs;
  const wireModel=hostedRetry?config.model+':deepinfra':config.model;
  const payload=hostedRetry||deepseek?deepseekPayload(wireModel,messages,maxTokens,schema):config.protocol==='groq-cited-v1'&&schema?{model:config.model,messages,temperature:0,max_completion_tokens:maxTokens,stream:false,reasoning_effort:'low',include_reasoning:false,response_format:{type:'json_schema',json_schema:{name:'healthbrowse_answer',strict:true,schema}}}:{model:config.model,messages,temperature:0,max_tokens:maxTokens,stream:false,response_format:schema?{type:'json_schema',json_schema:{name:'healthbrowse',strict:true,schema}}:{type:'json_object'}};
- const res=await fetch(config.url,{method:'POST',headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},redirect:'manual',signal,
-  body:JSON.stringify(payload)});
+ const init={method:'POST',headers:localLlama?{'Content-Type':'application/json'}:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
+  redirect:'manual',signal,body:JSON.stringify(payload)};
+ const res=localLlama?await config.service.fetch(new Request('http://127.0.0.1:11434/v1/chat/completions',init)):await fetch(config.url,init);
  if(!res.ok)return {response:res};
  const data=await completionBody(res);
  if(hostedRetry){
   const reported=typeof data?.model==='string'?data.model.toLowerCase():'';
   if(reported!==config.model.toLowerCase()&&reported!==wireModel.toLowerCase())throw new CompletionError('provider_model_mismatch');
  }
- if(config.protocol===medicalProtocol&&data.model!==config.model)throw new CompletionError('provider_model_mismatch');
- if(hostedRetry||deepseek||config.protocol===medicalProtocol||config.protocol==='groq-cited-v1'||validateBackup)return {response:res,value:readStructuredResult(data,config.model,schema)};
+ if((localLlama||config.protocol===medicalProtocol)&&data?.model!==config.model)throw new CompletionError('provider_model_mismatch');
+ if(localLlama||hostedRetry||deepseek||config.protocol===medicalProtocol||config.protocol==='groq-cited-v1'||validateBackup)return {response:res,value:readStructuredResult(data,config.model,schema)};
  const content=data.choices?.[0]?.message?.content;
  if(data.choices?.[0]?.finish_reason==='length'||typeof content!=='string')throw Error('Incomplete model response');
  return {response:res,value:JSON.parse(content.replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''))};
@@ -164,7 +168,7 @@ export async function modelAPI(request,env,assets){
   const requestedResearch=b.buddyModel===openBioModel||b.browserModel===openBioModel;
   if(b.buddyModel!==undefined&&(b.mode!=='chat'||(b.buddyModel!==openBioModel&&!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,'general'))))
    fail(400,'body','Choose a supported model for Buddy chat.');
-  const selectedBrowserModel=b.browserModel===undefined?null:browserModelRoutes(env).get(b.browserModel);
+  const selectedBrowserModel=b.browserModel===undefined?null:browserModelRoutes(env,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general').get(b.browserModel);
   if(b.browserModel!==undefined&&(b.mode!=='search'||evidenceOnly||(b.browserModel!==openBioModel&&!selectedBrowserModel)))
    fail(400,'browser_model_unavailable','Choose a configured Browser model or switch to Automatic in the navigation.');
   if(evidenceOnly){
@@ -265,7 +269,8 @@ export async function modelAPI(request,env,assets){
    }
   }
   const quickChat=b.mode==='chat' && !documentMode;
-  const budget=research?timing.request:quickChat?24000:120000;
+  const localLlama=config?.protocol===llamaPilotProtocol;
+  const budget=localLlama?llamaPilotTimeoutMs:research?timing.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;
   const local=documentMode?null:grounded?groundedEvidence(assets,b):usesCitedProtocol(config)||!config?citedEvidence(assets,b):evidenceFor(assets,b.topic,b.role,b.question);
@@ -326,7 +331,7 @@ export async function modelAPI(request,env,assets){
     console.warn(JSON.stringify({event:'ai_model_fallback',...routing.modelFallback}));
    };
    phase='preparation';
-   const prepared=prepareCited(b,evidence);
+   const prepared=prepareCited(b,evidence,{briefGeneral:localLlama});
    // Give Gemma enough time for a normal completion while reserving time for
    // review and an actual provider failure inside the existing request deadline.
    const primaryWait=research?timing.space:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
@@ -369,7 +374,7 @@ export async function modelAPI(request,env,assets){
    phase='presentation';
    const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
    const result=presentCited(approved,prepared,b,draft.config.model);
-   if(research&&!result.answer.generation){
+   if((research||localLlama)&&!result.answer.generation){
     return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel:draft.config.model,
      reviewModel:review?.config.model||null,...routing,retrieval:evidence.retrieval,
      message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});

@@ -9,6 +9,7 @@ import {researchResources} from './research-resources.js';
 import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
 import {researchOptionElement} from './clinician-model-option.js';
+import {llamaPilotModel,llamaPilotLabel} from './llama-pilot.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
 import {notifySafety} from './safety-notification.js';
 import {personalDiagnosisNotice} from './safety-policy.js';
@@ -66,6 +67,7 @@ const researchOption=publicConfig?.researchOption;
 const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
+ [llamaPilotModel]:llamaPilotLabel,
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
  '@cf/qwen/qwen3.8-27b':'Qwen3.8 27B',
@@ -77,12 +79,17 @@ for(const id of publicConfig?.browserModels||[]){
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
- if(saved && saved!==researchOption?.id){
+ if(saved && saved!==researchOption?.id && (saved!==llamaPilotModel||publicConfig?.buddyModels?.llamaPilot?.general&&!professionalRole(role))){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
 }catch{}
 function updateResearchOption(){
+ const pilot=[...browserPicker.options].find(item=>item.value===llamaPilotModel);
+ if(pilot){
+  pilot.hidden=pilot.disabled=professionalRole(role);
+  if(pilot.disabled&&browserPicker.value===llamaPilotModel){browserPicker.value='';updateModelHint()}
+ }
  $('clinicianAccessLink').hidden=!researchOption||!professionalRole(role)||researchOption.access==='verified';
  if(!researchOption)return;
  const option=[...browserPicker.options].find(item=>item.value===researchOption.id);

@@ -5,7 +5,7 @@ const qwen='@cf/qwen/qwen3.8-27b';
 // Wrangler Previews share one configuration. A model pilot intended for the
 // staging Preview must not leak into unrelated feature/production previews.
 const buildBranch=typeof HEALTHBROWSE_BUILD_BRANCH==='undefined'?'':HEALTHBROWSE_BUILD_BRANCH;
-export function qwenStagingPilot(env){
+export function isStagingModelPilot(env){
  return env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&buildBranch==='staging');
 }
 const workersModelAllowed=(env,model)=>!isModelDisabled(env,model)&&
