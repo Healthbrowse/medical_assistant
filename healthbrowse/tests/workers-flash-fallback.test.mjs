@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {clinicianResearchBackupEndpoint,buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint} from '../server/model-provider.mjs';
 import {buddyModelNames} from '../server/public-config.mjs';
-import {workersModels} from '../server/workers-ai.mjs';
-import {runWorkersCompletion} from '../server/workers-ai.mjs';
+import {workersModels,runWorkersCompletion,readWorkersResult} from '../server/workers-ai.mjs';
 import {workersLlamaModel} from '../dist/llama-pilot.js';
 import {SARVAM_FLASH_MODEL} from '../server/sarvam-client.mjs';
 
@@ -93,4 +92,17 @@ test('staging clinician research picks a configured Flash fallback if Qwen is qu
   'do not invent credentials or fall back to a third-party provider silently');
  assert.equal(clinicianResearchBackupEndpoint({...env,MODEL_PROVIDER:'workers-ai'}),null,
   'Flash is an opt-in serving provider, not a generic fallback for every deployment');
+});
+
+test('70B provenance retains the reported model and rejects substitutions or malformed answers',()=>{
+ const id='@cf/meta/llama-3.3-70b-instruct-sd';
+ const schema={type:'object',required:['answer'],properties:{answer:{type:'string'}}};
+ const raw={model:id,response:{answer:'A synthetic fixture.'}};
+ assert.equal(readWorkersResult(raw,workersLlamaModel,schema).servedModel,id);
+ assert.equal(readWorkersResult({...raw,model:workersLlamaModel},workersLlamaModel,schema).servedModel,workersLlamaModel);
+ for(const model of [undefined,'@cf/meta/llama-3.3-70b-json','@cf/meta/llama-3.1-8b-instruct']){
+  assert.throws(()=>readWorkersResult({...raw,model},workersLlamaModel,schema),{code:'provider_model_mismatch'});
+ }
+ assert.throws(()=>readWorkersResult(raw,workersModels.professional,schema),{code:'provider_model_mismatch'});
+ assert.throws(()=>readWorkersResult({...raw,response:{answer:42}},workersLlamaModel,schema),{code:'provider_output_invalid'});
 });

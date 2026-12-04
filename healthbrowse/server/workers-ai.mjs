@@ -1,3 +1,4 @@
+import {CompletionError,readDeepSeekResult} from './deepseek-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
 import {workersLlamaModel} from '../dist/llama-pilot.js';
 
@@ -23,6 +24,15 @@ export function workersEndpoint(env,route){
  const model=workersModels[route];
  if(!offersWorkersModels(env)||!model||!workersModelAllowed(env,model))return null;
  return {model,ai:env.AI,protocol:workersProtocol,compact:false};
+}
+
+// The standard 70B endpoint reports this separate serving identifier in its raw envelope.
+// Preserve that identifier on the answer and on the review. Any other checkpoint fails closed.
+export function readWorkersResult(data,requested,schema){
+ if(requested!==workersLlamaModel)return {value:readDeepSeekResult(data,requested,schema)};
+ const servedModel=data?.model;
+ if(servedModel!==requested&&servedModel!=='@cf/meta/llama-3.3-70b-instruct-sd')throw new CompletionError('provider_model_mismatch');
+ return {value:readDeepSeekResult(data,servedModel,schema),servedModel};
 }
 
 // Raw responses preserve quota and availability errors for the shared failover logic.

@@ -23,7 +23,7 @@ import {prepareStagingWorkspace,isStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
-import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion} from './workers-ai.mjs';
+import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion,readWorkersResult} from './workers-ai.mjs';
 import {llamaPilotTimeoutMs,workersLlamaModel} from '../dist/llama-pilot.js';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
@@ -110,16 +110,7 @@ async function requestCompletion(config,messages,signal,maxTokens,schema,validat
   const response=await runWorkersCompletion(config,messages,maxTokens,schema,signal);
   if(!response.ok)return {response};
   const data=await completionBody(response);
-  if(config.model===workersLlamaModel){
-   try{return {response,value:readStructuredResult(data,config.model,schema)}}
-   catch(error){
-    if(error.code!=='provider_model_mismatch')throw error;
-    const id=typeof data?.model==='string'?data.model:'';
-    const safe=/^[a-z0-9@_.:/-]{1,120}$/i.test(id);
-    fail(502,'provider_model_mismatch','Staging model identity check failed. Cloudflare reported '+(safe&&id?id:'an unrecognized identifier')+'. Showing cited source passages.');
-   }
-  }
-  return {response,value:readStructuredResult(data,config.model,schema)};
+  return {response,...readWorkersResult(data,config.model,schema)};
  }
  const localLlama=config.protocol===llamaPilotProtocol;
  if(localLlama)maxTokens=Math.min(maxTokens,384);
@@ -387,14 +378,17 @@ export async function modelAPI(request,env,assets){
     generation:generationFinished-generationStarted,supportReview:Date.now()-generationFinished}}:{};
    phase='presentation';
    const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
-   const result=presentCited(approved,prepared,b,draft.config.model);
+   const draftModel=draft.servedModel||draft.config.model;
+   const reviewModel=review?.servedModel||review?.config.model||null;
+   if(draft.servedModel)routing.requestedModel=draft.config.model;
+   const result=presentCited(approved,prepared,b,draftModel);
    if((research||briefGeneral)&&!result.answer.generation){
-    return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel:draft.config.model,
-     reviewModel:review?.config.model||null,...routing,...measured,retrieval:evidence.retrieval,
+    return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
+     reviewModel,...routing,...measured,retrieval:evidence.retrieval,
      message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});
    }
    return reply({...result,protocol:draft.config.protocol,...routing,...measured,
-    ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel:review?.config.model||null}:{}),
+    ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel}:{}),
     ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval});
   }
   let reason='';
