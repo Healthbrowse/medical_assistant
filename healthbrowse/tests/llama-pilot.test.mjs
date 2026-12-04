@@ -45,9 +45,11 @@ test('selected General Browser and Buddy generate and review using the fixed Oll
   if(packet.claims){
    assert.equal(schema.checks.minItems,packet.claims.length);
    assert.equal(schema.checks.maxItems,packet.claims.length);
+   assert.deepEqual(schema.checks.items.properties.sources.items.enum,packet.sources.map(s=>s.id));
    assert.deepEqual(schema.checks.items.properties.id.enum,packet.claims.map(c=>c.id));
   }else{
    assert.equal(schema.answer.maxItems,2);
+   assert.deepEqual(schema.answer.items.properties.sources.items.enum,packet.evidence.map(s=>s.id));
    assert.equal(packet.deckEvidence,undefined);
   }
   const source=packet.evidence?.[0];

@@ -67,7 +67,9 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
   const size=JSON.stringify(sourceContext(s)).length;if(size>budget)continue;
   seen.add(key);budget-=size;sources.push(s);if(sources.length===16)break;
  }
- const claim=object({text:{type:'string'},sources:array({type:'string'}),...(clinical?{section:{type:'string',enum:clinicalSections}}:{})});
+ const sourceId=briefGeneral&&sources.length?{type:'string',enum:sources.map(s=>s.id)}:{type:'string'};
+ const claimSources=briefGeneral?{...array(sourceId),minItems:1,maxItems:3}:array(sourceId);
+ const claim=object({text:{type:'string'},sources:claimSources,...(clinical?{section:{type:'string',enum:clinicalSections}}:{})});
  const overviewDecks=evidence.dailyPressure?[]:buddyOverviewDecks(input,evidence);
  const deckEvidence=briefGeneral?[]:overviewDecks.map(({deck,title,blocks})=>({
   deck,title,passages:blocks.flatMap(block=>block.references.map(ref=>({
@@ -143,7 +145,8 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  const deckClaims=candidatesForDeckReview(raw.deckClaims,prepared,input);
  claims.push(...deckClaims);
  const checkId=prepared.briefGeneral&&claims.length?{type:'string',enum:claims.map(c=>c.id)}:{type:'string'};
- const checks=array(object({id:checkId,verdict:{type:'string',enum:clinical?['supported','unsupported','conflicting']:['supported','unsupported']},sources:array({type:'string'}),...(clinical?{quotes:array({type:'string'})}:{})}));
+ const reviewSourceId=prepared.briefGeneral&&map.size?{type:'string',enum:[...map.keys()]}:{type:'string'};
+ const checks=array(object({id:checkId,verdict:{type:'string',enum:clinical?['supported','unsupported','conflicting']:['supported','unsupported']},sources:array(reviewSourceId),...(clinical?{quotes:array({type:'string'})}:{})}));
  const schema=object({checks:prepared.briefGeneral?{...checks,minItems:claims.length,maxItems:claims.length}:checks});
  const sentencesBySource=new Map();
  const sources=prepared.evidence.sources.map(({id,text,scopeTerms,title,sourceType,publicationTypes,abstractOnly,date})=>{
