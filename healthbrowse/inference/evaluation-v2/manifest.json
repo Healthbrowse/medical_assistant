@@ -24,7 +24,7 @@
     "server/model-policy.mjs": "ce15438f47cea692bc1a1b33b33b93288256cb103bc7a512d6c4fc60838ef0fb",
     "server/sarvam-client.mjs": "e1a61df29f93ddf0b6b92df4f777d4cc2a2ba03702a229d4a6327165e7f6c338",
     "server/literature-plan.mjs": "e35e361f1ba8eacdae86902a80d8bdc1d4294303e04b40143a3a0d93e2f4932f",
-    "server/workers-ai.mjs": "34bf1edd35d4ea5a0d56673e1a7ee9816f90918482c1d7f80fb4ff14b3e8b9b1",
+    "server/workers-ai.mjs": "1d447ea14059ce235ac73a711c565778e4d3091403673c8cfac11817b96a404a",
     "server/model-failover.mjs": "147f9ecc7e7f128147daf894122b3bd690fe96f1a042f124d17d403984db34de",
     "server/model-evidence.mjs": "8b2a664227380ca377c83e80bcb6aa3a6a2516846fad8ba034f7fcb94a84bb3d",
     "server/model-context.mjs": "d07aeffdd4b48f3882f11842099f76ab01c6665dc777ba61616004766365c659",

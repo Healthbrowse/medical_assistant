@@ -28,9 +28,11 @@ export function workersEndpoint(env,route){
 // Raw responses preserve quota and availability errors for the shared failover logic.
 export function runWorkersCompletion(config,messages,maxTokens,schema,signal){
  if(config.model===workersLlamaModel){
+  // Cloudflare JSON mode reports a different serving model. Request the selected
+  // checkpoint directly and enforce the schema locally before reviewing citations.
   return config.ai.run(config.model,{
    messages:[{...messages[0],content:messages[0].content+'\nReturn JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)],
-   stream:false,temperature:0,max_tokens:Math.min(maxTokens,384),response_format:{type:'json_object'}
+   stream:false,temperature:0,max_tokens:Math.min(maxTokens,384)
   },{signal,returnRawResponse:true});
  }
  // Gemma's job here is bounded JSON extraction. Supply the contract in the

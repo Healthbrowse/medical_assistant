@@ -75,7 +75,8 @@ test('hosted Llama uses the native token limit, JSON and only the staging Genera
  const [[model,body]]=calls;
  assert.equal(model,workersLlamaModel);
  assert.equal(body.max_tokens,384);
- assert.deepEqual(body.response_format,{type:'json_object'});
+ assert.equal(body.response_format,undefined);
+ assert.match(body.messages[0].content,/Return JSON matching this schema/);
  for(const unavailable of [{...env,HEALTHBROWSE_ENV:'production'},{...env,AI:undefined},{...env,MODEL_DISABLED_MODELS:workersLlamaModel}]){
   assert.equal(buddyModelNames(unavailable).workersLlama,undefined);
   assert.equal(buddyEndpoint(unavailable,workersLlamaModel,'general'),null);
