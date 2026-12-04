@@ -23,3 +23,17 @@ await build({stdin:{contents:source,resolveDir:process.cwd(),sourcefile:'worker-
   define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(buildBranch),
     HEALTHBROWSE_STAGING_MIGRATIONS:JSON.stringify(await stagingMigrations())},
   bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'dist/server/index.js',minify:true});
+
+// Workers Builds deploys from a disposable checkout. Add the private binding
+// only for the named staging Preview so sibling Previews cannot reach the PC.
+if(process.env.WORKERS_CI==='1'){
+  const path='wrangler.jsonc';
+  const config=JSON.parse(await readFile(path,'utf8'));
+  const existing=config.previews.vpc_services||[];
+  const services=existing.filter(service=>service.binding!=='LLAMA_SERVICE');
+  if(buildBranch==='staging')services.push({binding:'LLAMA_SERVICE',service_id:'01a24071-af16-75a2-b01c-9e9890c27666'});
+  if(JSON.stringify(existing)!==JSON.stringify(services)){
+    config.previews.vpc_services=services;
+    await writeFile(path,JSON.stringify(config,null,2)+'\n');
+  }
+}
