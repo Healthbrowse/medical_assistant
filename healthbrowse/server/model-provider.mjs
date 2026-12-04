@@ -103,13 +103,15 @@ export function fallbackEndpoint(env){
 // controls automatic routing; a named selection resolves its own credential.
 export function buddyModelRoutes(env,route){
  if(!Object.hasOwn(DEEPSEEK_MODELS,route))return new Map();
+ const llamaService=env.HEALTHBROWSE_ENV==='production' ? env.PRODUCTION_LLAMA_SERVICE :
+  isStagingModelPilot(env) ? env.LLAMA_SERVICE : undefined;
  return new Map([
   ['sarvam',sarvamEndpoint(env,route)],
   ['workers-ai',workersEndpoint(env,route)],
   ['deepseek',deepseekEndpoint(env,route)],
   ['groq',groqEndpoint(env)],
-  [llamaPilotModel,route==='general'&&isStagingModelPilot(env)&&typeof env.LLAMA_SERVICE?.fetch==='function'&&!isModelDisabled(env,llamaPilotModel)
-    ?{model:llamaPilotModel,protocol:llamaPilotProtocol,service:env.LLAMA_SERVICE}:null],
+  [llamaPilotModel,route==='general'&&typeof llamaService?.fetch==='function'&&!isModelDisabled(env,llamaPilotModel)
+    ?{model:llamaPilotModel,protocol:llamaPilotProtocol,service:llamaService}:null],
   ...(route==='agent'?[]:Object.entries(medicalBuddyModels).map(([choice,spec])=>[choice,medicalEndpoint(env,spec)]))
  ].filter(([,config])=>config));
 }
