@@ -90,7 +90,7 @@ export function setupBuddyLayout(modelNames){
    ['deepseek',modelNames?.[route]],
    ['groq',modelNames?.groq]
   ].filter(([,id])=>typeof id==='string'&&id.trim()).map(([value,id])=>{
-   const title=value===llamaPilotModel?llamaPilotLabel:value===workersLlamaModel?workersLlamaLabel:id+(value==='sarvam'?' · Sarvam':'');
+   const title=value===llamaPilotModel?(modelNames.llamaPilot.label||llamaPilotLabel):value===workersLlamaModel?workersLlamaLabel:id+(value==='sarvam'?' · Sarvam':'');
    const option=el('option',title);option.value=value;return option;
   });
   if(route==='professional'&&researchOption)options.unshift(researchOptionElement(researchOption));

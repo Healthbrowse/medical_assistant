@@ -67,7 +67,7 @@ const researchOption=publicConfig?.researchOption;
 const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
- [llamaPilotModel]:llamaPilotLabel,
+ [llamaPilotModel]:publicConfig?.buddyModels?.llamaPilot?.label||llamaPilotLabel,
  [workersLlamaModel]:workersLlamaLabel,
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
  '@cf/google/gemma-4-26b-a4b-it':'Gemma 4 26B A4B IT',
