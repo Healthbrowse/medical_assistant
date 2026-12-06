@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {clinicianResearchBackupEndpoint,buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint} from '../server/model-provider.mjs';
 import {buddyModelNames} from '../server/public-config.mjs';
-import {workersModels} from '../server/workers-ai.mjs';
+import {workersModels,runWorkersCompletion,readWorkersResult} from '../server/workers-ai.mjs';
+import {workersLlamaModel} from '../dist/llama-pilot.js';
 import {SARVAM_FLASH_MODEL} from '../server/sarvam-client.mjs';
 
 const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)));
@@ -51,12 +52,35 @@ test('only the staging branch Preview can select the Qwen and Llama pilots in Br
   const isStaging=branch==='staging';
   assert.equal(gateway.browserModelRoutes(env).has('llama3.2:3b'),isStaging,branch);
   assert.equal(Boolean(gateway.buddyEndpoint(env,'llama3.2:3b','general')),isStaging,branch);
+  assert.equal(gateway.browserModelRoutes(env).has(workersLlamaModel),isStaging,branch);
+  assert.equal(Boolean(gateway.buddyEndpoint(env,workersLlamaModel,'general')),isStaging,branch);
+  assert.ok(!gateway.browserModelRoutes(env,'professional').has(workersLlamaModel));
+  assert.equal(gateway.buddyEndpoint(env,workersLlamaModel,'professional'),null);
   assert.equal(gateway.browserModelRoutes(env).has(workersModels.professional),isStaging,branch);
   assert.equal(gateway.buddyModelRoutes(env,'professional').has('workers-ai'),isStaging,branch);
   assert.equal(gateway.buddyEndpoint(env,workersModels.professional,'general')?.model,
    isStaging?workersModels.professional:undefined,branch);
   assert.equal(gateway.modelEndpoint(env,'general').model,SARVAM_FLASH_MODEL,branch);
   assert.equal(gateway.clinicianResearchBackupEndpoint(env).model,SARVAM_FLASH_MODEL,branch);
+ }
+});
+
+test('hosted Llama uses the native token limit, JSON and only the staging General route',async()=>{
+ const calls=[];
+ const env={...config.env.staging.vars,AI:{run(...args){calls.push(args);return Response.json({response:'{}'})}}};
+ const endpoint=buddyEndpoint(env,workersLlamaModel,'general');
+ assert.equal(buddyModelNames(env).workersLlama.general,workersLlamaModel);
+ await runWorkersCompletion(endpoint,[{role:'system',content:'Use evidence.'}],5000,{type:'object'},new AbortController().signal);
+ const [[model,body]]=calls;
+ assert.equal(model,workersLlamaModel);
+ assert.equal(body.max_tokens,384);
+ assert.equal(body.response_format,undefined);
+ assert.match(body.messages[0].content,/Return JSON matching this schema/);
+ await runWorkersCompletion({...endpoint,jsonMode:true},[{role:'system',content:'Use evidence.'}],100,{type:'object'},new AbortController().signal);
+ assert.deepEqual(calls[1][1].response_format,{type:'json_schema',json_schema:{type:'object'}});
+ for(const unavailable of [{...env,HEALTHBROWSE_ENV:'production'},{...env,AI:undefined},{...env,MODEL_DISABLED_MODELS:workersLlamaModel}]){
+  assert.equal(buddyModelNames(unavailable).workersLlama,undefined);
+  assert.equal(buddyEndpoint(unavailable,workersLlamaModel,'general'),null);
  }
 });
 
@@ -70,4 +94,20 @@ test('staging clinician research picks a configured Flash fallback if Qwen is qu
   'do not invent credentials or fall back to a third-party provider silently');
  assert.equal(clinicianResearchBackupEndpoint({...env,MODEL_PROVIDER:'workers-ai'}),null,
   'Flash is an opt-in serving provider, not a generic fallback for every deployment');
+});
+
+test('70B provenance retains the reported model and rejects substitutions or malformed answers',()=>{
+ const id='@cf/meta/llama-3.3-70b-instruct-sd';
+ const schema={type:'object',required:['answer'],properties:{answer:{type:'string'}}};
+ const raw={model:id,response:{answer:'A synthetic fixture.'}};
+ assert.equal(readWorkersResult(raw,workersLlamaModel,schema).servedModel,id);
+ assert.equal(readWorkersResult({...raw,model:workersLlamaModel},workersLlamaModel,schema).servedModel,workersLlamaModel);
+ for(const model of [undefined,'@cf/meta/llama-3.3-70b-json','@cf/meta/llama-3.1-8b-instruct']){
+  assert.throws(()=>readWorkersResult({...raw,model},workersLlamaModel,schema),{code:'provider_model_mismatch'});
+ }
+ const jsonModel='@cf/meta/llama-3.3-70b-json';
+ assert.equal(readWorkersResult({...raw,model:jsonModel},workersLlamaModel,schema,true).servedModel,jsonModel);
+ assert.throws(()=>readWorkersResult(raw,workersLlamaModel,schema,true),{code:'provider_model_mismatch'});
+ assert.throws(()=>readWorkersResult(raw,workersModels.professional,schema),{code:'provider_model_mismatch'});
+ assert.throws(()=>readWorkersResult({...raw,response:{answer:42}},workersLlamaModel,schema),{code:'provider_output_invalid'});
 });

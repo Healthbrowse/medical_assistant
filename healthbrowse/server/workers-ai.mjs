@@ -1,4 +1,6 @@
+import {CompletionError,readDeepSeekResult} from './deepseek-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
+import {workersLlamaModel} from '../dist/llama-pilot.js';
 
 const gemma='@cf/google/gemma-4-26b-a4b-it';
 const qwen='@cf/qwen/qwen3.8-27b';
@@ -24,8 +26,25 @@ export function workersEndpoint(env,route){
  return {model,ai:env.AI,protocol:workersProtocol,compact:false};
 }
 
+// The 70B endpoint reports distinct serving identifiers for standard and structured requests.
+// Preserve that identifier on the answer and on the review. Any other checkpoint fails closed.
+export function readWorkersResult(data,requested,schema,jsonMode=false){
+ if(requested!==workersLlamaModel)return {value:readDeepSeekResult(data,requested,schema)};
+ const servedModel=data?.model;
+ const expected=jsonMode?'@cf/meta/llama-3.3-70b-json':'@cf/meta/llama-3.3-70b-instruct-sd';
+ if(servedModel!==requested&&servedModel!==expected)throw new CompletionError('provider_model_mismatch');
+ return {value:readDeepSeekResult(data,servedModel,schema),servedModel};
+}
+
 // Raw responses preserve quota and availability errors for the shared failover logic.
 export function runWorkersCompletion(config,messages,maxTokens,schema,signal){
+ if(config.model===workersLlamaModel){
+  return config.ai.run(config.model,{
+   messages:[{...messages[0],content:messages[0].content+'\nReturn JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)],
+   stream:false,temperature:0,max_tokens:Math.min(maxTokens,384),
+   ...(config.jsonMode?{response_format:{type:'json_schema',json_schema:schema}}:{})
+  },{signal,returnRawResponse:true});
+ }
  // Gemma's job here is bounded JSON extraction. Supply the contract in the
  // prompt as well as validating it locally, without compiling a grammar per call.
  const isGemma=config.model===gemma;
