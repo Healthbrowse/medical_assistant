@@ -69,6 +69,8 @@ The diagram summarizes the application paths; it does not assert that every opti
 
 The reviewed [Wrangler configuration](healthbrowse/wrangler.jsonc) selects `MODEL_PROVIDER=sarvam` and `SARVAM_MODEL=deepseekv4.1-flash-1017` for production. Its disabled-model list excludes several older DeepSeek and Workers AI routes. The [environment example](healthbrowse/.env.example) still describes an older DeepSeek profile; it is a configuration template, not a reliable statement of the current production default. Provider selection, credentials, server bindings, and disabled-model rules determine which choices are available.
 
+General users can additionally select **Llama 3.3 70B · Cloudflare** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) in Browser and Buddy on production and staging when the `AI` binding is available and the model is not disabled. This is an optional choice; Sarvam remains the production default, and the 70B option is not offered to Clinicians.
+
 [Provider code](healthbrowse/server/model-provider.mjs) also contains configurable routes for other hosted models, OpenBioLLM research, and an operator-hosted Llama service. The presence of a route or an enabled flag does not prove live provider health. `GET /api/ai/status` reports configuration; a successful response and its actual `model`/`reviewModel` fields are needed to establish which provider served a request. The historical research adapter is not established as the active public generator.
 
 Calling a hosted pretrained model, changing a prompt, or registering pretrained weights is **inference or integration**, not a completed model-training experiment. The training evidence is described explicitly below.
@@ -574,7 +576,7 @@ Tracked browser modules under dist; build-generated files absent from this Git t
 | [imaging-buddy.js](healthbrowse/dist/imaging-buddy.js) | Buddy imaging interface. |
 | [imaging-methods.js](healthbrowse/dist/imaging-methods.js) | Fixed public imaging-method questions and topic mapping. |
 | [learning-questions.js](healthbrowse/dist/learning-questions.js) | Medical learning-question definitions. |
-| [llama-pilot.js](healthbrowse/dist/llama-pilot.js) | Llama research-pilot interface helpers. |
+| [llama-pilot.js](healthbrowse/dist/llama-pilot.js) | Local and Cloudflare Llama model identifiers and labels. |
 | [medcard.js](healthbrowse/dist/medcard.js) | Medical information-card rendering. |
 | [medical-contract.js](healthbrowse/dist/medical-contract.js) | Audience disclaimers and medical-scope response rules. |
 | [medical-retrieval.js](healthbrowse/dist/medical-retrieval.js) | Medical evidence retrieval helpers. |
@@ -1216,3 +1218,4 @@ Research pilots, review notebooks and package checks.
 | [test_preferences.py](healthbrowse_model_lab/tests/test_preferences.py) | Regression checks for preferences. |
 
 </details>
+

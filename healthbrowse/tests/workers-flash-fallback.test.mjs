@@ -65,9 +65,30 @@ test('only the staging branch Preview can select the Qwen and Llama pilots in Br
  }
 });
 
-test('hosted Llama uses the native token limit, JSON and only the staging General route',async()=>{
+test('production offers hosted Llama to General Browser and Buddy without changing defaults',()=>{
+ const env={...config.vars,AI,SARVAM_API_KEY:'synthetic-fixture-only'};
+ const endpoint=buddyEndpoint(env,workersLlamaModel,'general');
+ assert.equal(endpoint.model,workersLlamaModel);
+ assert.equal(endpoint.ai,AI);
+ assert.equal(browserModelRoutes(env,'general').get(workersLlamaModel)?.model,workersLlamaModel);
+ const names=buddyModelNames(env);
+ assert.deepEqual(names.workersLlama,{general:workersLlamaModel,professional:null});
+ assert.equal(names.preferred,'sarvam');
+ assert.equal(modelEndpoint(env,'general').model,SARVAM_FLASH_MODEL);
+ assert.equal(buddyEndpoint(env,undefined,'general').model,SARVAM_FLASH_MODEL);
+ assert.equal(modelEndpoint(env,'professional').model,SARVAM_FLASH_MODEL);
+ assert.equal(clinicianResearchBackupEndpoint(env).model,SARVAM_FLASH_MODEL);
+ assert.ok(!browserModelRoutes(env,'professional').has(workersLlamaModel));
+ for(const route of ['professional','agent']){
+  assert.equal(buddyEndpoint(env,workersLlamaModel,route),null);
+  assert.ok(!buddyModelRoutes(env,route).has(workersLlamaModel));
+ }
+});
+
+for(const [scope,vars] of scopes.filter(([scope])=>scope!=='preview')){
+test(`${scope} hosted Llama uses the native token limit, JSON and availability controls`,async()=>{
  const calls=[];
- const env={...config.env.staging.vars,AI:{run(...args){calls.push(args);return Response.json({response:'{}'})}}};
+ const env={...vars,AI:{run(...args){calls.push(args);return Response.json({response:'{}'})}}};
  const endpoint=buddyEndpoint(env,workersLlamaModel,'general');
  assert.equal(buddyModelNames(env).workersLlama.general,workersLlamaModel);
  await runWorkersCompletion(endpoint,[{role:'system',content:'Use evidence.'}],5000,{type:'object'},new AbortController().signal);
@@ -78,11 +99,14 @@ test('hosted Llama uses the native token limit, JSON and only the staging Genera
  assert.match(body.messages[0].content,/Return JSON matching this schema/);
  await runWorkersCompletion({...endpoint,jsonMode:true},[{role:'system',content:'Use evidence.'}],100,{type:'object'},new AbortController().signal);
  assert.deepEqual(calls[1][1].response_format,{type:'json_schema',json_schema:{type:'object'}});
- for(const unavailable of [{...env,HEALTHBROWSE_ENV:'production'},{...env,AI:undefined},{...env,MODEL_DISABLED_MODELS:workersLlamaModel}]){
+ for(const unavailable of [{...env,HEALTHBROWSE_ENV:'development'},{...env,HEALTHBROWSE_ENV:undefined},
+  {...env,AI:undefined},{...env,AI:{}},{...env,MODEL_DISABLED_MODELS:workersLlamaModel}]){
   assert.equal(buddyModelNames(unavailable).workersLlama,undefined);
   assert.equal(buddyEndpoint(unavailable,workersLlamaModel,'general'),null);
+  assert.ok(!browserModelRoutes(unavailable,'general').has(workersLlamaModel));
  }
 });
+}
 
 test('staging clinician research picks a configured Flash fallback if Qwen is quarantined',()=>{
  const available={MODEL_PROVIDER:'sarvam',SARVAM_API_KEY:'synthetic-fixture-only',AI};

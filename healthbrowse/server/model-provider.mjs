@@ -110,7 +110,7 @@ export function buddyModelRoutes(env,route){
   ['workers-ai',workersEndpoint(env,route)],
   ['deepseek',deepseekEndpoint(env,route)],
   ['groq',groqEndpoint(env)],
-  [workersLlamaModel,route==='general'&&isStagingModelPilot(env)&&typeof env.AI?.run==='function'&&!isModelDisabled(env,workersLlamaModel)
+  [workersLlamaModel,route==='general'&&(env.HEALTHBROWSE_ENV==='production'||isStagingModelPilot(env))&&typeof env.AI?.run==='function'&&!isModelDisabled(env,workersLlamaModel)
     ?{model:workersLlamaModel,protocol:workersProtocol,ai:env.AI}:null],
   [llamaPilotModel,route==='general'&&typeof llamaService?.fetch==='function'&&!isModelDisabled(env,llamaPilotModel)
     ?{model:llamaPilotModel,protocol:llamaPilotProtocol,service:llamaService}:null],
