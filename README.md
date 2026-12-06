@@ -1,6 +1,7 @@
 # HealthBrowse AI — Final Project Code Base
 
 **University of San Diego · M.S. in Applied Artificial Intelligence · Capstone project** 
+**A note of thanks to Shiley-Marcos School of Engineering and our professors Dr. Ibrahim Tarshizi (etarshizi@sandiego.edu), Professor Haisav Chokshi (hchokshi@sandiego.edu), Professor Azka Wani (aazka@sandiego.edu) with their kind help and guidance. We are glad that this project is a success.**
 
 HealthBrowse AI is an educational medical information and research platform that combines a source-cited medical browser with **Buddy**, a contextual conversational assistant. It offers **General** and **Clinicians** reading modes and investigates how retrieval, model adaptation, source checking, and clear uncertainty can improve medical information access.
 
