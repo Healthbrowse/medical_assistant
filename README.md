@@ -12,8 +12,7 @@ This repository contains the HealthBrowse application, its independent model res
 | Repository | [Healthbrowse/medical_assistant](https://github.com/Healthbrowse/medical_assistant) |
 | Access at documentation review | Public; an instructor can inspect the repository without a collaborator invitation. If visibility changes, grant instructor access before submission. |
 | Reviewed code | [`main` at `7a8e9cb87310ae48467981e1cdcd5cc3d5ecec18`](https://github.com/Healthbrowse/medical_assistant/tree/7a8e9cb87310ae48467981e1cdcd5cc3d5ecec18), 6 December 2026 |
-| HealthBrowse principal contributors | Abhay Srivastav and Chandra Mouli Mudumba |
-| Earlier MedQuAD contributors | Abhay Srivastav, Chandra Mouli Mudumba, and Rahul Pawar |
+| HealthBrowse principal contributors | Abhay Srivastav, Chandra Mouli Mudumba and Farhath Bhat |
 | Submission status | The code and evidence are indexed below. Outstanding reproducibility and completed-code requirements are listed in [Submission readiness](#submission-readiness). A final submission tag has not been established by this documentation review. |
 
 The prototype has not been clinically validated and is not a diagnostic system. Automated checks, source citations, model-generated review, and clinician-access controls do not establish medical accuracy.
