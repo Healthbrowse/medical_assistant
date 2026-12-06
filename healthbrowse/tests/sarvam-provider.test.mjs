@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {modelEndpoint,modelReviewEndpoint,buddyEndpoint,browserModelRoutes,fallbackEndpoint,usesCitedProtocol,sarvamProtocol,HF_CHAT_URL,DEEPSEEK_MODELS} from '../server/model-provider.mjs';
 import {SARVAM_API_BASE,SARVAM_FLASH_MODEL} from '../server/sarvam-client.mjs';
+import {workersLlamaModel} from '../dist/llama-pilot.js';
 import {buddyModelNames} from '../server/public-config.mjs';
 import {modelAPI,modelStatus} from '../server/model-api.mjs';
 
@@ -148,10 +149,12 @@ test('the API rejects unavailable named Sarvam choices and unrequested returned 
 test('production hides retired and quarantined routes even if old credentials and the AI binding are present',()=>{
  const {vars}=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const production={...env,...vars,AI:{run(){}},MEDITRON_APERTUS_API_KEY:'only-a-key'};
- assert.deepEqual([...browserModelRoutes(production).keys()],[SARVAM_FLASH_MODEL,'openai/gpt-oss-120b']);
+ assert.deepEqual([...browserModelRoutes(production).keys()],[SARVAM_FLASH_MODEL,'openai/gpt-oss-120b',workersLlamaModel]);
+ assert.deepEqual([...browserModelRoutes(production,'professional').keys()],[SARVAM_FLASH_MODEL,'openai/gpt-oss-120b']);
  const choices=buddyModelNames(production);
  assert.equal(choices.general,null);
  assert.equal(choices.workers,undefined,'quarantined models are hidden from Buddy');
+ assert.deepEqual(choices.workersLlama,{general:workersLlamaModel,professional:null});
  assert.equal(choices['meditron-apertus'],undefined);
  assert.equal(choices.preferred,'sarvam');
 });
@@ -197,3 +200,4 @@ for(const [choice,model,setting] of [
   assert.equal(buddyModelNames({...runtime,[setting+'_URL']:'http://wrong.example/v1/chat/completions'})[choice],undefined);
  });
 }
+

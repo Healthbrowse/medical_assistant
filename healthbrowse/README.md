@@ -4,7 +4,7 @@ HealthBrowse is an educational research browser with two reading modes. General 
 
 **17 November 2026 architecture decision:** React JS frontend and FastAPI backend are the selected migration target. The running browser still uses the JavaScript/Worker implementation below. See the [AAI-590 capstone plan](docs/capstone/README.md), [migration architecture](docs/capstone/ARCHITECTURE.md) and [setup guide](../setup.md). This documentation update does not complete the migration or a new training run.
 
-The production Worker defaults to **Sarvam Flash** (`deepseekv4.1-flash-1017`) for both Browser and Buddy. Set `SARVAM_API_KEY` as a runtime secret on the production Worker. Readers can choose Workers AI Gemma or Qwen in the Browser and the corresponding audience model in Buddy when the Workers AI binding is available. Groq GPT-OSS is available with its own key. The production catalog retires the older Hugging Face DeepSeek R1/V3 routes. The server checks each generated claim against retrieved passages and resolves its citations. Readers can inspect source excerpts when generation or verification fails. [Sarvam chat API](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2)
+The production Worker defaults to **Sarvam Flash** (`deepseekv4.1-flash-1017`) for both Browser and Buddy. Set `SARVAM_API_KEY` as a runtime secret on the production Worker. General users can also select **Llama 3.3 70B · Cloudflare** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) in Browser and Buddy when the production `AI` binding is available and the model is not disabled. This option is unavailable in Clinicians mode. Gemma and Qwen remain subject to their separate environment and disabled-model rules; the checked-in production configuration disables both. Groq GPT-OSS is available with its own key. The production catalog retires the older Hugging Face DeepSeek R1/V3 routes. The server checks each generated claim against retrieved passages and resolves its citations. Readers can inspect source excerpts when generation or verification fails. [Sarvam chat API](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2)
 
 ### Biomedical models for Buddy
 
@@ -92,3 +92,4 @@ Repository-level workflows run from the parent repository's .github/workflows di
 
 ## Public access, domain and mobile
 Use the supplied hosting URL for a pilot. A custom domain requires registration, DNS control and a verified mapping. A corporate mailbox requires an email provider and MX records. For mobile, install the HTTPS web app through the browser's Add to Home Screen or Install command. Its service worker caches only a generic offline page. An App Store or Play Store release is a later, independently reviewed distribution channel.
+
