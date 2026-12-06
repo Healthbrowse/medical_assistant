@@ -1,7 +1,6 @@
 # HealthBrowse AI — Final Project Code Base
 
-**University of San Diego · M.S. in Applied Artificial Intelligence · Capstone project**  
-**Deliverable 2: Final Project Code Base (GitHub Repository) — 200 points**
+**University of San Diego · M.S. in Applied Artificial Intelligence · Capstone project** 
 
 HealthBrowse AI is an educational medical information and research platform that combines a source-cited medical browser with **Buddy**, a contextual conversational assistant. It offers **General** and **Clinicians** reading modes and investigates how retrieval, model adaptation, source checking, and clear uncertainty can improve medical information access.
 
