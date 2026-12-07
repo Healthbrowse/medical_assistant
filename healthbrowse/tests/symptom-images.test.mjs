@@ -130,7 +130,7 @@ test('disabled pilot and safety-blocked symptom reports do not start new image r
   await setImmediate();
 });
 
-test('a false flag or clinician role preserves the legacy single-topic lookup and gallery',async t=>{
+test('a false flag or clinician role uses the ordinary single-topic image lookup',async t=>{
   const node=fakeDOM(t),calls=[];
   t.mock.method(globalThis,'fetch',async endpoint=>{calls.push(endpoint);return Response.json({visuals:[]});});
   const {enrichResult}=await import('../dist/result-enrichment.js?image-legacy-test');
@@ -138,10 +138,10 @@ test('a false flag or clinician role preserves the legacy single-topic lookup an
   enrichResult(parent,{...planOptions,evidenceGraph:false,topic:'Rash',allowLookup:true});
   await setImmediate();
   assert.deepEqual(calls,['/api/browser/medical-figure?topic=Rash']);
-  assert.equal(parent.children[0].dataset.imageState,undefined);
+  assert.equal(parent.children[0].dataset.imageState,'no_match');
   const clinicianParent=node('div');
   enrichResult(clinicianParent,{...planOptions,role:'Clinicians',topic:'Itching',allowLookup:true});
   await setImmediate();
   assert.deepEqual(calls,['/api/browser/medical-figure?topic=Rash','/api/browser/medical-figure?topic=Itching']);
-  assert.equal(clinicianParent.children[0].dataset.imageState,undefined);
+  assert.equal(clinicianParent.children[0].dataset.imageState,'no_match');
 });

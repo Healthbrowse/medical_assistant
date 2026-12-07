@@ -234,8 +234,8 @@ function lookupIllustrations(endpoint) {
   return entry.promise;
 }
 
-// Keep an empty result distinct from a failed provider. The legacy gallery still
-// consumes only visuals; the staging symptom gallery presents the full state.
+// Keep an empty result distinct from a failed provider. Medical galleries use
+// these outcomes so a source diagram cannot silently stand in for an image.
 export async function fetchImageLookup(endpoint,{fetcher=fetch,timeoutMs=33000}={}) {
   try {
     const response = await fetcher(endpoint, {credentials:'same-origin',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(timeoutMs)});
@@ -248,18 +248,18 @@ export async function fetchImageLookup(endpoint,{fetcher=fetch,timeoutMs=33000}=
   } catch { return {status:'unavailable',visuals:[]}; }
 }
 
-const symptomLookups = new Map();
+const imageLookups = new Map();
 function lookupIllustrationsResult(endpoint,{reload=false,timeoutMs=33000}={}) {
-  if (reload) symptomLookups.delete(endpoint);
-  const cached = symptomLookups.get(endpoint);
+  if (reload) imageLookups.delete(endpoint);
+  const cached = imageLookups.get(endpoint);
   if (cached && cached.expires > Date.now()) return cached.promise;
-  if (symptomLookups.size >= 40) symptomLookups.delete(symptomLookups.keys().next().value);
+  if (imageLookups.size >= 40) imageLookups.delete(imageLookups.keys().next().value);
   const entry = {expires: Date.now() + 600000};
   entry.promise = fetchImageLookup(endpoint,{timeoutMs}).then(result => {
     if (result.status !== 'available') entry.expires = Date.now() + (result.status==='unavailable'?5000:30000);
     return result;
   });
-  symptomLookups.set(endpoint, entry);
+  imageLookups.set(endpoint, entry);
   return entry.promise;
 }
 
@@ -386,7 +386,10 @@ export function enrichResult(visualParent, {readingParent = visualParent, mode, 
         const result = element('div');
         if (response.action === 'text') result.append(element('p', 'The research policy selected text only for the cited answer.'));
         else await paintVisual(result, response, corpus);
-        if (!signal?.aborted && slot.isConnected) { researchVisual = true; slot.replaceChildren(result); }
+        if (!signal?.aborted && slot.isConnected) {
+          researchVisual = true;slot.setAttribute('aria-busy','false');delete slot.dataset.imageState;
+          slot.replaceChildren(result);
+        }
       } catch {
         usePolicy.disabled = false;
         usePolicy.textContent = 'Retry research visual';
@@ -403,16 +406,34 @@ export function enrichResult(visualParent, {readingParent = visualParent, mode, 
   const fallback = element('div');
   const mapped = mode === 'general' && enterpriseVisual(fallback, topic, query, normalizedArticles);
   if (!mapped) supportVisual(fallback, {topic, answer, articles: [...normalizedArticles, ...reading]});
+  if (mode==='medical' && fallback.firstElementChild) fallback.prepend(element('p','Source summary diagram','meta'));
+  const endpoint = visualLookupEndpoint({mode, topic, query, articles: normalizedArticles, illustrationPageId, allowLookup});
+  const imageState=mode==='medical'&&endpoint?element('div','','image-lookup-state'):null;
+  const imageStatus=element('p','','meta');imageStatus.setAttribute('role','status');imageStatus.setAttribute('aria-live','polite');
+  const retry=element('button','Retry images','act');retry.type='button';retry.hidden=true;
+  imageState?.append(element('h3','Educational images'),imageStatus,retry);
+  let imageSequence=0;
+  function currentImageRequest(run){return run===imageSequence&&!researchVisual&&!signal?.aborted&&slot.isConnected;}
+  function setImageState(state,message,canRetry=false){
+    if(!imageState)return;
+    slot.dataset.imageState=state;slot.setAttribute('aria-busy',state==='loading'?'true':'false');
+    imageStatus.textContent=message;retry.hidden=!canRetry;retry.disabled=state==='loading';
+  }
   const gallery = element('div', '', 'result-images');
-  function showImages(candidates) {
+  function showImages(candidates,run=imageSequence) {
     const figures = [];
-    const seen = new Set();
+    const seen = new Set(),failedImages=new Set();
     for (const candidate of candidates) {
-      if (!candidate || seen.has(candidate.src) || seen.has(candidate.sourceUrl)) continue;
+      if (!candidate || !['src','sourceUrl','title','alt','attribution'].every(key=>typeof candidate[key]==='string') ||
+          seen.has(candidate.src) || seen.has(candidate.sourceUrl)) continue;
       const item = element('div');
       const first = figures.length === 0;
       if (!renderEducationalVisual(item, candidate, () => {
-        if (!researchVisual && first && !fallback.parentNode) slot.append(fallback);
+        if (!currentImageRequest(run)) return;
+        failedImages.add(candidate.src);
+        if (first && !fallback.parentNode) slot.append(fallback);
+        setImageState(failedImages.size===figures.length?'unavailable':'partial',
+          'Some image files could not load. Open the original source links or retry.',true);
       })) continue;
       figures.push(item.firstElementChild);
       seen.add(candidate.src);
@@ -427,15 +448,32 @@ export function enrichResult(visualParent, {readingParent = visualParent, mode, 
       more.append(element('summary', 'Show ' + count + ' more ' + (count === 1 ? 'image' : 'images')), ...figures.slice(1));
       gallery.append(more);
     }
-    slot.replaceChildren(gallery);
+    slot.replaceChildren(...(imageState?[imageState]:[]),gallery);
     return true;
   }
+  async function loadMedicalImages(reload=false){
+    if(signal?.aborted||researchVisual)return;
+    const run=++imageSequence;
+    setImageState('loading','Looking for educational images…');
+    const result=await lookupIllustrationsResult(endpoint,{reload});
+    if(!currentImageRequest(run))return;
+    if(showImages(result.visuals.filter(matchesIntent),run)){
+      setImageState('available','Educational images are shown below.');
+    }else{
+      slot.replaceChildren(imageState,fallback);
+      const unavailable=result.status==='unavailable';
+      setImageState(unavailable?'unavailable':'no_match',unavailable
+        ?'The image service is temporarily unavailable. You can retry the image search.'
+        :'No matching educational image with verified reuse information was found. You can retry the image search.',true);
+    }
+  }
+  retry.onclick=()=>loadMedicalImages(true);
   const curated = mode === 'medical' ? curatedBrowserVisuals(topic) : [];
   const candidates = [...curated, visual];
   const matchesIntent = candidate => !Object.hasOwn(heartFigures, intent) || candidate?.id === heartFigures[intent];
-  if (showImages(candidates.filter(matchesIntent))) return;
-  slot.append(fallback);
-  const endpoint = visualLookupEndpoint({mode, topic, query, articles: normalizedArticles, illustrationPageId, allowLookup});
+  if (showImages(candidates.filter(matchesIntent))) {setImageState('available','Educational images are shown below.');return;}
+  slot.append(...(imageState?[imageState]:[]),fallback);
+  if(imageState){void loadMedicalImages();return;}
   if (endpoint && !signal?.aborted) lookupIllustrations(endpoint).then(found => {
     if (!researchVisual && !signal?.aborted && slot.isConnected) showImages(found.filter(matchesIntent));
   });
