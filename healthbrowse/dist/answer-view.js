@@ -3,6 +3,7 @@ import {clinicalSections} from './clinical-sections.js';
 import {renderRetry} from './retry-control.js';
 import {isDocumentReference} from './document-policy.js';
 import {renderClinicalResponseExtras} from './clinical-response-extras.js';
+import {renderEvidenceAssessment} from './evidence-assessment-view.js';
 const element=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text||'',className:cls||''});
 function sourceLink(cite,label){
  if(isDocumentReference(cite)){const b=element('button',label,'document-citation');b.type='button';b.onclick=()=>document.dispatchEvent(new CustomEvent('healthbrowse-document-source',{detail:cite}));return b}
@@ -51,6 +52,7 @@ export function renderAnswer(parent,answer={},renderCheck,onRetry){
  if(answer.treatmentNotice&&(blocks.length||!answer.text?.includes(answer.treatmentNotice)))parent.append(element('p',answer.treatmentNotice,'treatment-notice'));
  if(answer.careAdvice)parent.append(guidance(answer.careAdvice.text,answer.careAdvice.references,'care-next-step'));
  renderFollowUps(parent,answer.followUpQuestions);
+ if(answer.symptomGuidance===true&&!answer.safety)renderEvidenceAssessment(parent,answer.evidenceAssessment);
  if(answer.audienceDisclaimer&&(blocks.length||!answer.text?.includes(answer.audienceDisclaimer)))parent.append(element('p',answer.audienceDisclaimer,'query-interpretation'));
  renderAnswerFooter(parent,answer,onRetry);
 }

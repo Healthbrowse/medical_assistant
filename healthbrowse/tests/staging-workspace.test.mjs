@@ -13,8 +13,11 @@ const assets=Object.fromEntries(['medline-topics','clinical-passages','grounded-
  ['/'+name+'.json',{text:readFileSync(new URL('../dist/'+name+'.json',import.meta.url),'utf8')}]));
 const authorization='Bearer staging-test-user';
 async function runtime(t,environment='preview',branch='staging'){
+ let now=Date.UTC(2026,11,7,0,0,10);
  const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:
-  "import {respond} from './worker/routes.mjs';export default {fetch(request,env){return respond(request,env,fixtureAssets)}};"},
+  // Control time inside the Worker isolate, where the minute quota is checked.
+  // Mocking the Node test process's Date would not control Miniflare's clock.
+  "import {respond} from './worker/routes.mjs';let fixtureNow="+now+";Date.now=()=>fixtureNow;export default {fetch(request,env){const clock=request.headers.get('x-fixture-now');if(clock!==null)fixtureNow=Number(clock);return respond(request,env,fixtureAssets)}};"},
   define:{fixtureAssets:JSON.stringify(assets),HEALTHBROWSE_STAGING_MIGRATIONS:JSON.stringify(migrations),HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(branch)},
   bundle:true,format:'esm',write:false});
  const mf=new Miniflare({modules:true,script:outputFiles[0].text,compatibilityDate:'2026-08-06',cf:false,
@@ -29,12 +32,12 @@ async function runtime(t,environment='preview',branch='staging'){
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
  const send=(path,method='GET',body)=>mf.dispatchFetch('https://fixture.test'+path,{
-  method,headers:{authorization,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
- return {db,send,mf};
+  method,headers:{authorization,'content-type':'application/json','x-fixture-now':String(now)},...(body?{body:JSON.stringify(body)}:{})});
+ return {db,send,mf,advanceTime:milliseconds=>{now+=milliseconds}};
 }
 const journalNames=async db=>(await db.prepare('SELECT name FROM d1_migrations ORDER BY name').all()).results.map(r=>r.name);
 test('fresh staging storage accepts concurrent profile loads, persists reading preference and enforces AI quotas',async t=>{
- const {db,send,mf}=await runtime(t);
+ const {db,send,mf,advanceTime}=await runtime(t);
  const profile='/api/me/profile';
  assert.equal((await mf.dispatchFetch('https://fixture.test'+profile)).status,401);
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE name='hb_accounts'").first(),null);
@@ -57,6 +60,10 @@ test('fresh staging storage accepts concurrent profile loads, persists reading p
   else {assert.equal(result.status,200);assert.equal(data.status,'generated');assert.equal(data.model,SARVAM_FLASH_MODEL)}
  }
  assert.equal((await db.prepare('SELECT requests FROM hb_model_limits WHERE user_id=?').bind(user.id).first()).requests,6);
+ advanceTime(60000);
+ const reset=await send('/api/ai/answer','POST',{mode:'search',role:'General',deck:0,topic:'Pituitary gland',question:'What is the main function of the pituitary gland?'});
+ assert.equal(reset.status,200);assert.equal((await reset.json()).status,'generated');
+ assert.equal((await db.prepare('SELECT requests FROM hb_model_limits WHERE user_id=?').bind(user.id).first()).requests,1);
 });
 test('partially migrated D1 retains the existing profile, quota and pending clinician application',async t=>{
  const {db,send}=await runtime(t);

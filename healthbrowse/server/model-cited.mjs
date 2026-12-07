@@ -220,8 +220,8 @@ export function applyCitedReview(review,check,prepared,input){
   return {...verdict,quotes};
  });
  const directChecks=prepared.overviewDecks?.length?checks.filter(r=>typeof r?.id==='string'&&!/^D[1-6]$/.test(r.id)):checks;
- const complete=Array.isArray(review?.checks)&&directChecks.length===directClaims.length&&directClaims.every(c=>directChecks.filter(r=>r?.id===c.id).length===1);
- const out={answer:[],supportReview:complete?'completed':'unavailable',withheldClaims:check.candidates};
+ const complete=directClaims.length>0&&Array.isArray(review?.checks)&&directChecks.length===directClaims.length&&directClaims.every(c=>directChecks.filter(r=>r?.id===c.id).length===1);
+ const out={answer:[],supportReview:directClaims.length?complete?'completed':'unavailable':'not_requested',withheldClaims:check.candidates};
  if(prepared.overviewDecks?.length)out[reviewedDecks]=prepared.overviewDecks.map(deck=>{
   const candidate=check.claims.find(c=>c.deck===deck.deck);
   if(!candidate)return deck;
@@ -348,5 +348,6 @@ export function presentCited(raw,prepared,input,model){
  const answer=finishMedicalAnswer(direct,input,evidence,{fallback:!generated});
  return {status:'generated',protocol:'groq-cited-v1',documentMode:!!evidence.documentMode,answer:evidence.documentMode?{...answer,style:'Document review',modelNotice:answer.generation?undefined:answer.blocks.length?'Excerpt from the supplied document.':'The supplied passages do not establish an answer.'}:withAudienceDisclaimer(answer,normalizeReadingRole(input.role)),decks:evidence.dailyPressure?buddyOverviewDecks(input,evidence):raw[reviewedDecks]||prepared.overviewDecks||[],model,snapshot:evidence.snapshot,
   visual:evidence.visual||null,learningMode:!!evidence.learningMode,
-  validation:{citationCheck:'server-resolved passages',semanticReview:raw.supportReview==='completed'?'automated support review; not independent clinical validation':'not independently validated',withheldClaims}};
+  validation:{citationCheck:'server-resolved passages',semanticReview:raw.supportReview==='completed'?'automated support review; not independent clinical validation':'not independently validated',
+   ...(evidence.symptomPilot?{supportReview:raw.supportReview==='completed'?'completed':raw.supportReview==='unavailable'?'not_completed':'not_requested'}:{}),withheldClaims}};
 }

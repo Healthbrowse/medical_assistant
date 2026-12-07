@@ -33,3 +33,7 @@
 #privateStudy p { margin: 0; }
 #privateStudy input[type=file] { display: block; width: 100%; margin-top: .4rem; }
 #privateStudy input[type=checkbox] { width: auto; }
+.evidence-assessment{margin:1rem 0;border:1px solid var(--line);border-radius:.65rem;background:var(--surface);font-size:.875rem;overflow-wrap:anywhere}
+.evidence-assessment>summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:.7rem .85rem;font-weight:600;color:var(--link)}
+.evidence-assessment>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:.65rem}
+.evidence-assessment-body{padding:0 .85rem .8rem;line-height:1.6}.evidence-assessment-body p{margin:.6rem 0}.evidence-assessment-body small{display:block;margin-top:.8rem;color:var(--dim)}

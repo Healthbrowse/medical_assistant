@@ -49,6 +49,6 @@ const files=['server/clinical-prompt.mjs','server/clinician-synthesis.mjs','dist
 files.push('server/staging-schema.mjs','server/clinician-access.mjs','server/auth-config.mjs','server/openbiollm.mjs','dist/openbiollm-research.js');
 // Pin the staging-only gateway dependencies as well, while retaining the
 // benchmark's existing cases and its explicit non-clinical-validation scope.
-files.push('server/evidence-graph.mjs','server/symptom-pilot.mjs','dist/symptom-concepts.js','dist/symptom-guidance.js');
+files.push('server/evidence-graph.mjs','server/evidence-ranking-policy.mjs','server/symptom-evidence-assessment.mjs','server/symptom-pilot.mjs','dist/symptom-concepts.js','dist/symptom-guidance.js');
 writeFileSync(resolve(out,'manifest.json'),JSON.stringify({version:2,sha256:createHash('sha256').update(raw).digest('hex'),sourceHashes:Object.fromEntries(files.map(p=>[p,createHash('sha256').update(readFileSync(resolve(root,p))).digest('hex')])),clinical_release_approved:false,scope:'Development regression cases using actual gateway v2. Not a final test set or clinical validation.'},null,2)+'\n');
 console.log(JSON.stringify({pipelineCases:cases.length,reviewControls:controls.length}));

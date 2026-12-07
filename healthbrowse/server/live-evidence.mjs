@@ -13,6 +13,7 @@ import {faqQuestions} from '../dist/faq-spec.js';
 import {readingProfile,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {symptomConcepts,isSymptomReport} from '../dist/symptom-concepts.js';
 import {graphRetrievalEnabled,rankEvidenceGraph} from './evidence-graph.mjs';
+import {evidenceRankingStrategy,evidenceAssessmentEnabled} from './evidence-ranking-policy.mjs';
 import {assessBuddySafety,hasUnsafeBuddyOutput} from '../dist/buddy-policy.js';
 import {assessSafety} from '../dist/safety-policy.js';
 import {parseFullText} from './pmc-fulltext.mjs';
@@ -216,8 +217,9 @@ export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,as
  const graphPilot=pilotConcepts(input,env).length>0&&!base?.documentMode;
  const withGraph=evidence=>{
   if(!graphPilot)return evidence;
-  const ranked=rankEvidenceGraph(input,evidence);
-  return ranked?.graph?{...ranked,retrieval:{...ranked.retrieval,graph:ranked.graph}}:ranked;
+  const ranked=rankEvidenceGraph(input,evidence,{strategy:evidenceRankingStrategy(env)});
+  return ranked?.graph?{...ranked,evidenceAssessmentEnabled:evidenceAssessmentEnabled(env),
+   retrieval:{...ranked.retrieval,graph:ranked.graph}}:ranked;
  };
  if(env.RETRIEVAL_LIVE==='off')return withGraph(base);
  let live;

@@ -306,7 +306,7 @@ export async function modelAPI(request,env,assets){
    }
    evidence=learningDecks(addEducation(evidence,educationEvidence(assets,b),b),b,local);
   }
-  evidence=rankSymptomEvidence(b,evidence);
+  evidence=rankSymptomEvidence(b,evidence,env);
   if(evidence&&!documentMode)evidence.visual=educationalVisual(assets,b);
   if(documentMode&&!evidence.sources.length)return reply({status:'unavailable',code:'document_evidence',error:'No usable passages were found in the attachments. Check the extracted text; embedded instructions and unsupported content are excluded.'},422);
   if(!evidence?.sources.length){
