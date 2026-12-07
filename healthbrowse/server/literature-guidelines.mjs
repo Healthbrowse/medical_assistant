@@ -26,7 +26,7 @@ const stop=new Set('the with and for about health clinical guidance guideline gu
 const norm=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const words=text=>norm(text).split(' ').filter(w=>w.length>1&&!stop.has(w));
 const guidelineTitle=/\b(?:clinical (?:practice )?guid(?:eline|ance)|practice guideline|guidelines? (?:for|on)|recommendations? (?:for|on)|consensus statement|rapid recommendation)\b/i;
-const clinicalSection=/\b(?:results?|findings?|outcomes?|efficacy|risks?|contraindications?|diagnosis|diagnostic|treatment|recommendations?|management|prevention|symptoms?|overview|summary|testing|monitoring|evidence|population)\b/i;
+const clinicalSection=/\b(?:results?|findings?|outcomes?|efficacy|risks?|contraindications?|diagnosis|diagnostic|treatment|recommendations?|management|prevention|symptoms?|nutrition|diet|healthy eating|food groups?|physical activity|exercise|wellness|overview|summary|testing|monitoring|evidence|population)\b/i;
 const boilerplate=/\b(?:skip to|site navigation|sign up|last reviewed|related pages|email updates|cookie settings|privacy policy|on this page|was this page helpful|copyright|share this page)\b/i;
 const boundedCache=new WeakMap();
 
