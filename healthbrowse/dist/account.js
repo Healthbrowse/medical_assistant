@@ -33,6 +33,7 @@ function rememberAccountDestination(){
 let client,session,mode='login',challenge=null,recovering=false,authBusy=false,userGeneration=0;
 let hasSettings=false,stopNotices=()=>{};
 let restoring=true,restorePending=false,authSubscribed=false,restoreRun=0;
+let deleteChatsContext=null,deleteChatsPending=false;
 const settingsUI=setupAccountSettings({getClient:()=>client,getSession:()=>session});
 
 const modes={
@@ -263,9 +264,11 @@ function clearAccountView(){
   settingsUI.activate(false);
   loadClinicianPanel($('clinicianAccess'),false);
   for(const id of ['accountChats','savedItems','historyItems'])$(id).replaceChildren();
+  status('chatsStatus','');
   // A confirmation belongs to the account that opened it, including when the
   // browser saves this document for Back/Forward navigation.
   if($('deleteChatsDialog').open)$('deleteChatsDialog').close();
+  deleteChatsContext=null;
   $('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;
 }
 function subscribeToAuth(){
@@ -382,17 +385,39 @@ $('emailForm').onsubmit=async event=>{
   status('emailStatus','Change requested. Check the current and new email inboxes for confirmation instructions.');settingsUI.toast('Email verification requested');
  }catch(error){status('emailStatus',authErrorMessage(error))}finally{button.disabled=false}
 };
-$('deleteAllChats').onclick=()=>{$('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;$('deleteChatsDialog').showModal()};
-$('deleteConfirmation').oninput=()=>{$('confirmDeleteChats').disabled=$('deleteConfirmation').value!=='DELETE'};
-$('cancelDeleteChats').onclick=()=>$('deleteChatsDialog').close();
+function openDeleteChats(){
+ if(!session?.user.id||restoring||deleteChatsPending)return;
+ deleteChatsContext={owner:session.user.id,generation:userGeneration};
+ $('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;
+ $('deleteChatsDialog').showModal();$('deleteConfirmation').focus();
+}
+$('deleteAllChats').onclick=$('deleteAllChatsFromHistory').onclick=openDeleteChats;
+$('deleteConfirmation').oninput=()=>{$('confirmDeleteChats').disabled=deleteChatsPending||$('deleteConfirmation').value!=='DELETE'};
+$('cancelDeleteChats').onclick=()=>{deleteChatsContext=null;$('deleteChatsDialog').close()};
 $('confirmDeleteChats').onclick=async()=>{
- if($('deleteConfirmation').value!=='DELETE')return;
- const button=$('confirmDeleteChats');button.disabled=true;
+ const context=deleteChatsContext;
+ const current=()=>context&&context.owner===session?.user.id&&context.generation===userGeneration;
+ if(deleteChatsPending||!$('deleteChatsDialog').open||!current()||$('deleteConfirmation').value!=='DELETE')return;
+ const button=$('confirmDeleteChats');deleteChatsPending=true;button.disabled=true;
+ for(const id of ['deleteAllChats','deleteAllChatsFromHistory'])$(id).disabled=true;
+ const report=message=>{for(const id of ['deleteChatsStatus','chatsStatus'])status(id,message)};
+ report('');
  try{
-  await accountRequest('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'}});
-  clearResearchSession();localStorage.setItem('hb-history-cleared',String(Date.now()));renderChats([]);renderHistory([]);
-  status('deleteChatsStatus','All saved chats, messages, and research activity were deleted.');$('deleteChatsDialog').close();
- }catch(error){status('deleteChatsStatus',error.message);$('deleteChatsDialog').close()}finally{button.disabled=false}
+  await accountRequest('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'},expectedOwner:context.owner});
+  if(!current())return;
+  clearResearchSession();
+  try{localStorage.setItem('hb-history-cleared',String(Date.now()))}catch{}
+  renderChats([]);renderHistory([]);
+  report('All saved chats, messages, and research activity were deleted.');
+ }catch(error){if(current())report(error.message||'Could not delete chat history. Please try again.')}
+ finally{
+  deleteChatsPending=false;
+  for(const id of ['deleteAllChats','deleteAllChatsFromHistory'])$(id).disabled=false;
+  if(current()){
+   deleteChatsContext=null;$('deleteChatsDialog').close();
+   $('deleteConfirmation').value='';button.disabled=true;
+  }
+ }
 };
 
 $('privacyForm').onsubmit=async event=>{
