@@ -132,3 +132,25 @@ export async function adaptiveSources({plan,signal,request,parseMedline,plainTex
  return {sources:[...groups.values()].flatMap(g=>g.sources),
   providers:[...groups.values()].map(({name,status})=>({name,status}))};
 }
+
+// BM25 is lexical ranking, not diagnostic probability or a vector embedding.
+// Fuse it with the existing retrieval order; the reviewer still verifies claims.
+const stop=new Set('the a an is are of and or for from with to in on i my what how can do does during should have about please tell me'.split(' '));
+const tokens=value=>normalize(value).split(/[\s-]+/).filter(w=>w.length>1&&!stop.has(w)).map(w=>w.length>4?w.replace(/ies$/,'y').replace(/s$/,''):w);
+export function adaptiveRanks(question,sources){
+ const query=[...new Set(tokens(question))];
+ if(!query.length||!sources.length)return new Map(sources.map((s,i)=>[s.id,1/(60+i+1)]));
+ const docs=sources.map(s=>{
+  const words=tokens((s.title||'')+' '+(s.heading||'')+' '+(s.text||''));
+  const tf=new Map();for(const w of words)tf.set(w,(tf.get(w)||0)+1);
+  return {s,tf,len:words.length};
+ });
+ const avg=docs.reduce((sum,d)=>sum+d.len,0)/docs.length||1;
+ const df=new Map(query.map(w=>[w,docs.filter(d=>d.tf.has(w)).length]));
+ const scores=docs.map((d,i)=>({id:d.s.id,i,score:query.reduce((sum,w)=>{
+  const freq=d.tf.get(w)||0;if(!freq)return sum;
+  const idf=Math.log(1+(docs.length-df.get(w)+0.5)/(df.get(w)+0.5));
+  return sum+idf*freq*2.2/(freq+1.2*(0.25+0.75*d.len/avg));
+ },0)})).sort((a,b)=>b.score-a.score||a.i-b.i);
+ return new Map(scores.map((d,i)=>[d.id,1/(60+d.i+1)+(d.score>0?2/(60+i+1):0)]));
+}
