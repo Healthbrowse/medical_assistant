@@ -1,8 +1,9 @@
 import {startNotifications,detachAlerts,passwordChangedAlert} from './account-notifications.js';
 import {loadClinicianPanel} from './clinician-access-panel.js';
-import {authStorageKey} from './session-storage.js';
+import {createAccountNavigation} from './account-navigation.js';
+import {createAccountRestorer} from './account-startup.js';
 import {setupAccountSettings} from './settings-ui.js';
-import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,completeAuthCallback,authErrorMessage,requestEmailChange} from './account-flows.js';
+import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,authErrorMessage,requestEmailChange} from './account-flows.js';
 import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {readingModes,researchUrl,suggestedPassword,normalizeReadingRole,readingLabel} from './account-utils.js';
 
@@ -12,9 +13,7 @@ const status=(id,value)=>{$(id).textContent=value};
 const show=(id,visible)=>{$(id).hidden=!visible};
 const failure=(error,fallback)=>error instanceof Error?error.message:fallback;
 const accountURL=new URL('/account.html',location.origin).href;
-const supportPages = new Set(['/feedback.html', '/contact.html']);
-const supportReturnKey = 'hb-support-return';
-let returnTo = null;
+let navigation,restoreSession;
 
 function forwardLegacySupportLink() {
   const page = {'#feedback': '/feedback.html', '#contact': '/contact.html'}[location.hash];
@@ -24,12 +23,15 @@ function forwardLegacySupportLink() {
 }
 
 function accountViewUrl(href) {
-  const url = new URL(href, location.origin);
-  if (returnTo) url.searchParams.set('returnTo', returnTo);
-  return url.pathname + url.search;
+  return navigation.view(href, location.hash);
+}
+function rememberAccountDestination(){
+  navigation.remember(location.hash);
+  for(const id of ['signupLink','loginLink','otpLink','forgotLink'])$(id).href=accountViewUrl($(id).href);
 }
 let client,session,mode='login',challenge=null,recovering=false,authBusy=false,userGeneration=0;
 let hasSettings=false,stopNotices=()=>{};
+let restoring=true,restorePending=false,authSubscribed=false;
 const settingsUI=setupAccountSettings({getClient:()=>client,getSession:()=>session});
 
 const modes={
@@ -42,7 +44,7 @@ function updateForm(){
   const verifying=Boolean(challenge);
   const passwordNeeded=!verifying && (recovering||['signup','login'].includes(mode));
   const title=verifying?'Check your email':recovering?'Choose a new password':modes[mode][0];
-  if(document.body.classList.contains('auth-entry')){
+  if(!restoring&&document.body.classList.contains('auth-entry')){
     $('pageTitle').textContent=title;
     document.title=title+' · HealthBrowse AI';
     $('intro').textContent=verifying?'Follow the confirmation instructions in your newest email.':recovering?'Choose a password with at least 12 characters.':modes[mode][1];
@@ -60,10 +62,11 @@ function updateForm(){
   show('suggestionGroup',passwordNeeded&&(mode==='signup'||recovering));
   const chooseMethod=!verifying&&!recovering;
   show('cancelFlow',!chooseMethod);
-  show('socialOptions',chooseMethod&&['login','signup'].includes(mode));
+  show('socialOptions',!restoring&&chooseMethod&&['login','signup'].includes(mode));
   $('google').disabled=authBusy||!client;
   show('forgotLink',chooseMethod&&mode==='login');
-  show('authLinks',chooseMethod&&!authBusy);
+  show('authLinks',!restoring&&chooseMethod&&!authBusy);
+  show('authForm',!restoring&&Boolean(client));
   show('signupLink',mode==='login');show('otpLink',mode==='login');show('loginLink',mode!=='login');
 
 }
@@ -76,11 +79,16 @@ function checked(result){if(result?.error)throw result.error;return result?.data
 async function loadAccount(){
   const generation=++userGeneration;
   const active=Boolean(session)&&!recovering&&mode!=='forgot';
+  if(!active)rememberAccountDestination();
   if(recovering&&session?.user.email)$('email').value=session.user.email;
-  if(active && !['#workspace','#help','#saved','#settings','#history','#profile','#chats','#security','#notifications','#privacy','#clinician-review','#clinician-access'].includes(location.hash)){
-    sessionStorage.removeItem(supportReturnKey);
-    location.replace(returnTo || '/');
-    return;
+  if(active){
+    const section=navigation.section(location.hash);
+    if(!section){
+      const destination=navigation.returnTo||'/';
+      navigation.complete();location.replace(destination);return;
+    }
+    if(section!==location.hash)history.replaceState(null,'',navigation.view('/account.html',section));
+    navigation.complete();
   }
   document.body.classList.toggle('auth-entry',!active);
   if(active){
@@ -180,7 +188,7 @@ $('authForm').onsubmit=async e=>{
       const messages={signup:'If signup can proceed, you will receive a confirmation email.',login:'If this account can sign in, check your email for a code or link.',recovery:'If this email belongs to an account, check it for password reset instructions.'};
       status('authStatus',messages[challenge.kind]);
     }
-    if(session&&!recovering)history.replaceState(null,'',location.pathname);
+    if(session&&!recovering)history.replaceState(null,'',accountViewUrl('/account.html'));
     await loadAccount();
   }catch(error){
     status('authStatus',authErrorMessage(error));
@@ -194,6 +202,7 @@ $('showPassword').onchange=()=>{$('password').type=$('showPassword').checked?'te
 $('generate').onclick=()=>{ $('password').value=suggestedPassword();$('showPassword').checked=true;$('password').type='text';status('authStatus','Suggested password generated. Save it in your password manager.'); };
 $('google').onclick=async()=>{
   if(!client||authBusy)return;
+  rememberAccountDestination();
   authBusy=true;updateForm();
   $('google').textContent='Opening Google…';status('authStatus','Continue on Google’s sign-in page.');
   try{checked(await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:accountURL}}))}
@@ -203,7 +212,7 @@ $('google').onclick=async()=>{
   }
 };
 const signOut=async()=>{
-  try{await detachAlerts(session?.user.id);checked(await client.auth.signOut({scope:'local'}));session=null;clearTabData();switchMode('login');await loadAccount()}
+  try{await detachAlerts(session?.user.id);checked(await client.auth.signOut({scope:'local'}));session=null;clearTabData();navigation.complete();switchMode('login');await loadAccount()}
   catch(error){status('settingsStatus',failure(error,'Sign-out failed. Try again.'))}
 };
 $('accountSignOut').onclick=signOut;
@@ -227,54 +236,79 @@ $('clearHistory').onclick=async()=>{
   catch(error){$('clearHistory').disabled=false;status('historyStatus',failure(error,'Could not clear history.'))}
 };
 
-async function init(){
+function showRestoration(error){
+  restoring=true;
+  document.body.classList.add('auth-entry','auth-restoring');
+  settingsUI.activate(false);show('authPanel',true);
+  $('pageTitle').textContent=error?'Couldn’t open your account':'Opening your account';
+  document.title=$('pageTitle').textContent+' · HealthBrowse AI';
+  $('intro').textContent=error?'Try again to reconnect and restore your session.':'Restoring your session so you can continue where you left off.';
+  status('authStatus',error?authErrorMessage(error):'Restoring your session…');
+  show('authRetry',Boolean(error));$('authRetry').disabled=!error;
+  $('authPanel').setAttribute('aria-busy',String(!error));
+  updateForm();
+}
+function subscribeToAuth(){
+  if(authSubscribed)return;
+  authSubscribed=true;
+  client.auth.onAuthStateChange((event,newSession)=>{
+    if(authBusy||restoring||event==='INITIAL_SESSION')return;
+    if(event==='SIGNED_OUT'){
+      const owner=session?.user.id;
+      ++userGeneration;clearTabData();session=null;settingsUI.activate(false);
+      $('accountChats').replaceChildren();$('savedItems').replaceChildren();$('historyItems').replaceChildren();
+      setTimeout(()=>{void detachAlerts(owner);void loadAccount()},0);
+    }else if(newSession){
+      const changedOwner=newSession.user.id!==session?.user.id;
+      if(changedOwner){
+        ++userGeneration;clearTabData();settingsUI.activate(false);
+        $('accountChats').replaceChildren();$('savedItems').replaceChildren();$('historyItems').replaceChildren();
+      }
+      session=newSession;
+      if(event==='PASSWORD_RECOVERY'){recovering=true;sessionStorage.setItem('hb-account-recovery','1')}
+      if(changedOwner||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY')setTimeout(()=>{if(!authBusy)void loadAccount()},0);
+    }
+  });
+}
+async function restoreAccount(){
+  if(restorePending)return;
+  restorePending=true;showRestoration();
+  try{
+    const restored=await restoreSession();
+    client=restored.client;session=restored.session;recovering=restored.recovering;
+    if(restored.emailChanged&&!recovering)history.replaceState(null,'',navigation.view('/account.html','#profile'));
+    subscribeToAuth();
+    restoring=false;document.body.classList.remove('auth-restoring');
+    show('authRetry',false);$('authPanel').setAttribute('aria-busy','false');
+    status('authStatus',restored.callbackError?authErrorMessage(restored.callbackError):'');
+    await loadAccount();
+  }catch(error){showRestoration(error)}
+  finally{restorePending=false;updateForm()}
+}
+function init(){
   if (forwardLegacySupportLink()) return;
+  let tabStorage;
+  try{tabStorage=sessionStorage}
+  catch{
+    showRestoration(new Error('Browser storage is unavailable. Allow site storage, then try again.'));
+    $('authRetry').onclick=init;return;
+  }
   window.addEventListener('hashchange', forwardLegacySupportLink);
   window.addEventListener('hashchange',()=>{
+    if(!session)rememberAccountDestination();
     if(session&&['#clinician-review','#clinician-access'].includes(location.hash))
       loadClinicianPanel($('clinicianAccess'),Boolean(publicConfig?.clinicianResearchModel),session.user.id);
   });
   const entry = new URL(location.href);
-  let requested = entry.searchParams.get('returnTo');
-  if (!requested && entry.searchParams.has('code')) requested = sessionStorage.getItem(supportReturnKey);
-  if (supportPages.has(requested)) {
-    returnTo = requested;
-    sessionStorage.setItem(supportReturnKey, returnTo);
-    for (const id of ['signupLink', 'loginLink', 'otpLink', 'forgotLink']) {
-      $(id).href = accountViewUrl($(id).href);
-    }
-  } else {
-    sessionStorage.removeItem(supportReturnKey);
-  }
+  navigation=createAccountNavigation(entry,tabStorage);
+  rememberAccountDestination();
+  restoreSession=createAccountRestorer({getClient:getAuthClient,entry,storage:tabStorage,cleanCallback:()=>history.replaceState(null,'',accountViewUrl('/account.html'))});
+  $('authRetry').onclick=restoreAccount;
   for(const id of ['profileRole','readingMode'])readingModes.forEach(r=>$(id).append(new Option(readingLabel(r),r)));
   const view=new URLSearchParams(location.search).get('view');
   if(Object.hasOwn(modes,view))mode=view;
   else if(location.hash==='#signup')mode='signup';
-  updateForm();
-  try{
-    client=await getAuthClient();
-    const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1));
-    if(url.searchParams.has('code')||url.searchParams.has('error')||fragment.has('error'))history.replaceState(null,'',url.pathname);
-    const flowId=url.searchParams.get('sb_flow_id');
-    const verifierKey=authStorageKey+(flowId?'-flow-'+flowId:'')+'-code-verifier';
-    const recoveryCallback=url.searchParams.has('code')&&(url.searchParams.get('flow')==='recovery'||
-      /\/recovery"?$/.test(sessionStorage.getItem(verifierKey)||''));
-    if(recoveryCallback)sessionStorage.setItem('hb-account-recovery','1');
-    let callback;
-    try{callback=await completeAuthCallback(client.auth,url)}
-    catch(error){if(recoveryCallback)sessionStorage.removeItem('hb-account-recovery');throw error}
-    if(callback&&sessionStorage.getItem('hb-email-change')){sessionStorage.removeItem('hb-email-change');history.replaceState(null,'','/account.html#profile')}
-    if(callback?.recovering){recovering=true;sessionStorage.setItem('hb-account-recovery','1')}
-    session=checked(await client.auth.getSession()).session;
-    recovering=Boolean(session)&&sessionStorage.getItem('hb-account-recovery')==='1';
-    client.auth.onAuthStateChange((event,newSession)=>{
-      if(authBusy)return;
-      if(event==='SIGNED_OUT'){void detachAlerts(session?.user.id);clearTabData();session=null;setTimeout(()=>loadAccount(),0)}
-      else if(newSession?.user.id===session?.user.id){session=newSession;if(event==='USER_UPDATED')setTimeout(()=>{if(!authBusy)loadAccount()},0)}
-    });
-    status('authStatus','');await loadAccount();
-  }catch(error){status('authStatus',authErrorMessage(error))}
-  finally{show('authForm',Boolean(client));updateForm()}
+  void restoreAccount();
 }
 init();
 // Returning from Google must not restore a disabled, in-progress form from bfcache.

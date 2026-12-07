@@ -14,6 +14,12 @@ header{gap:14px;flex-wrap:wrap}nav{flex-wrap:wrap}header nav{margin-left:auto}.f
 .brief-nav{display:grid;grid-template-columns:1fr;gap:7px}.brief-section-choice{display:grid;gap:3px;padding:6px 0;border-bottom:1px solid var(--line)}.brief-section-choice button{justify-self:start}.brief-section-choice small,.brief-section-choice a{font-size:12px}.research-block h4,.deep-dive h4{font:600 18px/1.3 system-ui;margin:10px 0}.copilot-head p{margin:3px 0}
 
 .checking-session body{visibility:hidden}
+.checking-session #deskSessionStatus{visibility:visible}
+#deskSessionStatus{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:var(--paper)}
+#deskSessionStatus>div{width:min(100%,430px);padding:28px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+#deskSessionStatus h1{font:normal 32px/1.15 Georgia,serif;letter-spacing:-.03em;margin:0 0 16px}
+#deskSessionStatus p{color:var(--dim)}
+#deskSessionStatus button[hidden]{display:none}
 
 #deskAuthStatus:not(:empty){padding:.75rem 1rem;background:var(--panel);text-align:center}
 /* Disease framework: compact labels and stable layout for both reading modes. */

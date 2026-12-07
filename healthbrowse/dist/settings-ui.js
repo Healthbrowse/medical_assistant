@@ -120,8 +120,15 @@ export function setupAccountSettings({getClient,getSession}){
   for(const id of ['chats','history'])$(id).hidden=!active;
   select();
   if(!active){
-   avatar='';$('avatarPreview').removeAttribute('src');
-   for(const id of ['nameForm','emailForm','changePasswordForm'])$(id).reset();
+   avatar='';originalEmail='';timezone='UTC';
+   for(const id of ['nameForm','emailForm','changePasswordForm','settingsForm','privacyForm'])$(id).reset();
+   $('settingsTimezone').value=timezone;
+   editEmail(false);paintAvatar();updateStrength();
+   for(const id of ['profilePhone','confirmPassword'])$(id).removeAttribute('aria-invalid');
+   for(const id of ['currentEmail','nameStatus','emailStatus','avatarStatus','passwordStatus','sessionsStatus','exportStatus','privacyStatus','settingsStatus','deleteChatsStatus','sessionDetail','settingsToast'])message(id,'');
+   $('currentDevice').textContent='Current browser';
+   $('mfaStatus').textContent='Checking status';
+   $('mfaExplanation').textContent='Checking your sign-in provider.';
    $('settingsToast').hidden=true;clearTimeout(toastTimer);
   }
  }

@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Sign in · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
-<body class="auth-entry">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Opening your account · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
+<body class="auth-entry auth-restoring">
 <header class="site-header">
   <a class="nav-brand" href="/" aria-label="HealthBrowse AI home">
     <img src="/brand-mark.svg?v=atlas-2" alt="" width="40" height="40">
@@ -45,8 +45,8 @@
     </details>
   </nav>
 </header>
-<main><p class="label">MEDICAL RESEARCH DESK</p><h1 id="pageTitle">Sign in</h1><p id="intro" class="muted">Explore medical evidence and save sources in your research desk.</p><div class="grid"><section class="panel" id="authPanel" aria-labelledby="pageTitle">
-      <div id="socialOptions">
+<main><p class="label">MEDICAL RESEARCH DESK</p><h1 id="pageTitle">Opening your account</h1><p id="intro" class="muted">Restoring your session so you can continue where you left off.</p><div class="grid"><section class="panel" id="authPanel" aria-labelledby="pageTitle" aria-busy="true">
+      <div id="socialOptions" hidden>
         <button type="button" id="google" disabled>Continue with Google</button>
         <p class="auth-divider">or continue with email</p>
       </div>
@@ -67,8 +67,9 @@
         <button type="submit" class="primary" id="authSubmit">Log in</button>
         <button id="cancelFlow" type="button" hidden>Start over</button>
       </form>
-      <div id="authStatus" role="status" class="message">Checking account availability…</div>
-      <div id="authLinks">
+      <div id="authStatus" role="status" class="message">Restoring your session…</div>
+      <button type="button" id="authRetry" hidden>Try again</button>
+      <div id="authLinks" hidden>
         <a id="signupLink" class="secondary-action" href="/account.html?view=signup">Create an account</a>
         <a id="loginLink" class="secondary-action" href="/account.html" hidden>Back to login</a>
         <a id="otpLink" href="/account.html?view=otp">Log in with an email code</a>
