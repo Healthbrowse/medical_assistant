@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {clarifyQuery,retrievalTerms} from '../dist/query-understanding.js';
+import {clarifyQuery,retrievalTerms,educationalSubject} from '../dist/query-understanding.js';
 import {parseMedline,parseEuropePMC,retrieveEvidence,clearRetrievalCache} from '../server/live-evidence.mjs';
 import {modelAPI} from '../server/model-api.mjs';
 import {GROQ_CHAT_URL} from '../server/model-provider.mjs';
@@ -21,6 +21,20 @@ test('clarification handles ambiguous and incomplete inputs without blocking cle
  assert.equal(retrievalTerms('Compare vitamin B12 and COVID-19'),'vitamin b12 covid-19');
  assert.equal(retrievalTerms('How is this diagnosed?',{topic:'Pituitary gland',context:true}),'pituitary gland diagnosed');
  assert.match(retrievalTerms('Who is most affected, and what are the risk factors?',{topic:'Leukemia',context:true}),/^leukemia /);
+});
+test('signs and symptoms questions resolve to the condition without erasing named signs',()=>{
+ for(const question of [
+  'What are the signs and symptoms of breast cancer?',
+  'What are the symptoms and signs of breast cancer?',
+  'What are the early signs of breast cancer?',
+  'Describe the signs of breast cancer'
+ ]) {
+  assert.equal(retrievalTerms(question),'breast cancer',question);
+  assert.equal(educationalSubject(question),'breast cancer',question);
+ }
+ assert.equal(retrievalTerms('What are vital signs?'),'vital signs');
+ assert.equal(retrievalTerms('What is the Babinski sign?'),'babinski sign');
+ assert.equal(retrievalTerms('What are the signs?',{topic:'Breast cancer',context:true}),'breast cancer signs');
 });
 test('actual summary passages are parsed; snippets, licensed paths, unrelated and injected content are excluded',()=>{
  const passages=parseMedline(xml,'pituitary gland','2026-11-17');assert.ok(passages.length);assert.deepEqual(new Set(passages.filter(s=>!s.overview).map(s=>s.deck)),new Set([1,2,3,4,5,6]));

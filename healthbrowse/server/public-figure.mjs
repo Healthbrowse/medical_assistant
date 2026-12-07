@@ -26,7 +26,17 @@ async function metadata(host,params,fetcher,signal){
  const url=new URL('https://'+host+'/w/api.php');
  url.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',...params});
  const response=await fetcher(url.href,{signal,redirect:'manual',headers:{Accept:'application/json','User-Agent':figureUserAgent}});
- return JSON.parse(new TextDecoder().decode(await bytes(response,300000))).query || {};
+ const data=JSON.parse(new TextDecoder().decode(await bytes(response,300000)));
+ if(!data||typeof data!=='object'||Array.isArray(data)||data.error)throw Error('Invalid image metadata');
+ if(Object.hasOwn(data,'query')){
+  if(!data.query||typeof data.query!=='object'||Array.isArray(data.query)||
+     (Object.hasOwn(data.query,'pages')&&!Array.isArray(data.query.pages)))throw Error('Invalid image metadata');
+  return data.query;
+ }
+ // A completed generator query with no matches can legitimately omit query.
+ // Provider API errors and unexpected bodies must remain retryable failures.
+ if(data.batchcomplete===true||data.batchcomplete==='')return {};
+ throw Error('Invalid image metadata');
 }
 const commonsParams = {
  prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiurlwidth:'960',iiextmetadatalanguage:'en',
@@ -80,9 +90,17 @@ function commonsFigure(file,id,title) {
  const image=thumbnail || httpUrl(info.url,'upload.wikimedia.org','/wikipedia/commons/');
  const sourceUrl=httpUrl(info.descriptionurl,'commons.wikimedia.org','/wiki/File:');
  const attribution=clean(meta.Attribution?.value||meta.Artist?.value);
- if(!image||!sourceUrl||!licenseUrl||!attribution||attribution.length>450||!(info.width>=480))return null;
+ if(!image||!sourceUrl||!licenseUrl||!attribution||attribution.length>450)return null;
  if(info.mime&&!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(info.mime))return null;
- if(info.mime==='image/svg+xml'&&!thumbnail)return null;
+ if(info.mime==='image/svg+xml'){
+  // An SVG's intrinsic viewport is not its rendered resolution. For example,
+  // the CRUK breast-cancer diagrams have 375px viewports and 960px PNG renders.
+  // Accept only a raster rendition that preserves the vector's aspect ratio.
+  if(!thumbnail||!/\.(?:png|jpe?g|webp)$/i.test(new URL(thumbnail).pathname)||
+     [info.width,info.height,info.thumbwidth,info.thumbheight].some(n=>!Number.isFinite(n)||n<=0)||info.thumbwidth<480)return null;
+  const height=info.thumbwidth*info.height/info.width;
+  if(!Number.isFinite(height)||Math.abs(info.thumbheight-height)>Math.max(2,height*.02))return null;
+ }else if(!(info.width>=480))return null;
  const description=clean(meta.ImageDescription?.value),filename=plainTitle(file.title);
  const caption=description&&description.length<240?description:filename;
  return {image,visual:{src:'/api/browser/public-figure?id='+id+'&asset=1',title:title||filename,sourceUrl,license,licenseUrl,attribution,alt:caption,caption}};

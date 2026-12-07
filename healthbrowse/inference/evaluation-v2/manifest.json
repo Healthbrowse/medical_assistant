@@ -6,7 +6,7 @@
     "server/clinician-synthesis.mjs": "9091979f4cc3ce5a5a92eeeb923ef81cf122df1a0c3a7356c7f978d10b5c0412",
     "dist/clinical-interaction.js": "fd14c40e1614d91673a845bcf3fd4dcf7280157be5e72a81f13803851a3fdb82",
     "dist/heart-visual.js": "36f4cc277164ef5ce24175516b5240d1af73bc11214e0c7f353bc01a99974496",
-    "dist/query-understanding.js": "659dfd8a59e9c92fc4a08dba942aebf263c1858a81f7d324d94d6d71855900a1",
+    "dist/query-understanding.js": "148a392b6c3f880c7b2285bf06715421949cf349adfcc3cfa3be51ff16a5ea76",
     "server/live-evidence.mjs": "c835eb84a93c1c433cb874f97fccf2a07937d6ed59ce0bbbb540bc326302a21e",
     "server/education-evidence.mjs": "59bcd8271121aa91abb9a5f8fc0ff167821768686f63b3cf79c6feda6af2fb4a",
     "dist/education-sources.json": "11c427009b19fb765a32e4590b7f7055c2da94fa614db0b575ea4c9630a83437",
