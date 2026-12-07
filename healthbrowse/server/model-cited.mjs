@@ -1,7 +1,7 @@
 import {pressureAnswer,pressureDecks} from '../dist/blood-pressure-routine.js';
 import {heartIntent,heartSourceRank} from '../dist/heart-visual.js';
 import {conceptWords,definitionSubject,definitionScore,definitionExcerpt} from '../dist/answer-relevance.js';
-import {retrievalTerms} from '../dist/query-understanding.js';
+import {retrievalTerms,evidenceIntents} from '../dist/query-understanding.js';
 import {learningInstructions} from './learning-decks.mjs';
 import {buddyOverviewDecks} from './buddy-decks.mjs';
 import {normalizeReadingRole} from '../dist/reading-profiles.js';
@@ -154,6 +154,15 @@ function acceptable(c,map){
   return !s.scopeTerms?.length||s.scopeTerms.some(term=>text.toLowerCase().includes(term.toLowerCase()));
  });
 }
+// Counts only: never log or return drafts, questions, usernames, or tokens.
+const bump=(counts,code)=>{counts[code]=(counts[code]||0)+1;};
+function rejectionCode(claim,sources,input){
+ if(!claim||typeof claim.text!=='string'||!Array.isArray(claim.sources)||!claim.sources.length)return 'invalid_draft_format';
+ if(claim.sources.some(id=>!sources.has(id)))return 'unknown_source';
+ if(hasUnstatedTemperatureUnit(input.question,claim.text))return 'missing_temperature_unit';
+ if(claim.sources.some(id=>sources.get(id)?.scopeTerms?.length&&!sources.get(id).scopeTerms.some(term=>claim.text.toLowerCase().includes(term.toLowerCase()))))return 'source_scope_mismatch';
+ return 'invalid_or_unsafe_claim';
+}
 const reviewedDecks=Symbol('reviewed deck summaries');
 function deckSources(deckEvidence,deck) {
  return new Map((deckEvidence?.find(d=>d.deck===deck)?.passages || []).map(s=>[s.id,s]));
@@ -171,13 +180,15 @@ function candidatesForDeckReview(rows,prepared,input) {
  return candidates;
 }
 export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}={}){
- const map=new Map(prepared.evidence.sources.map(s=>[s.id,s])),claims=[];
+ const map=new Map(prepared.evidence.sources.map(s=>[s.id,s])),claims=[],rejectionCounts={};
  const clinical=clinicalMode(input,prepared.evidence);
  const rows=Array.isArray(raw.answer)?raw.answer:[];
  for(const [index,c] of rows.slice(0,prepared.briefGeneral?2:prepared.evidence.symptomPilot?3:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4).entries()){
-  if(!acceptable(c,map)||hasUnstatedTemperatureUnit(input.question,c.text))continue;
+  if(!acceptable(c,map)||hasUnstatedTemperatureUnit(input.question,c.text)){
+   bump(rejectionCounts,rejectionCode(c,map,input));continue;
+  }
   const section=clinical?claimSection(c.section,index):null;
-  if(clinical&&!section)continue;
+  if(clinical&&!section){bump(rejectionCounts,'invalid_clinical_section');continue;}
   claims.push({id:'C'+(claims.length+1),text:c.text,sources:c.sources,...(section?{section}:{})});
  }
  const deckClaims=candidatesForDeckReview(raw.deckClaims,prepared,input);
@@ -203,7 +214,7 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  const packet=prepared.sharedPacket?{...prepared.sharedPacket,task:reviewRules,claims}:
   {question:input.question,topic:input.topic,claims,...(deckClaims.length?{deckEvidence:prepared.deckEvidence}:{}),sources};
  const messages=[system,{role:'user',content:JSON.stringify(packet)}];
- return {claims,messages,schema,sentencesBySource,maxTokens:clinical?(deckClaims.length||clinicalClaimLimit(input)>6?6500:4700):2000,candidates:rows.length};
+ return {claims,messages,schema,sentencesBySource,maxTokens:clinical?(deckClaims.length||clinicalClaimLimit(input)>6?6500:4700):2000,candidates:rows.length,rejectionCounts};
 }
 export function applyCitedReview(review,check,prepared,input){
  const map=new Map(prepared.evidence.sources.map(s=>[s.id,s]));
@@ -221,7 +232,9 @@ export function applyCitedReview(review,check,prepared,input){
  });
  const directChecks=prepared.overviewDecks?.length?checks.filter(r=>typeof r?.id==='string'&&!/^D[1-6]$/.test(r.id)):checks;
  const complete=directClaims.length>0&&Array.isArray(review?.checks)&&directChecks.length===directClaims.length&&directClaims.every(c=>directChecks.filter(r=>r?.id===c.id).length===1);
- const out={answer:[],supportReview:directClaims.length?complete?'completed':'unavailable':'not_requested',withheldClaims:check.candidates};
+ const out={answer:[],supportReview:directClaims.length?complete?'completed':'unavailable':'not_requested',withheldClaims:check.candidates,rejectionCounts:{...check.rejectionCounts}};
+ if(!check.candidates)bump(out.rejectionCounts,'empty_draft');
+ else if(directClaims.length&&!complete)bump(out.rejectionCounts,'review_incomplete');
  if(prepared.overviewDecks?.length)out[reviewedDecks]=prepared.overviewDecks.map(deck=>{
   const candidate=check.claims.find(c=>c.deck===deck.deck);
   if(!candidate)return deck;
@@ -247,10 +260,17 @@ export function applyCitedReview(review,check,prepared,input){
    }else out.unverifiedConflict=true;
    continue;
   }
-  if(verdict.verdict!=='supported'||!acceptable(claim,map))continue;
+  if(verdict.verdict!=='supported'){
+   bump(out.rejectionCounts,verdict.verdict==='unsupported'?'unsupported_claim':'review_rejected');continue;
+  }
+  if(!acceptable(claim,map)){
+   bump(out.rejectionCounts,rejectionCode(claim,map,input));continue;
+  }
   if(clinical){
    const quotes=exactQuotes(verdict,c,map);
-   if(!quotes||!quantitativeSupport(c.text,quotes))continue;
+   if(!quotes||!quantitativeSupport(c.text,quotes)){
+    bump(out.rejectionCounts,'quote_or_quantity_not_supported');continue;
+   }
    claim.quotes=quotes;
    if(c.section)claim.section=c.section;
   }
@@ -349,5 +369,5 @@ export function presentCited(raw,prepared,input,model){
  return {status:'generated',protocol:'groq-cited-v1',documentMode:!!evidence.documentMode,answer:evidence.documentMode?{...answer,style:'Document review',modelNotice:answer.generation?undefined:answer.blocks.length?'Excerpt from the supplied document.':'The supplied passages do not establish an answer.'}:withAudienceDisclaimer(answer,normalizeReadingRole(input.role)),decks:evidence.dailyPressure?buddyOverviewDecks(input,evidence):raw[reviewedDecks]||prepared.overviewDecks||[],model,snapshot:evidence.snapshot,
   visual:evidence.visual||null,learningMode:!!evidence.learningMode,
   validation:{citationCheck:'server-resolved passages',semanticReview:raw.supportReview==='completed'?'automated support review; not independent clinical validation':'not independently validated',
-   ...(evidence.symptomPilot?{supportReview:raw.supportReview==='completed'?'completed':raw.supportReview==='unavailable'?'not_completed':'not_requested'}:{}),withheldClaims}};
+   ...(evidence.symptomPilot?{supportReview:raw.supportReview==='completed'?'completed':raw.supportReview==='unavailable'?'not_completed':'not_requested'}:{}),withheldClaims,rejectionCounts:raw.rejectionCounts||{}}};
 }
