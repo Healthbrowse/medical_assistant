@@ -323,7 +323,7 @@ function fallbackExcerpts(evidence,input,clinical){
    const target=(source.text||'')+' '+(source.publicationTypes||[]).join(' ');
    // A compound question needs evidence for each topic independently, not a
    // single paragraph claiming to cover both treatment and nutrition.
-   if(intents.length&&!intents.some(([,need])=>need.test(target)))continue;
+   if(intents.length&&!independent&&!intents.some(([,need])=>need.test(target)))continue;
    if(asksGuidance&&!/guideline|recommendation statement/i.test((source.publicationTypes||[]).join(' ')+' '+(source.sourceType||'').replace(/not a clinical guideline/gi,'')))continue;
    if(!intents.length&&!requested.length&&!anchors.every(t=>conceptWords(source.text).includes(t)))continue;
    score=anchors.filter(t=>conceptWords(source.text).includes(t)).length+(independent?2:0);
