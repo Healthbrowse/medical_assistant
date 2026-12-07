@@ -38,19 +38,6 @@ export function clarifyQuery(question,{topic='',context=false,browser=false}={})
  ],allowEdit:true};
  return null;
 }
-// A condition (the retrieval subject) and the requested type of guidance
-// are separate. Keep these labels server-side; they are not diagnoses.
-export function evidenceIntents(question=''){
- const value=String(question).normalize('NFKC').toLowerCase();
- const intents=[];
- if(/\b(treat(?:ment|ments|ed|ing)?|therap(?:y|ies)|medication|medications|medicines?|scabicides?|remedies|manage(?:ment)?)\b/.test(value))intents.push('treatment');
- if(/\b(diets?|dietary|nutrition(?:al)?|foods?|fruits?|vegetables?|eat(?:ing)?|meals?|vegetarian|vegan|protein|vitamins?|minerals?|supplements?|carbohydrates?|calories|dairy|hydration)\b/.test(value))intents.push('nutrition');
- if(/\b(wellness|wellbeing|well-being|healthy living|healthy lifestyle|general health|fitness|exercise|sleep|stress|self-care)\b/.test(value))intents.push('wellness');
- if(/\b(prevent(?:ion|ing)?|avoid|spread|household|reinfest|risk|contact)\b/.test(value))intents.push('prevention');
- if(/\b(symptoms?|itch(?:ing)?|rashes?|burrows?|signs?)\b/.test(value))intents.push('symptoms');
- return intents;
-}
-
 const fillers=new Set('i me my we our you your he she they their his her have has had am is are was were a an the what which who how why when where can could should would will please tell explain describe about of to for with and or does do did work works working main primary role function functions normal cause causes caused symptoms symptom treatment treatments treat treated mean means meaning want know need possible possibly it its this that those these more further details information give get understand difference between compare versus vs'.split(' '));
 // Retain the active study for questions that name a comparator or endpoint
 // without repeating the study topic. Named questions can select a new topic.
