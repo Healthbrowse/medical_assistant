@@ -388,6 +388,14 @@ export async function modelAPI(request,env,assets){
    const reviewModel=review?.servedModel||review?.config.model||null;
    if(draft.servedModel)routing.requestedModel=draft.config.model;
    const result=presentCited(approved,prepared,b,draftModel);
+   // Diagnostic counts only. Never send raw medical questions, drafts, or
+   // provider payloads to logs, including in the research fallback path.
+   if(result.validation?.withheldClaims||Object.keys(result.validation?.rejectionCounts||{}).length){
+    console.info(JSON.stringify({event:'ai_claim_validation',phase:'support_review',
+     candidateCount:check.candidates,acceptedCount:approved.answer.length,
+     withheldCount:result.validation.withheldClaims,
+     rejectionCounts:result.validation.rejectionCounts}));
+   }
    if((research||briefGeneral)&&!result.answer.generation){
     return reply(presentSymptomResult({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
      reviewModel,...routing,...measured,retrieval:evidence.retrieval,
