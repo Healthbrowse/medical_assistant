@@ -15,6 +15,19 @@ The GitHub check for staging commit `c9324a2` links to the **staging** branch Pr
 | D1 binding | `healthbrowse-preview` | `healthbrowse-db` |
 | Default provider | Sarvam Flash | Sarvam Flash |
 
+
+### Required Cloudflare Workers Builds root directory
+
+**Set the Git-connected Worker's build Root directory to `healthbrowse`**, relative to the repository root (without a leading slash). The table above describes the expected configuration; a GitHub commit or pull request cannot read or change Cloudflare's stored Builds settings. This must be saved separately in Cloudflare:
+
+1. Go to **Cloudflare Dashboard → Workers & Pages → healthbrowse-ai → Settings → Build → Build configuration**.
+2. Set **Root directory** to `healthbrowse`, **Build command** to `npm run build`, **Deploy command** to `npx wrangler deploy`, and **Preview command** to `npx wrangler preview`. Retain the existing Git production branch `main` and enable the `staging` branch Preview as appropriate; do not point the staging build at production secrets or D1.
+3. Save the build settings and then start a new staging Preview build (or retry the previously failed build). Check that the build log prints `HealthBrowse build working directory verified: healthbrowse/`.
+4. If deploying **staging-healthbrowse-ai** as a separately Git-connected Worker, set its Root directory to `healthbrowse` too and use its existing staging-specific deploy configuration. Do not replace a staging deployment with a production deploy command.
+
+The repository now runs `scripts/check-workers-build-root.mjs` through `npm run prebuild`, and the tests ensure that a build started from the monorepo root fails with a clear explanation. This checks the build command's working directory, **not** the saved Cloudflare setting or production deployment status. Verify live settings and the deployed staging Preview separately. See [Cloudflare Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+
+
 ### Configure sign-in and Flash on the active staging Preview
 
 From an authenticated checkout, run these commands in `healthbrowse/` and enter each staging value at its hidden prompt. The explicit Preview name targets the existing branch.
