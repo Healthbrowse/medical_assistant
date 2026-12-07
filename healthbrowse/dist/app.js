@@ -203,7 +203,7 @@ function verificationCallout(){
   const section=el('section',undefined,'verification-callout');
   const heading=el('h3','More Detailed Analysis — Check the Information with Buddy');
   const open=button('Check with Buddy',()=>openVerification(open),'act verification-button');
-  section.append(heading,el('p','Inspect the cited passages, review a study’s methods, or attach SOX decks and audit trails in Buddy.'),open);
+  section.append(heading,el('p','Inspect the cited passages, review a study’s methods, or attach '+(responseMode==='medical'?'medical reports or documents':'SOX decks and audit trails')+' in Buddy.'),open);
   return section;
 }
 function answerHandoff(direct,sources){
