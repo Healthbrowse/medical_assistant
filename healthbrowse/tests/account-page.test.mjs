@@ -53,6 +53,97 @@ function page({path='#profile',getSession=async()=>reply(signedIn),storage=memor
     async hash(value){url.hash=value;for(const listener of listeners.hashchange||[])listener({});await flush()}};
 }
 
+test('Chat History exposes bulk deletion and both entry points require the same confirmation',async()=>{
+ const chatSection=html.match(/<section[^>]*id="chats"[\s\S]*?<\/section>/)[0];
+ assert.match(chatSection,/id="deleteAllChatsFromHistory"[^>]*>Delete all chats<\/button>/);
+ assert.ok(chatSection.indexOf('id="chatsStatus"')<chatSection.indexOf('id="accountChats"'));
+ for(const trigger of ['deleteAllChatsFromHistory','deleteAllChats']){
+  const current=page({path:'#chats'});await flush();let requests=0;
+  current.context.accountRequest=async()=>{requests++;return {}};
+  current.nodes.get(trigger).onclick();
+  assert.equal(current.nodes.get('deleteChatsDialog').open,true);
+  assert.equal(current.nodes.get('confirmDeleteChats').disabled,true);
+  current.nodes.get('deleteConfirmation').value='delete';current.nodes.get('deleteConfirmation').oninput();
+  assert.equal(current.nodes.get('confirmDeleteChats').disabled,true);
+  await current.nodes.get('confirmDeleteChats').onclick();assert.equal(requests,0);
+  current.nodes.get('deleteConfirmation').value='DELETE';current.nodes.get('deleteConfirmation').oninput();
+  assert.equal(current.nodes.get('confirmDeleteChats').disabled,false);
+  current.nodes.get('cancelDeleteChats').onclick();
+  await current.nodes.get('confirmDeleteChats').onclick();
+  assert.equal(current.nodes.get('deleteChatsDialog').open,false);assert.equal(requests,0);
+ }
+});
+
+test('confirmed bulk deletion sends one owner-bound request and updates Chat History',async()=>{
+ const current=page({path:'#chats'});await flush();const requests=[];let finish,clears=0;
+ current.nodes.get('accountChats').replaceChildren({textContent:'saved chat'});
+ current.nodes.get('historyItems').replaceChildren({textContent:'saved research activity'});
+ current.context.clearResearchSession=()=>{clears++};
+ current.context.accountRequest=(path,options)=>{requests.push({path,options});return new Promise(resolve=>{finish=resolve})};
+ current.nodes.get('deleteAllChatsFromHistory').onclick();current.nodes.get('deleteConfirmation').value='DELETE';
+ const deleting=current.nodes.get('confirmDeleteChats').onclick();
+ await current.nodes.get('confirmDeleteChats').onclick();
+ assert.equal(requests.length,1);assert.equal(requests[0].path,'/api/me/chats');
+ assert.equal(requests[0].options.method,'DELETE');assert.equal(requests[0].options.body.confirmation,'DELETE_ALL_CHATS');
+ assert.equal(requests[0].options.expectedOwner,signedIn.user.id);
+ assert.equal(current.nodes.get('deleteAllChatsFromHistory').disabled,true);
+ assert.equal(clears,0);finish({deleted:true});await deleting;
+ assert.equal(clears,1);assert.match(current.nodes.get('accountChats').children[0].textContent,/No saved chats yet/);
+ assert.equal(current.nodes.get('clearHistory').disabled,true);
+ assert.match(current.nodes.get('chatsStatus').textContent,/All saved chats, messages, and research activity were deleted/);
+ assert.equal(current.nodes.get('chatsStatus').textContent,current.nodes.get('deleteChatsStatus').textContent);
+ assert.ok(current.context.localStorage.getItem('hb-history-cleared'));
+ assert.equal(current.nodes.get('deleteChatsDialog').open,false);
+ assert.equal(current.nodes.get('deleteAllChatsFromHistory').disabled,false);
+});
+
+test('bulk deletion failure leaves chats intact and reports the error in Chat History',async()=>{
+ const current=page({path:'#chats'});await flush();const saved={textContent:'saved chat'};
+ current.nodes.get('accountChats').replaceChildren(saved);
+ current.context.accountRequest=async()=>{throw new Error('Deletion failed. Please try again.')};
+ current.nodes.get('deleteAllChatsFromHistory').onclick();current.nodes.get('deleteConfirmation').value='DELETE';
+ await current.nodes.get('confirmDeleteChats').onclick();
+ assert.equal(current.nodes.get('accountChats').children[0],saved);
+ assert.equal(current.nodes.get('chatsStatus').textContent,'Deletion failed. Please try again.');
+ assert.equal(current.context.localStorage.getItem('hb-history-cleared'),null);
+ assert.equal(current.nodes.get('deleteChatsDialog').open,false);
+ assert.equal(current.nodes.get('deleteAllChatsFromHistory').disabled,false);
+});
+
+test('completed bulk-delete feedback is cleared when the account changes',async()=>{
+ for(const fail of [false,true]){
+  const current=page({path:'#chats'});await flush();const request=current.context.accountRequest;
+  current.context.accountRequest=async(path,options)=>{
+   if(options?.method!=='DELETE')return request(path,options);
+   if(fail)throw new Error('Deletion failed.');
+   return {deleted:true};
+  };
+  current.nodes.get('deleteAllChatsFromHistory').onclick();current.nodes.get('deleteConfirmation').value='DELETE';
+  await current.nodes.get('confirmDeleteChats').onclick();assert.ok(current.nodes.get('chatsStatus').textContent);
+  current.authListeners[0]('SIGNED_IN',{...signedIn,user:{id:'replacement-user'}});await flush();
+  assert.equal(current.nodes.get('chatsStatus').textContent,'');
+ }
+});
+
+test('late bulk deletion success or failure cannot change a replacement account',async()=>{
+ for(const fail of [false,true]){
+  const current=page({path:'#chats'});await flush();let finish,clears=0;
+  const request=current.context.accountRequest;
+  current.context.clearResearchSession=()=>{clears++};
+  current.context.accountRequest=(path,options)=>options?.method==='DELETE'?new Promise((resolve,reject)=>{finish=()=>fail?reject(new Error('Old account error')):resolve({deleted:true})}):request(path,options);
+  current.nodes.get('deleteAllChatsFromHistory').onclick();current.nodes.get('deleteConfirmation').value='DELETE';
+  const deleting=current.nodes.get('confirmDeleteChats').onclick();
+  current.authListeners[0]('SIGNED_IN',{...signedIn,user:{id:'replacement-user'}});await flush();
+  const saved={textContent:'replacement account chat'},baseline=clears;
+  current.nodes.get('accountChats').replaceChildren(saved);current.nodes.get('chatsStatus').textContent='Replacement account';
+  finish();await deleting;
+  assert.equal(current.nodes.get('accountChats').children[0],saved);
+  assert.equal(current.nodes.get('chatsStatus').textContent,'Replacement account');
+  assert.equal(clears,baseline);assert.equal(current.context.localStorage.getItem('hb-history-cleared'),null);
+  assert.equal(current.nodes.get('deleteChatsDialog').open,false);
+ }
+});
+
 test('Profile and History start in the account layout without a restoration page or sign-in flash',async()=>{
   for(const section of ['#profile','#chats']){
     let resolve;const current=page({path:section,getSession:()=>new Promise(done=>{resolve=done})});

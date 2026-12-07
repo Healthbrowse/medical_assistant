@@ -69,3 +69,4 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
 }
 .license-upload:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
 .license-upload input { max-width: 100%; }
+.chat-history-toolbar{justify-content:space-between;margin-bottom:18px}

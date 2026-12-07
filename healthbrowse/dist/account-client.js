@@ -118,16 +118,21 @@ export function createAccountRequester({getClient=getAuthClient,fetcher=(...args
     })().finally(()=>{pendingRefresh=null});
     return pendingRefresh;
   };
-  return async function accountRequest(path,{method='GET',body,signal}={}){
+  return async function accountRequest(path,{method='GET',body,signal,expectedOwner}={}){
     const requestOrigin=origin();
     if(!/^\/api\/(?:me\/|feedback(?:$|\?)|contact(?:$|\?))/.test(path)||new URL(path,requestOrigin).origin!==requestOrigin)
       throw new Error('Invalid account endpoint.');
+    const checkOwner=value=>{
+      if(expectedOwner!==undefined&&(typeof expectedOwner!=='string'||!expectedOwner.length||value?.user?.id!==expectedOwner))
+        throw Object.assign(new Error('Your account session changed. Open this action again to confirm.'),{status:409,code:'account_owner_changed'});
+    };
     checkAbort(signal);
     const client=await abortable(getClient(),signal);
     checkAbort(signal);
     const session=await abortable(currentSession(client),signal);
     let token=session?.access_token;
     checkAbort(signal);
+    checkOwner(session);
     if(!token)throw Object.assign(new Error('Sign in first to use your account.'),{status:401});
     const requestBody=body===undefined?undefined:JSON.stringify(body);
     const send=()=>fetcher(path,{method,signal,cache:'no-store',redirect:'error',
@@ -140,11 +145,13 @@ export function createAccountRequester({getClient=getAuthClient,fetcher=(...args
       // A parallel request or tab may have already rotated this access token.
       const current=await abortable(currentSession(client),signal);
       checkAbort(signal);
+      checkOwner(current);
       const accountId=session.user?.id;
       const sameAccount=value=>typeof accountId==='string'&&accountId.length>0&&value?.access_token&&value.user?.id===accountId;
       if(sameAccount(current)){
         const refreshed=current.access_token!==token?current:await abortable(refreshSession(client),signal);
         checkAbort(signal);
+        checkOwner(refreshed);
         // Do not replay an in-flight mutation against a different signed-in account.
         if(sameAccount(refreshed)){token=refreshed.access_token;response=await send()}
       }

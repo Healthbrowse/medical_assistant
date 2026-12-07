@@ -82,6 +82,62 @@ test('an account switch cannot replay an in-flight write against the newly signe
   }
 });
 
+test('an action bound to its confirming account cannot send after the initial session lookup changes owner',async()=>{
+  const started=deferred(),release=deferred();let sends=0,refreshes=0;
+  const request=createAccountRequester({origin:()=> 'https://site.test',getClient:async()=>({auth:{
+    getSession:async()=>{started.resolve();return release.promise},
+    refreshSession:async()=>{refreshes++;return {data:{session:ownedSession('unexpected-refresh')}}}
+  }}),fetcher:async()=>{sends++;return Response.json({cleared:true})}});
+  const pending=request('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'},expectedOwner:'first-account'});
+  const rejected=assert.rejects(pending,{status:409,code:'account_owner_changed'});
+  await started.promise;
+  release.resolve({data:{session:{access_token:'second-token',user:{id:'second-account'}}},error:null});
+  await rejected;assert.equal(sends,0);assert.equal(refreshes,0);
+});
+
+test('an expected owner rejects missing or invalid owner information before sending',async()=>{
+  for(const session of [null,{access_token:'token'},{access_token:'token',user:{id:''}}]){
+    const request=createAccountRequester({origin:()=> 'https://site.test',getClient:async()=>({auth:{
+      getSession:async()=>({data:{session},error:null})
+    }}),fetcher:async()=>assert.fail('An unverified owner must not send the confirmed action')});
+    await assert.rejects(request('/api/me/chats',{method:'DELETE',expectedOwner:'fixture-user'}),{status:409,code:'account_owner_changed'});
+  }
+  for(const expectedOwner of ['',null,123]){
+    const auth=fixture(async()=>assert.fail('An invalid expected owner must not send the confirmed action'));
+    await assert.rejects(auth.request('/api/me/chats',{method:'DELETE',expectedOwner}),{status:409,code:'account_owner_changed'});
+    assert.equal(auth.refreshes,0);
+  }
+});
+
+test('expected-owner checks reject account changes on a 401 lookup or refresh without replaying',async()=>{
+  for(const switchedDuringRefresh of [false,true]){
+    let current={access_token:'first-token',user:{id:'first-account'}},sends=0,refreshes=0;
+    const replacement={access_token:'second-token',user:{id:'second-account'}};
+    const request=createAccountRequester({origin:()=> 'https://site.test',getClient:async()=>({auth:{
+      getSession:async()=>({data:{session:current},error:null}),
+      refreshSession:async()=>{refreshes++;current=replacement;return {data:{session:current},error:null}}
+    }}),fetcher:async()=>{sends++;if(!switchedDuringRefresh)current=replacement;return unauthorized()}});
+    await assert.rejects(request('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'},expectedOwner:'first-account'}),{status:409,code:'account_owner_changed'});
+    assert.equal(sends,1);assert.equal(refreshes,switchedDuringRefresh?1:0);
+  }
+});
+
+test('a confirmed action retains its owner while refreshing and sends only its original request data',async()=>{
+  const calls=[];
+  const auth=fixture(async(path,options)=>{
+    calls.push({path,...options});
+    return calls.length===1?unauthorized():Response.json({cleared:true});
+  });
+  assert.deepEqual(await auth.request('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'},expectedOwner:'fixture-user'}),{cleared:true});
+  assert.equal(auth.refreshes,1);assert.equal(calls.length,2);
+  assert.equal(calls[0].headers.Authorization,'Bearer initial-token');
+  assert.equal(calls[1].headers.Authorization,'Bearer refreshed-token');
+  for(const call of calls){
+    assert.equal(call.path,'/api/me/chats');assert.equal(call.method,'DELETE');
+    assert.equal(call.body,'{"confirmation":"DELETE_ALL_CHATS"}');assert.equal('expectedOwner' in call,false);
+  }
+});
+
 test('an unknown original session owner cannot refresh or replay a write after a 401',async()=>{
   for(const owner of [undefined,null,'',123]){
     let current={access_token:'unknown-owner-token',...(owner===undefined?{}:{user:{id:owner}})},sends=0,refreshes=0;
