@@ -4,7 +4,8 @@ import {assessBuddySafety,hasUnsafeBuddyOutput} from '../dist/buddy-policy.js';
 const nationalGuidanceHosts=new Set(['www.cdc.gov','www.cancer.gov','www.nhlbi.nih.gov','www.niddk.nih.gov','www.who.int','www.nice.org.uk','www.icmr.gov.in']);
 const academicHost='www.hopkinsmedicine.org';
 const nutritionHost='www.nhs.uk';
-export const guidelineHosts=new Set([...nationalGuidanceHosts,'medlineplus.gov',academicHost,nutritionHost]);
+const supplementHost='ods.od.nih.gov';
+export const guidelineHosts=new Set([...nationalGuidanceHosts,'medlineplus.gov',academicHost,nutritionHost,supplementHost]);
 // Use the clinical Health Library on this host. Other catalog links point
 // to fellowship or course listings and are ineligible as clinical evidence.
 const academicReferences=[
@@ -20,7 +21,12 @@ const institutionalReferences=[
  {topic:'Nutrition',title:'Nutrition',url:'https://medlineplus.gov/nutrition.html',facet:'nutrition',general:true},
  {topic:'Healthy diet',title:'Healthy diet',url:'https://www.who.int/news-room/fact-sheets/detail/healthy-diet',facet:'nutrition',general:true},
  {topic:'Vegetarian diet',title:'The vegetarian diet',url:'https://www.nhs.uk/live-well/eat-well/how-to-eat-a-balanced-diet/the-vegetarian-diet/',facet:'nutrition',general:true},
- {topic:'Physical activity',title:'Physical activity',url:'https://www.who.int/news-room/fact-sheets/detail/physical-activity',facet:'wellness',general:true}
+ {topic:'Physical activity',title:'Physical activity',url:'https://www.who.int/news-room/fact-sheets/detail/physical-activity',facet:'wellness',general:true},
+ {topic:'Healthy sleep',title:'Healthy Sleep',url:'https://medlineplus.gov/healthysleep.html',facet:'wellness'},
+ {topic:'Stress',title:'Stress',url:'https://medlineplus.gov/stress.html',facet:'wellness'},
+ {topic:'Vitamin D',title:'Vitamin D',url:'https://ods.od.nih.gov/factsheets/VitaminD-Consumer/',facet:'nutrition'},
+ {topic:'Vitamin B12',title:'Vitamin B12',url:'https://ods.od.nih.gov/factsheets/VitaminB12-Consumer/',facet:'nutrition'},
+ {topic:'Calcium',title:'Calcium',url:'https://ods.od.nih.gov/factsheets/Calcium-Consumer/',facet:'nutrition'}
 ];
 const stop=new Set('the with and for about health clinical guidance guideline guidelines from treatment symptoms prevention tests diagnosis effects studies review national institute information screening basics centers control disease prevention cdc nih nci'.split(' '));
 const norm=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -45,6 +51,7 @@ function approvedURL(value){
   if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.pathname==='/'||!guidelineHosts.has(url.hostname))return null;
   if(url.hostname===academicHost&&!url.pathname.startsWith('/health/conditions-and-diseases/'))return null;
   if(url.hostname===nutritionHost&&!url.pathname.startsWith('/live-well/eat-well/'))return null;
+   if(url.hostname===supplementHost&&!/^\/factsheets\/[a-z0-9]+-(?:Consumer|HealthProfessional)\/$/i.test(url.pathname))return null;
   if(/\.(?:pdf|pptx?|zip|jpe?g|png)$/i.test(url.pathname))return null;
   url.hash='';
   return url.href;

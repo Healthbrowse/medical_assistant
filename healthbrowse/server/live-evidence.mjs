@@ -2,7 +2,8 @@ import {topicIndex,resolveSearch} from '../dist/discovery.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {decode,plainText} from './retrieval-text.mjs';
 import {medlineFeed} from './model-evidence.mjs';
-import {planLiterature} from './literature-plan.mjs';
+import {planLiterature,eligibleLiteratureTerms} from './literature-plan.mjs';
+import {adaptiveEnabled,adaptiveSources,publicSearchPlan} from './adaptive-evidence.mjs';
 import {usesRoleModels} from './model-provider.mjs';
 import {runLiteratureSearch} from './literature-search.mjs';
 export {plainText} from './retrieval-text.mjs';
@@ -218,6 +219,32 @@ export function scopedLocalEvidence(input,base){
  return {topic:input.topic,role:input.role,style:readingProfile(input.role).style,sources:[],
   domains:domains.slice(0,6).map((d,i)=>({id:i+1,title:d.title,question:faqQuestions[i],scope:d.scope}))};
 }
+async function retrieveAdaptive(input,env,signal,fetcher,assets){
+ const args=packetInputs(input,assets);
+ if(!args)return {sources:[],providers:[],retrievedAt:new Date().toISOString()};
+ const now=new Date().toISOString(),plan=publicSearchPlan(args,eligibleLiteratureTerms);
+ const request=async(name,url,accept,abort,max=700000)=>{
+  if(!await providerBudget(env,name,name==='MedlinePlus'?70:30))throw new RetrievalFailure('rate_limit');
+  return readBounded(await fetcher(url,{headers:{Accept:accept},redirect:'manual',signal:abort}),max);
+ };
+ const patient=adaptiveSources({plan,signal,request,parseMedline,plainText,sourcePassages,now});
+ // Leave time for model generation/review in Buddy. Do not discard a fast
+ // patient-information response while waiting for a slow literature provider.
+ const deadline=AbortSignal.timeout(input.mode==='chat'?5200:18000);
+ const combined=signal?AbortSignal.any([signal,deadline]):deadline;
+ const literature=await new Promise(resolve=>{
+  const fail=()=>finish({query_decomposition:[],retrieved_sources:[],evidence_gaps:['Indexed literature lookup did not finish within the adaptive retrieval budget.']});
+  const finish=value=>{combined.removeEventListener('abort',fail);resolve(value);};
+  if(combined.aborted){fail();return;}
+  combined.addEventListener('abort',fail,{once:true});
+  retrieveLiteraturePacket(input,env,combined,fetcher,assets).then(finish,fail);
+ });
+ const additional=await patient;
+ const literatureRows=selectedPassages(literature);
+ const provider={name:'Verified biomedical literature',status:literatureRows.length?'available':literature.evidence_gaps.some(g=>/unavailable|could not|did not finish/i.test(g))?'unavailable':'no_matches'};
+ return {sources:input.role==='General reader'?[...additional.sources,...literatureRows]:[...literatureRows,...additional.sources],
+  providers:[...additional.providers,provider],evidencePacket:literature,retrievedAt:now,adaptive:true};
+}
 export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,assets,{research=false}={}){
  const graphPilot=pilotConcepts(input,env).length>0&&!base?.documentMode;
  const withGraph=evidence=>{
@@ -228,7 +255,9 @@ export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,as
  };
  if(env.RETRIEVAL_LIVE==='off')return withGraph(base);
  let live;
- if(graphPilot||research||usesRoleModels(env)||input.buddyModel){
+ if(adaptiveEnabled(env)&&!graphPilot&&!research&&!base?.documentMode&&(usesRoleModels(env)||input.buddyModel)){
+  live=await retrieveAdaptive(input,env,signal,fetcher,assets);
+ }else if(graphPilot||research||usesRoleModels(env)||input.buddyModel){
   const packet=await retrieveLiteraturePacket(input,env,signal,fetcher,assets,{research});
   live={sources:selectedPassages(packet),evidencePacket:packet,retrievedAt:new Date().toISOString(),providers:[{name:'Verified biomedical literature',status:packet.retrieved_sources.length?'available':packet.evidence_gaps.some(g=>/unavailable|could not be completed/.test(g))?'unavailable':'no_matches'}]};
  }else live=await collect(input,env,signal,fetcher,assets);
@@ -237,6 +266,6 @@ export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,as
  // Live retrieval is not training data and never accepts client-supplied passages.
  for(const source of [...live.sources,...(base?.sources||[])]){const key=source.deck+'|'+source.url+'|'+source.text;if(seen.has(key))continue;seen.add(key);sources.push({...source,id:'S'+(sources.length+1)})}
  return withGraph({...base,sources,
-  snapshot:live.retrievedAt||base?.snapshot,retrieval:{providers:live.providers,...(live.evidencePacket?{evidencePacket:live.evidencePacket}:{}),cached:!!live.cached,sourceCount:new Set(live.sources.map(s=>s.url)).size}});
+  snapshot:live.retrievedAt||base?.snapshot,retrieval:{providers:live.providers,...(live.evidencePacket?{evidencePacket:live.evidencePacket}:{}),cached:!!live.cached,...(live.adaptive?{strategy:'adaptive-public-evidence-v1'}:{}),sourceCount:new Set(live.sources.map(s=>s.url)).size}});
 }
 export function clearRetrievalCache(){cache.clear();packetCache.clear();pending.clear()}
