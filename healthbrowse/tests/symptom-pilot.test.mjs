@@ -8,6 +8,7 @@ import {addSymptomEvidence,rankSymptomEvidence,presentSymptomResult} from '../se
 import {prepareCited} from '../server/model-cited.mjs';
 import {symptomGuidance} from '../dist/symptom-guidance.js';
 import {requestSynthesis} from '../dist/model-client.js';
+import {workersLlamaModel} from '../dist/llama-pilot.js';
 
 const question='Symptoms: itching whole body, rashes, pigmentation on face and neck.';
 const input={question,topic:'Itching, rash, skin pigmentation changes',role:'General reader',mode:'chat',deck:0};
@@ -126,4 +127,22 @@ test('client retains six symptom decks for Buddy, while browser and focused answ
   assert.equal(result.symptomGuidance,true);assert.equal(result.answer.followUpQuestions.length,4);
   assert.equal(result.decks.length,mode==='chat'&&deck===0?6:0);
  }
+});
+
+test('staging symptom Browser uses structured Llama output through generation and support review',async t=>{
+ const {env,call}=fixture(t);const calls=[];
+ env.AI={run:async(model,payload)=>{
+  assert.equal(model,workersLlamaModel);
+  assert.equal(payload.response_format?.type,'json_schema');
+  const packet=JSON.parse(payload.messages.at(-1).content),schema=payload.response_format.json_schema;
+  calls.push(schema);
+  const value=schema.properties.answer?{answer:[{text:packet.evidence[0].text,sources:[packet.evidence[0].id]}]}:
+   {checks:packet.claims.map(claim=>({id:claim.id,verdict:'supported',sources:claim.sources}))};
+  return Response.json({model:'@cf/meta/llama-3.3-70b-json',response:value});
+ }};
+ const response=await call({...input,mode:'search',browserModel:workersLlamaModel}),result=await response.json();
+ assert.equal(response.status,200);assert.equal(result.status,'generated');
+ assert.equal(result.answer.generation.model,'@cf/meta/llama-3.3-70b-json');
+ assert.equal(result.reviewModel,'@cf/meta/llama-3.3-70b-json');assert.equal(calls.length,2);
+ assert.equal(result.private,true);assert.equal(result.answer.followUpQuestions.length,4);
 });

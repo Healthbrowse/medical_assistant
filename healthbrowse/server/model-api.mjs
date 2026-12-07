@@ -245,7 +245,7 @@ export async function modelAPI(request,env,assets){
    b=safe;
   }
   const selectedEndpoint=research?openBioEndpoint(env):selectedBrowserModel||buddyEndpoint(env,b.buddyModel,route);
-  const primary=selectedEndpoint?.model===workersLlamaModel&&b.mode==='chat'?{...selectedEndpoint,jsonMode:true}:selectedEndpoint;
+  const primary=selectedEndpoint?.model===workersLlamaModel&&(b.mode==='chat'||symptomPilot)?{...selectedEndpoint,jsonMode:true}:selectedEndpoint;
   const hostedRetry=userSelected&&!research?sameModelRetryEndpoint(env,primary):null;
   const eligibleRetry=hostedRetry&&!documentMode&&!b.clinicalContext?.caseQuestion&&
    !complexClinicalQuestion(b.question)&&inputs.every(text=>inspectInput(text)==='ok');
