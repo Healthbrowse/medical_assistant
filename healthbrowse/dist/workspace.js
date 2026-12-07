@@ -24,6 +24,8 @@ import {renderAnswer,renderClinicalSynthesis} from './answer-view.js';
 import {frameworkVersion,domains,domainTitle,roleLabel} from './disease-framework.js';
 import {renderCheck} from './research-session.js';
 import {clinicalClarification,clinicalPreferences,resolveClinicalTurn,complexClinicalQuestion} from './clinical-interaction.js';
+import {symptomGuidance} from './symptom-guidance.js';
+import {symptomConcepts} from './symptom-concepts.js';
 export const deckNames=domains.map(d=>d.title);
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -97,7 +99,7 @@ export function setupCopilot(browserContext,actions={}){
   c=conversationContext(browser);
   controls.forEach(control=>control.disabled=busy);
   $('buddyStop').hidden=!busy;
-  if(c.attachments?.length||c.responseMode==='general'||!canSaveResearchQuestion(c.query)){save('hb-transcript',[])}else{save('hb-context',{topic:c.topic,role:c.role,scope,deck:active});save('hb-transcript',publicTurns)}
+  if(privateConversation||c.private||c.attachments?.length||c.responseMode==='general'||!canSaveResearchQuestion(c.query)){save('hb-transcript',[])}else{save('hb-context',{topic:c.topic,role:c.role,scope,deck:active});save('hb-transcript',publicTurns)}
   [...$('deckSelect').options].forEach((option,i)=>{option.textContent=(i+1)+' · '+(c.deckQuestions?.[i]||domainTitle(i+1,c.role));option.hidden=i>=deckCount(c.role)});
   $('deckSelect').value=String(active);$('copilotScope').textContent=c.attachments?.length?'Reviewing attached documents':conversationTopic||c.topic||'Research and document review';
   $('copilotHint').textContent=busy?'Checking sources…':'';
@@ -157,15 +159,20 @@ export function setupCopilot(browserContext,actions={}){
   if(clinicalTurn){q=clinicalTurn.question;c={...c,clinicalContext:clinicalTurn.context};}
   const clinicalFocused=clinician&&(complexClinicalQuestion(q)||!!clinicalTurn?.caseQuestion);
   const fileMode=!!c.attachments?.length;
+  const symptomStart=!fileMode&&!guidedDeck?symptomGuidance({question:q,role:c.role,mode:'chat',topic:'',deck:0},{enabled:c.evidenceGraph===true}):null;
   const audit=!fileMode&&c.directAnswer&&isBrowserAuditQuestion(q);
   const queryMode=actions.classify?.(q,c)??classifyResponseMode(q,{topic:c.topic,previousMode:c.responseMode||'medical'});
   const intent=buddyDeckIntent(q,{...c,queryMode});
+  const previousSymptom=history.findLast(turn=>turn.symptomGuidance&&turn.topic===c.topic);
+  const symptomRepeat=!symptomStart&&!fileMode&&(guidedDeck||intent.explicit&&!intent.topic)?
+   symptomGuidance({question:previousSymptom?.question||c.query,role:c.role,mode:'chat',topic:c.topic,deck:guidedDeck||0},{enabled:c.evidenceGraph===true}):null;
   const namedRoutine=!fileMode && readingProfile(c.role).index===0 && asksPressureRoutine(q);
   const routine=namedRoutine || (!fileMode && c.deckQuestions===pressureSections &&
    ((intent.explicit&&!intent.topic) || (guidedDeck>0&&q===pressureSections[guidedDeck-1])));
   const sectionFollowUp=c.topic&&c.responseMode!=='general'&&isMedicalSectionFollowUp(q);
-  const general=!researchActive&&!clinicalFocused&&!routine&&!fileMode&&!guidedDeck&&(audit?c.responseMode==='general':queryMode==='general'&&!intent.overview&&!sectionFollowUp);
+  const general=!symptomStart&&!researchActive&&!clinicalFocused&&!routine&&!fileMode&&!guidedDeck&&(audit?c.responseMode==='general':queryMode==='general'&&!intent.overview&&!sectionFollowUp);
   const prepared=(fileMode||general||audit)?{...screenGeneralQuery(q,[c.topic,history.at(-1)?.question].filter(Boolean).join(' ')),query:q}:prepareQuery(q,[c.topic,c.query,history.at(-1)?.question].filter(Boolean).join(' ')),status=prepared.status;q=prepared.query;$('question').value='';$('scopeQuestion').replaceChildren();
+  if(status==='ok'&&symptomStart){q=enteredQuestion;prepared.query=q;prepared.ephemeral=true;privateConversation=true;}
   if(status!=='ok')notifySafety({status,safety:prepared.safety?.safety});
   const help=status==='ok'&&!fileMode&&!audit?buddyHelpAnswer(q):null;
   if(status==='ok'&&researchActive&&!help&&!audit){
@@ -173,7 +180,7 @@ export function setupCopilot(browserContext,actions={}){
    if(!safe){$('scopeQuestion').textContent=researchTopicNotice;return}
    q=safe.question;enteredQuestion=q;c={...c,topic:safe.topic,query:q};
   }
-  if(status==='ok'&&(prepared.ephemeral||!canSaveResearchQuestion(q,c.query)))privateConversation=true;
+  if(status==='ok'&&(c.private||symptomRepeat||prepared.ephemeral||!canSaveResearchQuestion(q,c.query)))privateConversation=true;
   const healthTask=status==='ok'&&!fileMode&&!guidedDeck&&buddyHealthTask(q);
   if(healthTask){showHealthGuide(healthTask,q);return;}
   const saveable=status==='ok'&&!privateConversation&&!fileMode&&!audit&&!general&&!(researchActive&&help);
@@ -182,7 +189,7 @@ export function setupCopilot(browserContext,actions={}){
   const missingDeckTopic=intent.explicit&&!intent.topic&&!c.topic?{
    title:'Which medical topic should the six decks cover?',text:'Enter a condition or a biology topic.',choices:[],allowEdit:true
   }:null;
-  const clarification=status==='ok'&&!fileMode&&!guidedDeck&&missingDeckTopic?missingDeckTopic:narrativeTopic===''?missingSymptomTopic:status==='ok'&&!general&&!audit&&!guidedDeck&&!fileMode?clarifyQuery(q,{topic:c.topic,context:true}):null;
+  const clarification=(symptomStart||symptomRepeat)&&status==='ok'?null:status==='ok'&&!fileMode&&!guidedDeck&&missingDeckTopic?missingDeckTopic:narrativeTopic===''?missingSymptomTopic:status==='ok'&&!general&&!audit&&!guidedDeck&&!fileMode?clarifyQuery(q,{topic:c.topic,context:true}):null;
   if(clarification){renderClarification($('scopeQuestion'),clarification,query=>void ask(query),draft=>{if(draft!==undefined)$('question').value=draft;$('question').focus()});return;}
   const clinicalQuestionPrompt=status==='ok'&&clinician&&!general&&!audit&&!guidedDeck
    ?clinicalClarification({question:q,role:'Medical professional',mode:'chat',clinicalContext:c.clinicalContext}):null;
@@ -193,9 +200,13 @@ export function setupCopilot(browserContext,actions={}){
   if(status==='ok'&&clinicalTurn){pendingClinical=null;clinicalCase=clinicalTurn.caseQuestion;clinicianPreferences=clinicalPreferences(clinicalTurn.context);}
   const choices=narrativeTopic==null&&status==='ok'&&!general&&!audit&&!fileMode&&!guidedDeck?actions.scopeChoice?.(q)||[]:[];
   const previousTopic=c.topic;
+  if(status==='ok'&&symptomStart){
+   generalConversation=null;learningTopic='';conversationTopic=symptomConcepts(q).map(concept=>concept.label).join(', ');
+   c={...topicContext(browser),topic:conversationTopic,query:q,responseMode:'medical',learningMode:false,private:true};active=1;
+  }
   const namedQuestion=/^(?:what (?:is|are)|what about|explain|describe|tell me about|how does)\b/i.test(q);
   const changesSubject=!routine&&(narrativeTopic||intent.topic||(!intent.explicit&&!usesActiveTopic(q)&&(choices.length||namedQuestion||intent.overview)));
-  if(status==='ok'&&!general&&!audit&&!fileMode&&!guidedDeck&&changesSubject){
+  if(status==='ok'&&!symptomStart&&!general&&!audit&&!fileMode&&!guidedDeck&&changesSubject){
    generalConversation=null;
    const terms=retrievalTerms(q);
    const normalFunction=/\b(?:functions?|anatomy|physiology) (?:of|does)\b/i.test(q);
@@ -214,12 +225,17 @@ export function setupCopilot(browserContext,actions={}){
   const overview=clinician?intent.overview&&!clinicalFocused&&isClinicalTopicOverview(enteredQuestion,c)
    :routine||intent.overview||newSubject&&!isRecordListing(q);
   const fullTopic=intent.explicit||(!asksForBrief&&overview);
-  const report=status==='ok'&&fullTopic&&!help&&!general&&!audit&&!fileMode&&!guidedDeck&&!prepared.ephemeral&&canSaveResearchQuestion(q);
+  const report=status==='ok'&&(symptomStart&&!asksForBrief||fullTopic&&!prepared.ephemeral&&canSaveResearchQuestion(q))&&!help&&!general&&!audit&&!fileMode&&!guidedDeck;
   const localQuestion=report&&intent.explicit?c.topic:q;
   const careDecks=status==='ok'&&routine?pressureDecks():null;
   let answer;
   if(status!=='ok')answer={...(prepared.safety||{text:guardMessage(status),citations:[],checks:[]}),deck:active};
   else if(help)answer={...help,deck:active};
+  else if(symptomStart)answer={...symptomStart.answer,deck:active};
+  else if(symptomRepeat){
+   const selected=guidedDeck?symptomRepeat.decks[guidedDeck-1]:null;
+   answer=selected?{...symptomRepeat.answer,blocks:selected.blocks,text:selected.blocks.map(block=>block.text).join('\n\n'),followUpQuestions:[],careAdvice:null,deck:guidedDeck}:{...symptomRepeat.answer,deck:active};
+  }
   else if(careDecks)answer=pressureAnswer(careDecks,guidedDeck);
   else if(audit)answer=auditBrowserAnswer(c,q);
   else if(fileMode||general||clinicalFocused)answer={text:'Checking the sources…',blocks:[],citations:[]};
@@ -228,7 +244,7 @@ export function setupCopilot(browserContext,actions={}){
   if(status==='ok'&&c.attachments?.length&&!help)answer={text:'Reading the attached documents…',blocks:[],citations:[],checks:[],deck:active};
   if(status==='ok'&&!help&&!general&&!audit&&!fileMode)answer=withAudienceDisclaimer(answer,c.role);
   const clinicalQuestion=status==='ok'&&!help&&!general&&!audit&&!fileMode&&readingProfile(c.role).index===1;
-  if(report&&!answer.safety)answer={...answer,buddyDecks:careDecks||localBuddyDecks(c),deck:active};
+  if(report&&!answer.safety)answer={...answer,buddyDecks:symptomStart?.decks||symptomRepeat?.decks||careDecks||localBuddyDecks(c),deck:active};
   if(clinicalQuestion&&!report&&!answer.safety&&answer.blocks?.length)answer={...answer,clinicalSynthesis:true};
   // Give the visitor the source-backed response now; optional remote services
   // can enrich this same turn without holding the conversation blank.
@@ -236,7 +252,7 @@ export function setupCopilot(browserContext,actions={}){
   if(status==='ok'){active=answer.deck||active;if(!help&&!audit&&!general&&!fileMode)turn.modelNotice=researchActive?researchWaitNotice(!!buddyModel):'Checking for additional evidence. You can read the cited response below.'}
   history=[...history.slice(-9),turn];if(fromSuggestion&&saveable)publicTurns=[...publicTurns.slice(-9),turn];
   sync();$('thread').lastElementChild?.scrollIntoView({block:'nearest'});
-  let catalogAnswer = !!careDecks && (guidedDeck>0 || intent.explicit);
+  let catalogAnswer = !!symptomRepeat || !!careDecks && (guidedDeck>0 || intent.explicit);
   if(catalogAnswer)delete turn.modelNotice;
   const presetDeck = guidedDeck && questions(c)[guidedDeck-1]?.prompt === q;
   const publicDeckRequest = (report || presetDeck) && status === 'ok' && !privateConversation
@@ -291,7 +307,7 @@ export function setupCopilot(browserContext,actions={}){
    }
    else if(['generated','sourced','blocked','platform'].includes(result.status)){
     const grounded=['sourced','generated'].includes(result.status);
-    needsNarrowerQuestion=grounded&&!result.answer?.generation&&!result.answer?.safety;
+    needsNarrowerQuestion=grounded&&!result.symptomGuidance&&!result.answer?.generation&&!result.answer?.safety;
     if(grounded&&!general&&!fileMode&&result.learningMode)learningTopic=c.topic;
     const decks=report&&grounded?careDecks||mergeBuddyDecks(result.decks,answer.buddyDecks):null;
     answer=decks?{...result.answer,deck:active,buddyDecks:decks}:result.answer;

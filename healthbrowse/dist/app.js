@@ -1,7 +1,9 @@
 import {imagingPanel} from './imaging-buddy.js';
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
 import {heartIntent,heartParagraphs} from './heart-visual.js';
-import {enrichResult,readingList,suggestedArticles} from './result-enrichment.js';
+import {enrichResult,readingList,suggestedArticles,symptomVisualPlan} from './result-enrichment.js';
+import {isSymptomReport,symptomConcepts} from './symptom-concepts.js';
+import {symptomGuidance} from './symptom-guidance.js';
 import {classifyResponseMode,screenGeneralQuery} from './response-mode.js';
 import {educationalSubject,clarifyQuery,renderClarification,retrievalTerms,studyFollowUp} from './query-understanding.js';
 import {setupAttachments,clearAttachments} from './attachments.js';
@@ -133,7 +135,8 @@ function refreshSynthesis(context){
  }).catch(()=>{});
 }
 function currentContext(){
-  const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,
+  const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,evidenceGraph:publicConfig?.evidenceGraph===true,
+    private:publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(activeQuery),
     passages:[],records:[],sections:[],visibleTexts:[],answerSummary:'',browserSources:[],directAnswer:null,deckSummaries:[]};
   if(unresolved)return {...selection,topic:'',query:''};
   if(responseMode==='general')return {...selection,...displayedEvidence};
@@ -177,7 +180,7 @@ const copilot=setupCopilot(currentContext,{
     return record?textRecords(name,record):[];
   },
   personalTopic:(q,current)=>publicQuestionTopic(correctSpelling(q),lookupIndex,current),
-  onChat:(c,section)=>recordTopic(c.topic,'chat',section),onTurn:turn=>chats.saveTurn(turn),scopeChoice,confirm:(q,name)=>switchPrompt($('scopeQuestion'),q,name,()=>search(q,name,true)),
+  onChat:(c,section)=>{if(!c.private)void recordTopic(c.topic,'chat',section)},onTurn:turn=>{if(!turn.private&&!currentContext().private)return chats.saveTurn(turn)},scopeChoice,confirm:(q,name)=>switchPrompt($('scopeQuestion'),q,name,()=>search(q,name,true)),
   research:q=>{if(!/\b(papers?|publications?|studies|trials?|grants?|funding|institutions?|literature|systematic reviews?)\b/i.test(q))return null;research.sync();return research.answer(q)},expand:n=>openDomain(n),
   show:()=>{$('researchBrief').scrollIntoView({block:'start'})}
 });
@@ -302,8 +305,9 @@ function render(){
     const overview=el('div',undefined,'overview-note search-answer');
     if(general)overview.append(el('h3','Browser Summary'));
     overview.append(el('p',activeQuery||topic,'answer-question'));
+    const localGuidance=general?symptomGuidance({question:activeQuery||topic,role:roles[role],mode:'search',topic},{enabled:publicConfig?.evidenceGraph===true}):null;
     refreshSynthesis(context);
-    direct=synthesis?.key===synthesisKey(context)&&['generated','sourced'].includes(synthesis.status)?synthesis.answer:searchAnswer(context,activeQuery||topic);
+    direct=synthesis?.key===synthesisKey(context)&&['generated','sourced'].includes(synthesis.status)?synthesis.answer:localGuidance?.answer||searchAnswer(context,activeQuery||topic);
     if(synthesis?.status==='loading'&&!direct.supported&&!direct.diagnosisNotice)direct={text:'Looking up supporting medical sources for your question…',blocks:[],citations:[],checks:[],supported:false};
     const state=synthesis?.key===synthesisKey(context)?synthesis:null;
     const researchPending=state?.status==='loading'&&professionalRole(role)&&context.researchModel&&(!context.browserModel||context.browserModel===context.researchModel);
@@ -319,7 +323,7 @@ function render(){
       overview.append(button('Choose another model',openBrowserModels));
     if(queryNotice)overview.append(el('small',role===1?'Clinical reference; interpret evidence against the patient context and local protocols.'+(queryNotice.includes('not saved')?' This personal question is not saved to chat history.':''):queryNotice,'query-interpretation'));
     overview.classList.add('primary-medical-response');
-    header.append(overview,saveControls(topic),existingGuide||topicSourceGuide());
+    header.append(overview,...(context.private?[]:[saveControls(topic)]),existingGuide||topicSourceGuide());
   }
   card.append(header);
   if(focusedAction?.isConnected)focusedAction.focus({preventScroll:true});
@@ -343,9 +347,10 @@ function render(){
     const articleContext={topic,query:activeQuery,aliases:record?.aliases||[],role:roles[role],mode:'medical',answer:direct,
       articles:[...(live?.records||[]),...refs,...(catalog[topic]||[]).filter(row=>['core','guideline'].includes(row.kind)),
         ...(record?.url?[{title:record.title,url:record.url,publisher:'MedlinePlus'}]:[]),...Object.values(record?.links||{}).flat()]};
-    if(!direct.safety && direct.kind!=='platform' && (direct.supported||direct.blocks?.length||direct.generation)){
-      enrichResult(header.querySelector('.primary-medical-response'),{readingParent:card,...articleContext,visual:synthesis?.key===synthesisKey(currentContext())?synthesis.visual:null,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
-      card.append(verificationCallout());
+    const symptomImages=symptomVisualPlan({...articleContext,evidenceGraph:publicConfig?.evidenceGraph===true}).length>0;
+    if(!direct.safety && direct.kind!=='platform' && (direct.supported||direct.blocks?.length||direct.generation||symptomImages)){
+      enrichResult(header.querySelector('.primary-medical-response'),{readingParent:card,...articleContext,visual:synthesis?.key===synthesisKey(currentContext())?synthesis.visual:null,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal,evidenceGraph:publicConfig?.evidenceGraph===true});
+      if(direct.supported||direct.blocks?.length||direct.generation)card.append(verificationCallout());
     }else if(!direct.safety&&direct.kind!=='platform'&&aiRequested){
       readingList(card,suggestedArticles(articleContext));
     }
@@ -420,6 +425,8 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   const priorMode=responseMode,priorTopic=topic;
   displayedEvidence=null;generalResult=null;
   responseMode=classifyResponseMode(input,{index:lookupIndex,topic:priorTopic,previousMode:activeResearchReady?priorMode:undefined});
+  const pilotSymptoms=publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(input);
+  if(pilotSymptoms)responseMode='medical';
   const screened=screenGeneralQuery(input);
   const prepared=screened.status==='ok'&&responseMode==='medical'?prepareQuery(input):screened,status=prepared.status;
   if(status!=='ok'){
@@ -433,6 +440,10 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
     if(status!=='emergency')message.append(button('Edit question',()=>{$('query').focus();$('query').scrollIntoView({block:'center'})}));
     $('card').hidden=false;$('card').replaceChildren(message);$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
     return;
+  }
+  if(pilotSymptoms){
+    prepared.query=input;prepared.ephemeral=true;
+    prepared.notice='General information, not a diagnosis. This personal question is not saved to chat history.';
   }
   // Validate before auxiliary searches, image lookups and account activity.
   if(researchModel&&professionalRole(role)&&(!browserPicker.value||browserPicker.value===researchModel)){
@@ -465,8 +476,8 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   }
   if(priorMode==='general'){topic='';activeQuery='';unresolved=true;activeResearchReady=false;}
   input=prepared.query;queryNotice=prepared.notice||'';
-  const narrativeTopic=generalMode(role)?publicQuestionTopic(correctSpelling(input),lookupIndex):null;
-  const clarification=narrativeTopic===''?missingSymptomTopic:clarifyQuery(input,{topic,browser:true,context:!!activeQuery&&!unresolved});
+  const narrativeTopic=pilotSymptoms?symptomConcepts(input).map(concept=>concept.label).join(', '):generalMode(role)?publicQuestionTopic(correctSpelling(input),lookupIndex):null;
+  const clarification=pilotSymptoms?null:narrativeTopic===''?missingSymptomTopic:clarifyQuery(input,{topic,browser:true,context:!!activeQuery&&!unresolved});
   if(clarification){unresolved=true;copilot.sync();$('card').hidden=false;$('results').hidden=true;renderClarification($('card'),clarification,q=>search(q,null,true),draft=>{if(draft!==undefined)$('query').value=draft;$('query').focus()});$('notice').textContent='Choose a meaning or add the missing subject.';return;}
   $('card').hidden=false;$('copilot').hidden=false;
   const corrected=correctSpelling(input),code=codeQuery(input);

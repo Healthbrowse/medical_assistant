@@ -31,6 +31,9 @@ import {documentEvidence} from './document-evidence.mjs';
 import {validateDocuments} from '../dist/document-policy.js';
 import {validateClinicalContext,inferClinicalContext,clinicalQuestionForTurn,clinicalClarification,complexClinicalQuestion} from '../dist/clinical-interaction.js';
 import {groundedEvidence,prepareGrounded,decodeGrounded,groundedReview,groundedReviewPasses,presentGrounded} from './model-grounded.mjs';
+import {addSymptomEvidence,rankSymptomEvidence,presentSymptomResult} from './symptom-pilot.mjs';
+import {graphRetrievalEnabled} from './evidence-graph.mjs';
+import {symptomGuidance} from '../dist/symptom-guidance.js';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(body,status=200)=>Response.json(body,{status,headers:{...headers,...(body.retryAfterSeconds!==undefined?{'Retry-After':String(body.retryAfterSeconds)}:{})}});
 class Failure extends Error{constructor(status,code,message,retryAfterSeconds){super(message);this.status=status;this.code=code;this.retryAfterSeconds=retryAfterSeconds}}
@@ -199,7 +202,8 @@ export async function modelAPI(request,env,assets){
   const clinicalDecision=screened.action!=='allow'?screened:expanded.map(text=>assessSafety(text,context)).find(result=>result.action!=='allow');
   const buddyDecision=inputs.map(assessBuddySafety).find(result=>result.action!=='allow');
   const statuses=inputs.map(inspectQuery);
-  const clarification=documentMode?null:clarifyQuery(b.question,{topic:b.topic,browser:b.mode==='search',context:!!b.topic});
+  const symptomPilot=!documentMode&&graphRetrievalEnabled(env)&&!!symptomGuidance(b);
+  const clarification=documentMode||symptomPilot?null:clarifyQuery(b.question,{topic:b.topic,browser:b.mode==='search',context:!!b.topic});
   const outOfScope=!documentMode&&(outsideMedicalScope(b.question)||(evidenceOnly&&!clarification&&evidenceMode(b,assets)!=='medical'));
   // Log only policy outcomes, never query text, identity, tokens or medical details.
   const category=statuses.includes('emergency')?'emergency':statuses.includes('private')?'private':clinicalDecision?.category||buddyDecision?.category||(statuses.includes('unsafe')?'unsafe_context':outOfScope?'out_of_scope':'educational');
@@ -262,7 +266,7 @@ export async function modelAPI(request,env,assets){
   const dailyPressure=(!config || usesCitedProtocol(config)) && pressureRequest(b);
   if(dailyPressure) {
    b={...b,topic:pressureTopic,question:b.deck>0||asksPressureRoutine(b.question)?b.question:pressureQuestion};
-  } else if (isBuddyOverview(b)) {
+  } else if (!symptomPilot && isBuddyOverview(b)) {
    const intent = buddyDeckIntent(b.question,{topic:b.topic,index:medicalTopicIndex(assets),queryMode:evidenceMode(b,assets)});
    if (intent.explicit && (intent.topic || b.topic)) {
     const subject = (intent.topic || b.topic).trim();
@@ -275,7 +279,7 @@ export async function modelAPI(request,env,assets){
   const budget=localLlama?llamaPilotTimeoutMs:research?timing.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;
-  const local=documentMode?null:grounded?groundedEvidence(assets,b):usesCitedProtocol(config)||!config?citedEvidence(assets,b):evidenceFor(assets,b.topic,b.role,b.question);
+  const local=addSymptomEvidence(b,documentMode?null:grounded?groundedEvidence(assets,b):usesCitedProtocol(config)||!config?citedEvidence(assets,b):evidenceFor(assets,b.topic,b.role,b.question),env);
   let evidence=documentMode?documentEvidence(b.attachments,b):local;
   if(dailyPressure){
    // Publish only the preselected, source-linked summaries for this routine.
@@ -296,19 +300,20 @@ export async function modelAPI(request,env,assets){
     evidence=requestDeadline?await abortable(pending,lookupSignal):await pending;
    }catch(error){
     if(request.signal?.aborted)fail(499,'request_cancelled','The request was cancelled.');
-    if(!research&&!lookupDeadline?.aborted&&!requestDeadline?.aborted)throw error;
+    if(!symptomPilot&&!research&&!lookupDeadline?.aborted&&!requestDeadline?.aborted)throw error;
     evidence={...scopedLocalEvidence(b,local),
      retrieval:{providers:[{name:'Live medical sources',status:'unavailable'}]}};
    }
    evidence=learningDecks(addEducation(evidence,educationEvidence(assets,b),b),b,local);
   }
+  evidence=rankSymptomEvidence(b,evidence);
   if(evidence&&!documentMode)evidence.visual=educationalVisual(assets,b);
   if(documentMode&&!evidence.sources.length)return reply({status:'unavailable',code:'document_evidence',error:'No usable passages were found in the attachments. Check the extracted text; embedded instructions and unsupported content are excluded.'},422);
   if(!evidence?.sources.length){
    const interrupted=evidence?.retrieval?.providers?.some(p=>p.status==='unavailable');
    return reply({status:'unavailable',code:interrupted?'evidence_unavailable':'no_evidence',error:interrupted?'The medical sources could not be reached. Please retry shortly; your question was accepted.':'No sufficiently relevant passage was retrieved for this question. Add a medical detail or inspect the sources; no answer has been invented.',retrieval:evidence?.retrieval,...(interrupted?{retryAfterSeconds:15}:{})},interrupted?503:200);
   }
-  if(!grounded||documentMode){fallbackEvidence=evidence;fallbackInput=b;}
+  if(symptomPilot||!grounded||documentMode){fallbackEvidence=evidence;fallbackInput=b;}
   // Arbitrary document prose cannot be certified de-identified. Keep legacy Buddy uploads
   // on local cited excerpts in the staging research workspace.
   if(documentMode&&isStagingWorkspace(env)){
@@ -384,13 +389,13 @@ export async function modelAPI(request,env,assets){
    if(draft.servedModel)routing.requestedModel=draft.config.model;
    const result=presentCited(approved,prepared,b,draftModel);
    if((research||briefGeneral)&&!result.answer.generation){
-    return reply({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
+    return reply(presentSymptomResult({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
      reviewModel,...routing,...measured,retrieval:evidence.retrieval,
-     message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'});
+     message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'},b,evidence));
    }
-   return reply({...result,protocol:draft.config.protocol,...routing,...measured,
+   return reply(presentSymptomResult({...result,protocol:draft.config.protocol,...routing,...measured,
     ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel}:{}),
-    ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval});
+    ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval},b,evidence));
   }
   let reason='';
   for(let attempt=0;attempt<2;attempt++){
@@ -409,7 +414,7 @@ export async function modelAPI(request,env,assets){
      const review=await complete(reviewer,check.messages,signal,check.maxTokens,check.schema);
      if(!groundedReviewPasses(review,draft,prepared)){reason='Claim support or direct-answer facet coverage failed: '+JSON.stringify(review).slice(0,350);continue;}
      phase='presentation';
-     return reply({...presentGrounded(draft,prepared,b,config.model,attempt>0),...(isBuddyOverview(b)?{decks:buddyOverviewDecks(b,evidence)}:{}),visual:evidence.visual||null});
+     return reply(presentSymptomResult({...presentGrounded(draft,prepared,b,config.model,attempt>0),...(isBuddyOverview(b)?{decks:buddyOverviewDecks(b,evidence)}:{}),visual:evidence.visual||null},b,evidence));
     }
     const prepared=config.compact?compactGeneration(b,evidence,reason):{messages:generationMessages(b,evidence,reason),evidence,maxTokens:6000};
     phase='generation';
@@ -423,7 +428,7 @@ export async function modelAPI(request,env,assets){
      if(!reviewPasses(review,batch.draft)){passed=false;reason='The direct answer was incomplete or a claim was unsupported. '+JSON.stringify(review).slice(0,300);break}
     }
     if(!passed)continue;
-    return reply({...presentDraft(draft,prepared.evidence,b,config.model,attempt>0),decks:buddyOverviewDecks(b,evidence),visual:evidence.visual||null,learningMode:!!evidence.learningMode,retrieval:evidence.retrieval});
+    return reply(presentSymptomResult({...presentDraft(draft,prepared.evidence,b,config.model,attempt>0),decks:buddyOverviewDecks(b,evidence),visual:evidence.visual||null,learningMode:!!evidence.learningMode,retrieval:evidence.retrieval},b,evidence));
    }catch(error){
     if(error instanceof ContextLimit)fail(422,'context_limit','This question and its evidence exceed the model context. Try asking about one part of the question.');
     if(signal.aborted){
@@ -478,10 +483,10 @@ export async function modelAPI(request,env,assets){
   // Never log questions, tokens, provider bodies, identities or error messages.
   if(error.code==='provider_busy')console.warn(JSON.stringify({event:'ai_provider_limited',phase,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})}));
   if(!(error instanceof Failure))console.error(JSON.stringify({event:'ai_request_failed',phase,kind:['TypeError','SyntaxError','TimeoutError','AbortError'].includes(error?.name)?error.name:'Error'}));
-  if(fallbackEvidence?.sources.length&&fallbackInput&&(routing.researchOnly||isBuddyOverview(fallbackInput)||fallbackEvidence.documentMode||usesRoleModels(env)||env.RETRIEVAL_LIVE!=='off')){
+  if(fallbackEvidence?.sources.length&&fallbackInput&&(fallbackEvidence.symptomPilot||routing.researchOnly||isBuddyOverview(fallbackInput)||fallbackEvidence.documentMode||usesRoleModels(env)||env.RETRIEVAL_LIVE!=='off')){
    const prepared=prepareCited(fallbackInput,fallbackEvidence);const result=presentCited({answer:[]},prepared,fallbackInput,'');
    const message=error instanceof Failure?error.message:'AI synthesis could not finish. Retrieved source excerpts remain available.';
-   return reply({...result,protocol:'source-excerpts-v1',decks:buddyOverviewDecks(fallbackInput,fallbackEvidence),status:'sourced',code:error instanceof Failure?error.code:'model_unavailable',message,retrieval:fallbackEvidence.retrieval,...routing,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})});
+   return reply(presentSymptomResult({...result,protocol:'source-excerpts-v1',decks:buddyOverviewDecks(fallbackInput,fallbackEvidence),status:'sourced',code:error instanceof Failure?error.code:'model_unavailable',message,retrieval:fallbackEvidence.retrieval,...routing,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})},fallbackInput,fallbackEvidence));
   }
   if(evidenceOnly&&phase==='evidence')return reply({query_decomposition:[],retrieved_sources:[],evidence_gaps:['Evidence retrieval could not be completed.']},503);
   if(!(error instanceof Failure)){

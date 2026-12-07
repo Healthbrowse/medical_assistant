@@ -3,6 +3,7 @@ import {llamaPilotModel,llamaPilotLabel,llamaProductionLabel,workersLlamaModel} 
 import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
 import {accountNotificationsEnabled} from './account-notifications.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
+import {graphRetrievalEnabled} from './evidence-graph.mjs';
 
 export function buddyModelNames(env){
   const general=buddyModelRoutes(env,'general'),professional=buddyModelRoutes(env,'professional');
@@ -25,5 +26,5 @@ export function buddyModelNames(env){
 // Reject accidentally supplied secret/service-role keys before returning any browser config.
 export function browserConfig(env){
   const {url,key,authConfig}=resolveAuthConfig(env);
-  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(accountNotificationsEnabled(env)?{accountNotifications:true}:{}),...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
+  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(graphRetrievalEnabled(env)?{evidenceGraph:true}:{}),...(accountNotificationsEnabled(env)?{accountNotifications:true}:{}),...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
 }
