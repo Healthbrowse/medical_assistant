@@ -309,6 +309,10 @@ export async function modelAPI(request,env,assets){
   evidence=rankSymptomEvidence(b,evidence,env);
   if(evidence&&!documentMode)evidence.visual=educationalVisual(assets,b);
   if(documentMode&&!evidence.sources.length)return reply({status:'unavailable',code:'document_evidence',error:'No usable passages were found in the attachments. Check the extracted text; embedded instructions and unsupported content are excluded.'},422);
+  if(evidence?.retrieval?.strategy==='adaptive-public-evidence-v1'){
+   const providers=(evidence.retrieval.providers||[]).map(({name,status})=>({name,status}));
+   console.info(JSON.stringify({event:'adaptive_evidence_retrieval',sourceCount:evidence.sources.length,liveSourceCount:evidence.retrieval.sourceCount,providers}));
+  }
   if(!evidence?.sources.length){
    const interrupted=evidence?.retrieval?.providers?.some(p=>p.status==='unavailable');
    return reply({status:'unavailable',code:interrupted?'evidence_unavailable':'no_evidence',error:interrupted?'The medical sources could not be reached. Please retry shortly; your question was accepted.':'No sufficiently relevant passage was retrieved for this question. Add a medical detail or inspect the sources; no answer has been invented.',retrieval:evidence?.retrieval,...(interrupted?{retryAfterSeconds:15}:{})},interrupted?503:200);
@@ -396,10 +400,10 @@ export async function modelAPI(request,env,assets){
      withheldCount:result.validation.withheldClaims,
      rejectionCounts:result.validation.rejectionCounts}));
    }
-   if((research||briefGeneral)&&!result.answer.generation){
+   if((research||briefGeneral||prepared.adaptive)&&!result.answer.generation){
     return reply(presentSymptomResult({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
      reviewModel,...routing,...measured,retrieval:evidence.retrieval,
-     message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'},b,evidence));
+     code:result.answer.blocks.length?'partial_source_evidence':'no_supported_claims',message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'},b,evidence));
    }
    return reply(presentSymptomResult({...result,protocol:draft.config.protocol,...routing,...measured,
     ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel}:{}),
