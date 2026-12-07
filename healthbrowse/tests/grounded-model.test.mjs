@@ -73,7 +73,7 @@ test('actual API uses schema requests, repairs once, and does not release failed
 });
 test('focused benchmark stays synchronized with the real gateway and includes observed failure controls',()=>{
  const raw=readFileSync(new URL('../inference/evaluation-v2/cases.json',import.meta.url),'utf8'),f=JSON.parse(raw);
- const manifest=JSON.parse(readFileSync(new URL('../inference/evaluation-v3/manifest.json',import.meta.url)));
+ const manifest=JSON.parse(readFileSync(new URL('../inference/evaluation-v4/manifest.json',import.meta.url)));
  assert.equal(createHash('sha256').update(raw).digest('hex'),manifest.sha256);
  for(const [file,sha] of Object.entries(manifest.sourceHashes))assert.equal(createHash('sha256').update(readFileSync(new URL('../'+file,import.meta.url))).digest('hex'),sha);
  assert.equal(f.cases.length,8);assert.equal(f.controls.length,6);
