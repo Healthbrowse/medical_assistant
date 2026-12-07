@@ -5,6 +5,8 @@ import {retrievalTerms} from '../dist/query-understanding.js';
 import {learningInstructions} from './learning-decks.mjs';
 import {buddyOverviewDecks} from './buddy-decks.mjs';
 import {normalizeReadingRole} from '../dist/reading-profiles.js';
+import {isSymptomReport} from '../dist/symptom-concepts.js';
+import {evidenceGraphVersion} from './evidence-graph.mjs';
 import {documentGroundingRules} from './document-evidence.mjs';
 import {insufficientClinicalContext,withAudienceDisclaimer} from '../dist/medical-contract.js';
 import {clinicalMode,clinicalClaimLimit,clinicalSections,claimSection,clinicianProtocol,clinicianReview,containsReasoningTag,exactQuotes,quantitativeSupport,finishMedicalAnswer} from './clinician-synthesis.mjs';
@@ -51,16 +53,27 @@ export function citedEvidence(assets,input){
 }
 export function prepareCited(input,evidence,{briefGeneral=false}={}){
  const clinical=clinicalMode(input,evidence);
+ const graph=evidence.graph?.version===evidenceGraphVersion&&normalizeReadingRole(input.role)==='General reader'&&!evidence.documentMode&&isSymptomReport(input.question)?evidence.graph:null;
  const query=words(input.question+' '+(input.searchQuery||''));
  const definition=definitionSubject(input.question,input.topic);
  const score=s=>(definition?definitionScore(s,input.question,input.topic):0)+[...query].filter(w=>words(s.heading+' '+s.text).has(w)).length+(input.mode==='chat'&&s.deck===input.deck?8:0);
  const intent=input.mode==='search'&&!input.attachments?.length?heartIntent(input.question):null;
  const priority=s=>{const rank=heartSourceRank(intent,s);return rank<0?0:1000-rank;};
- const ranked=evidence.sources.filter(s=>!clinical||!containsReasoningTag(s.text)).sort((a,b)=>priority(b)-priority(a)||score(b)-score(a)||a.text.length-b.text.length);
- const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
+ const ranked=evidence.sources.filter(s=>!clinical||!containsReasoningTag(s.text));
+ // Graph order reserves independent symptom coverage before nearer duplicates.
+ // A deck or word-overlap sort here would undo that retrieval decision.
+ if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||score(b)-score(a)||a.text.length-b.text.length);
+ const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
+ const required=new Set();
+ if(graph)for(const {id} of graph.concepts){
+  const source=ranked.find(s=>s.graphConcepts?.includes(id)&&JSON.stringify(sourceContext(s)).length<=3000);
+  if(source)required.add(source);
+ }
+ let reserved=[...required].reduce((sum,s)=>sum+JSON.stringify(sourceContext(s)).length,0);
  // A single, direct definition can usually be answered from a patient-facing passage.
- const sourceBudget=briefGeneral?2400:9500;
- const subject=briefGeneral&&!evidence.learningMode&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
+ // A brief multi-symptom answer still needs one fitting passage per concept.
+ const sourceBudget=briefGeneral?Math.min(9500,Math.max(2400,reserved)):9500;
+ const subject=briefGeneral&&!graph&&!evidence.learningMode&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
  const directDefinition=subject&&definition&&definition===conceptWords(input.topic).join(' ')&&definition===conceptWords(subject[1]).join(' ');
  const definitions=directDefinition?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
  const shortDefinition=definitions.length>0;
@@ -71,20 +84,23 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  for(const s of shortDefinition?definitions:ranked){
   const key=JSON.stringify([s.url,s.documentId,s.page,s.text,s.scopeTerms||[]]);
   if(seen.has(key))continue;
-  const size=JSON.stringify(sourceContext(s)).length;if(size>budget)continue;
+  const size=JSON.stringify(sourceContext(s)).length;if(size>budget-(required.has(s)?0:reserved))continue;
+  if(required.delete(s))reserved-=size;
   seen.add(key);budget-=size;sources.push(s);if(sources.length===(shortDefinition?2:16))break;
  }
  const sourceId=briefGeneral&&sources.length?{type:'string',enum:sources.map(s=>s.id)}:{type:'string'};
  const claimSources=briefGeneral?{...array(sourceId),minItems:1,maxItems:3}:array(sourceId);
  const claim=object({text:{type:'string'},sources:claimSources,...(clinical?{section:{type:'string',enum:clinicalSections}}:{})});
  const overviewDecks=evidence.dailyPressure?[]:buddyOverviewDecks(input,evidence);
- const deckEvidence=briefGeneral?[]:overviewDecks.map(({deck,title,blocks})=>({
+ // Symptom decks are fixed, source-linked guidance, retained for presentation.
+ // Only the direct answer needs model generation and support review.
+ const deckEvidence=briefGeneral||evidence.symptomPilot?[]:overviewDecks.map(({deck,title,blocks})=>({
   deck,title,passages:blocks.flatMap(block=>block.references.map(ref=>({
-   id:ref.id,text:ref.quote,title:ref.title,scopeTerms:ref.scopeTerms,sourceType:ref.sourceType,abstractOnly:ref.abstractOnly
+   id:ref.id,text:ref.quote||ref.text,title:ref.title,scopeTerms:ref.scopeTerms,sourceType:ref.sourceType,abstractOnly:ref.abstractOnly,...(ref.summary===true?{summary:true}:{})
   })))
  }));
  const deckClaim=object({deck:{type:'integer',enum:[1,2,3,4,5,6]},text:{type:'string'},sources:array({type:'string'})});
- const schema=object({answer:{...array(claim),maxItems:shortDefinition?1:briefGeneral?2:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4},...(deckEvidence.length?{deckClaims:array(deckClaim)}:{})});
+ const schema=object({answer:{...array(claim),maxItems:shortDefinition?1:briefGeneral?2:evidence.symptomPilot?3:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4},...(deckEvidence.length?{deckClaims:array(deckClaim)}:{})});
  const rules=evidence.documentMode?documentGroundingRules+' Return JSON matching the schema. Use complete sentences and supply 1–3 supporting IDs for every claim.':briefGeneral?`You are Buddy, a health education assistant.
 ${generationSafetyRules}
 ${personalDiagnosisNotice(input.question,input.topic)?diagnosisGenerationRules:''}
@@ -109,7 +125,7 @@ Before returning, check each claim against its cited passage and remove or corre
 Return JSON matching the schema. Use one independently supported medical point per claim and up to 3 supporting IDs. Each entry becomes a paragraph with inline citations. Use at most 4 paragraphs for General search and 6 for a follow-up. For Clinicians the schema maxItems sets the available depth; use fewer claims when evidence is limited. Use complete sentences. Do not include URLs, citation markers or Markdown in text.`;
  const payload={question:input.question,topic:input.topic,mode:input.mode,role:input.role,browserQuestion:input.searchQuery||input.question,
   ...(input.mode==='chat'?{activeDeck:input.deck,priorQuestions:(input.history||[]).slice(-3).map(s=>s.slice(0,500)),browserContext:(input.browserContext||'').slice(0,1200)}:{}),
-  ...(clinical?{clinicalContext:input.clinicalContext||{}}:{}),evidence:sources.map(sourceContext),...(deckEvidence.length?{deckEvidence}:{})};
+  ...(clinical?{clinicalContext:input.clinicalContext||{}}:{}),...(graph?{symptomEvidence:{concepts:graph.concepts,uncovered:graph.uncovered}}:{}),evidence:sources.map(sourceContext),...(deckEvidence.length?{deckEvidence}:{})};
  const task=shortDefinition?'Write one short sentence that defines the topic in everyday language. Choose the clearest supporting passage.':
   'Answer the actual question directly, in one or two short plain-language claims.';
  const generationPacket=briefGeneral?{...payload,task:task+' Paraphrase what the evidence says. Put each complete sentence in text and its supporting passage IDs in sources.'}:payload;
@@ -117,9 +133,16 @@ Return JSON matching the schema. Use one independently supported medical point p
   ? ' Give the clinical interpretation first and address the specific decision. Use distinct cited evidence points to explain the rationale and applicable limitations. Use separate claims for the decision, its rationale, the evidence that would change it, and relevant limitations when the passages support them. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
   : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Use 3–6 distinct cited points for broad explanations when the sources cover them. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
  const deckRules=deckEvidence.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
- return {briefGeneral,...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
+ const graphRules=graph?' Treat every listed symptom concept independently and use its own supporting passages. Graph paths and costs represent mention relevance for retrieval only, not diagnostic probability, source verification or evidence that the symptoms share a cause. Do not infer a unifying diagnosis from graph connectivity. State where a reported concept lacks supporting evidence.':'';
+ const summaryRules=sources.some(s=>s.summary===true)||deckEvidence.some(deck=>deck.passages.some(s=>s.summary===true))?' Sources marked summary:true are HealthBrowse-authored summaries of linked guidance. They are not verbatim publisher quotations or independently validated clinical guidance. Preserve that provenance and do not describe their wording as an exact quote from the linked publisher.':'';
+ return {briefGeneral,...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
+const summaryVerification='HealthBrowse-authored summary of linked guidance; not a publisher quotation or independent clinical validation.';
+function citationReference(source,quote){
+ if(source.summary!==true)return {...source,quote};
+ const {quote:unused,...summary}=source;return summary;
+}
 function acceptable(c,map){
  if(!c||typeof c.text!=='string'||c.text.length<10||c.text.length>900||containsReasoningTag(c.text)||!Array.isArray(c.sources)||!c.sources.length||c.sources.length>3)return false;
  const text=clean(c.text);
@@ -151,7 +174,7 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  const map=new Map(prepared.evidence.sources.map(s=>[s.id,s])),claims=[];
  const clinical=clinicalMode(input,prepared.evidence);
  const rows=Array.isArray(raw.answer)?raw.answer:[];
- for(const [index,c] of rows.slice(0,prepared.briefGeneral?2:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4).entries()){
+ for(const [index,c] of rows.slice(0,prepared.briefGeneral?2:prepared.evidence.symptomPilot?3:clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4).entries()){
   if(!acceptable(c,map)||hasUnstatedTemperatureUnit(input.question,c.text))continue;
   const section=clinical?claimSection(c.section,index):null;
   if(clinical&&!section)continue;
@@ -164,8 +187,8 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  const checks=array(object({id:checkId,verdict:{type:'string',enum:clinical?['supported','unsupported','conflicting']:['supported','unsupported']},sources:array(reviewSourceId),...(clinical?{quotes:array({type:'string'})}:{})}));
  const schema=object({checks:prepared.briefGeneral?{...checks,minItems:claims.length,maxItems:claims.length}:checks});
  const sentencesBySource=new Map();
- const sources=prepared.sharedPacket?undefined:prepared.evidence.sources.map(({id,text,scopeTerms,title,sourceType,publicationTypes,abstractOnly,date})=>{
-  const entry={id,scopeTerms,...(clinical?{title,sourceType,publicationTypes,abstractOnly,date}:{})};
+ const sources=prepared.sharedPacket?undefined:prepared.evidence.sources.map(({id,text,scopeTerms,title,sourceType,publicationTypes,abstractOnly,date,summary})=>{
+  const entry={id,scopeTerms,...(summary===true?{summary:true,sourceType}:{}),...(clinical?{title,sourceType,publicationTypes,abstractOnly,date}:{})};
   if(!sentenceReferences)return {...entry,text};
   const sentences=text.trim().split(/(?<=[.!?])\s+/);
   sentencesBySource.set(id,sentences);
@@ -210,8 +233,8 @@ export function applyCitedReview(review,check,prepared,input){
   const quotes=clinical?exactQuotes(verdict,candidate,allowed):claim.sources.map(id=>allowed.get(id).text);
   if(!quotes||!quantitativeSupport(claim.text,quotes))return deck;
   const refs=deck.blocks.flatMap(block=>block.references);
-  const references=claim.sources.map((id,i)=>({...refs.find(ref=>ref.id===id),quote:quotes[i]}));
-  return {...deck,blocks:[{text:clean(claim.text),references,citation:references[0],verification:'AI summary checked against the cited passage.'}]};
+  const references=claim.sources.map((id,i)=>citationReference(refs.find(ref=>ref.id===id),quotes[i]));
+  return {...deck,blocks:[{text:clean(claim.text),references,citation:references[0],verification:references.some(ref=>ref.summary===true)?'AI explanation checked against a HealthBrowse-authored summary of linked guidance; not a publisher quotation or independent clinical validation.':'AI summary checked against the cited passage.'}]};
  });
  if(!complete)return out;
  for(const c of directClaims){const verdict=directChecks.find(r=>r.id===c.id),claim={text:c.text,sources:verdict.sources};
@@ -287,9 +310,9 @@ function fallbackExcerpts(evidence,input,clinical){
  for(const {source} of ranked.sort((a,b)=>b.score-a.score)){
   const text=definition?definitionExcerpt(source,question,input.topic):source.text;
   if(blocks.some(block=>block.text.includes(text)||text.includes(block.text)))continue;
-  const ref={...source,quote:text};
-  blocks.push({...clinical&&{section:'evidence'},title:'From the source',text,citation:ref,
-   references:[ref],verification:'Exact retrieved excerpt.'});
+  const ref=citationReference(source,text);
+  blocks.push({...clinical&&{section:'evidence'},title:source.summary===true?'From the linked guidance summary':'From the source',text,citation:ref,
+   references:[ref],verification:source.summary===true?summaryVerification:'Exact retrieved excerpt.'});
   if(blocks.length===limit)break;
  }
  return blocks;
@@ -297,15 +320,16 @@ function fallbackExcerpts(evidence,input,clinical){
 export function presentCited(raw,prepared,input,model){
  if(!Array.isArray(raw?.answer))throw Error('Invalid response structure');
  const evidence=prepared.evidence,map=new Map(evidence.sources.map(s=>[s.id,s]));
- const clinical=clinicalMode(input,evidence),max=clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4;
+ const clinical=clinicalMode(input,evidence),max=evidence.symptomPilot?(prepared.briefGeneral?2:3):clinical?clinicalClaimLimit(input):input.mode==='chat'?6:4;
  const valid=raw.answer.filter(c=>acceptable(c,map)&&(!clinical||(raw.supportReview==='completed'&&Array.isArray(c.quotes)&&exactQuotes(c,c,map)&&quantitativeSupport(c.text,c.quotes)))&&!hasUnstatedTemperatureUnit(input.question,c.text)).slice(0,max);
  const blocks=valid.map((c,index)=>{
-  const references=[...new Set(c.sources)].map((id,i)=>({...map.get(id),quote:clinical?c.quotes[i]:map.get(id).text}));
-  return {...(clinical?{section:claimSection(c.section,index)}:{}),title:'',text:clean(c.text),citation:references[0],references,verification:raw.supportReview==='completed'?'Citation and automated claim-support checks completed. Not independent clinical validation.':verification};
+  const references=[...new Set(c.sources)].map((id,i)=>citationReference(map.get(id),clinical?c.quotes[i]:map.get(id).text));
+  const checked=raw.supportReview==='completed'?'Citation and automated claim-support checks completed. Not independent clinical validation.':verification;
+  return {...(clinical?{section:claimSection(c.section,index)}:{}),title:'',text:clean(c.text),citation:references[0],references,verification:checked+(references.some(ref=>ref.summary===true)?' Includes HealthBrowse-authored summaries of linked guidance, not publisher quotations.':'')};
  });
  const generated=blocks.length>0;
  for(const conflict of clinical?raw.conflicts||[]:[]){
-  const references=conflict.sources.map((id,i)=>({...map.get(id),quote:conflict.quotes[i]}));
+  const references=conflict.sources.map((id,i)=>citationReference(map.get(id),conflict.quotes[i]));
   blocks.push({section:'limitations',title:'Conflicting evidence',text:'The retrieved sources report conflicting findings on this point. A single conclusion is not supported.',
    citation:references[0],references,verification:'The cited excerpts were identified as conflicting during automated review.'});
  }
@@ -320,7 +344,7 @@ export function presentCited(raw,prepared,input,model){
  if(raw.unverifiedConflict)gaps.push('A possible disagreement between sources could not be verified from two identified passages.');
  const direct={id:0,blocks,citations,gaps,checks:[],style:evidence.style,deck:input.deck||0,supported:generated,
   text:blocks.length?blocks.map(b=>b.text+' '+b.references.map(r=>'['+r.id+']').join(' ')).join('\n\n'):gap,
-  ...(generated?{generation:{model,mode:'generated',label:'AI explanation',checkedAt:new Date().toISOString()}}:{modelNotice:raw.conflicts?.length?'The retrieved sources disagree.':evidence.dailyPressure?'From the linked patient guidance.':blocks.length?insufficientClinicalContext+' Source excerpt · shown for reference.':'Evidence gap · '+gap})};
+  ...(generated?{generation:{model,mode:'generated',label:'AI explanation',checkedAt:new Date().toISOString()}}:{modelNotice:raw.conflicts?.length?'The retrieved sources disagree.':evidence.dailyPressure?'From the linked patient guidance.':blocks.length?insufficientClinicalContext+(citations.some(ref=>ref.summary===true)?' HealthBrowse-authored summary of linked guidance · shown for reference.':' Source excerpt · shown for reference.'):'Evidence gap · '+gap})};
  const answer=finishMedicalAnswer(direct,input,evidence,{fallback:!generated});
  return {status:'generated',protocol:'groq-cited-v1',documentMode:!!evidence.documentMode,answer:evidence.documentMode?{...answer,style:'Document review',modelNotice:answer.generation?undefined:answer.blocks.length?'Excerpt from the supplied document.':'The supplied passages do not establish an answer.'}:withAudienceDisclaimer(answer,normalizeReadingRole(input.role)),decks:evidence.dailyPressure?buddyOverviewDecks(input,evidence):raw[reviewedDecks]||prepared.overviewDecks||[],model,snapshot:evidence.snapshot,
   visual:evidence.visual||null,learningMode:!!evidence.learningMode,

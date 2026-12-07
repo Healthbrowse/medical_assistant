@@ -33,6 +33,7 @@
       "routes": [],
       "vars": {
         "HEALTHBROWSE_ENV": "staging",
+        "EVIDENCE_GRAPH_ENABLED": "true",
         "OPENBIOLLM_ENABLED": "true",
         "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
         "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",
@@ -61,6 +62,7 @@
   }],
     "vars": {
       "HEALTHBROWSE_ENV": "preview",
+      "EVIDENCE_GRAPH_ENABLED": "true",
       "OPENBIOLLM_ENABLED": "true",
       "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
       "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",

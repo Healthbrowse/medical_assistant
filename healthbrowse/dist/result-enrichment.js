@@ -3,6 +3,8 @@ import {curatedBrowserVisuals} from './browser-curated-images.js';
 import {roleIndex} from './reading-profiles.js';
 import {citedHeartFlow,heartIntent,heartFigures} from './heart-visual.js';
 import {renderBloodFlow,renderCitedDiagram} from './cited-diagram.js';
+import {inspectQuery} from './clinical-engine.js';
+import {isSymptomReport,symptomConcepts} from './symptom-concepts.js';
 
 const element = (tag, text = '', className = '') =>
   Object.assign(document.createElement(tag), {textContent: text, className});
@@ -232,6 +234,102 @@ function lookupIllustrations(endpoint) {
   return entry.promise;
 }
 
+// Keep an empty result distinct from a failed provider. The legacy gallery still
+// consumes only visuals; the staging symptom gallery presents the full state.
+export async function fetchImageLookup(endpoint,{fetcher=fetch,timeoutMs=33000}={}) {
+  try {
+    const response = await fetcher(endpoint, {credentials:'same-origin',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(timeoutMs)});
+    if (!response.ok) return {status:'unavailable',visuals:[]};
+    const data = await response.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data) ||
+        (!Object.hasOwn(data,'visual') && !Array.isArray(data.visuals))) return {status:'unavailable',visuals:[]};
+    const visuals = [data.visual,...(Array.isArray(data.visuals)?data.visuals:[])].filter(Boolean);
+    return {status:visuals.length?'available':'no_match',visuals};
+  } catch { return {status:'unavailable',visuals:[]}; }
+}
+
+const symptomLookups = new Map();
+function lookupIllustrationsResult(endpoint,{reload=false,timeoutMs=33000}={}) {
+  if (reload) symptomLookups.delete(endpoint);
+  const cached = symptomLookups.get(endpoint);
+  if (cached && cached.expires > Date.now()) return cached.promise;
+  if (symptomLookups.size >= 40) symptomLookups.delete(symptomLookups.keys().next().value);
+  const entry = {expires: Date.now() + 600000};
+  entry.promise = fetchImageLookup(endpoint,{timeoutMs}).then(result => {
+    if (result.status !== 'available') entry.expires = Date.now() + (result.status==='unavailable'?5000:30000);
+    return result;
+  });
+  symptomLookups.set(endpoint, entry);
+  return entry.promise;
+}
+
+const symptomVisualTopics = new Map([
+  ['rash',{topic:'Rash',title:'Rash guidance · American Academy of Dermatology',url:'https://www.aad.org/public/everyday-care/itchy-skin/rash/rash-101'}],
+  ['pigmentation',{topic:'Skin pigmentation',title:'Skin pigmentation disorders · MedlinePlus',url:'https://medlineplus.gov/skinpigmentationdisorders.html'}],
+  ['itching',{topic:'Itching',title:'Itchy skin · NHS',url:'https://www.nhs.uk/symptoms/itchy-skin/'}]
+]);
+
+// Only this fixed public vocabulary can leave a symptom narrative through the
+// image route. Saving permission is separate: a personal question can remain
+// ephemeral while an approved, non-identifying concept is looked up.
+export function symptomVisualPlan({mode,query='',role,evidenceGraph=false,answer={}}={}) {
+  if (evidenceGraph!==true || mode!=='medical' || roleIndex(role)!==0 || answer?.safety || answer?.kind==='platform' ||
+      inspectQuery(query)!=='ok' || !isSymptomReport(query)) return [];
+  // The general input guard is deliberately stricter for personal emergencies.
+  // A list-style acute warning must also keep its safety response ahead of images.
+  if (/\b(?:trouble breathing|difficulty breathing|struggling to breathe|cannot breathe|can['’]?t breathe|throat swelling|tongue swelling|swollen tongue|swollen lips|fainting|blistering|skin peeling)\b/i.test(query)) return [];
+  const selected = new Set(symptomConcepts(query).map(concept=>concept.id));
+  return [...symptomVisualTopics].filter(([id])=>selected.has(id)).slice(0,3).map(([id,topic])=>({id,...topic}));
+}
+
+function symptomImageGallery(slot,plan,signal) {
+  slot.setAttribute('aria-label','Educational images');
+  const heading=element('h3','Educational images');
+  const notice=element('p','These examples are for learning and do not identify the cause of your symptoms.','meta');
+  const status=element('p','','meta');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const gallery=element('div','','result-images');
+  const sources=element('ul');
+  for (const entry of plan) { const item=element('li');item.append(link(entry.title,entry.url));sources.append(item); }
+  const retry=element('button','Retry images','act');retry.type='button';retry.hidden=true;
+  slot.append(heading,notice,status,gallery,sources,retry);
+  let sequence=0;
+  function state(value,message) {
+    slot.dataset.imageState=value;slot.setAttribute('aria-busy',value==='loading'?'true':'false');status.textContent=message;
+  }
+  async function load(reload=false) {
+    if (signal?.aborted) return;
+    const run=++sequence;
+    retry.disabled=true;retry.hidden=true;
+    state('loading','Looking for educational images for the symptoms you described…');
+    const results=await Promise.all(plan.map(async entry=>({entry,...await lookupIllustrationsResult(
+      '/api/browser/medical-figure?'+new URLSearchParams({topic:entry.topic}),{reload,timeoutMs:15000})})));
+    if (run!==sequence || signal?.aborted || !slot.isConnected) return;
+    gallery.replaceChildren();
+    const seen=new Set(),figures=[],failedImages=new Set();
+    for (const result of results) for (const candidate of result.visuals) {
+      if (!candidate || !['src','sourceUrl','title','alt','attribution'].every(key=>typeof candidate[key]==='string') ||
+          seen.has(candidate.src) || seen.has(candidate.sourceUrl) || figures.length>=3) continue;
+      const item=element('div');
+      const example={...candidate,context:'Educational example for '+result.entry.topic.toLowerCase()+'. This image does not establish a diagnosis.'};
+      if (!renderEducationalVisual(item,example,()=>{
+        if (run!==sequence || signal?.aborted || !slot.isConnected) return;
+        failedImages.add(candidate.src);
+        state(failedImages.size===figures.length?'unavailable':'partial','Some image files could not load. Open the original source links or retry.');
+        retry.hidden=false;retry.disabled=false;
+      })) continue;
+      seen.add(candidate.src);seen.add(candidate.sourceUrl);figures.push(item.firstElementChild);
+    }
+    gallery.append(...figures);
+    const unavailable=results.some(result=>result.status==='unavailable');
+    state(figures.length?(unavailable?'partial':'available'):unavailable?'unavailable':'no_match',
+      figures.length?(unavailable?'Some educational images are available; another image lookup could not finish.':'Educational examples are shown below.'):
+      unavailable?'The image service is temporarily unavailable. You can read the linked sources or retry.':'No relevant image with verified reuse information was found. The educational sources below are still available.');
+    retry.hidden=!unavailable;retry.disabled=false;
+  }
+  retry.onclick=()=>load(true);
+  void load();
+}
+
 export function visualLookupEndpoint({mode, topic, query, articles = [], illustrationPageId, allowLookup = true}) {
   if (!allowLookup || !topic || topic.length > 120) return '';
   const params = new URLSearchParams({topic});
@@ -253,13 +351,21 @@ export function visualLookupEndpoint({mode, topic, query, articles = [], illustr
 }
 
 export function enrichResult(visualParent, {readingParent = visualParent, mode, topic = '', aliases = [], query = '',
-  answer = {}, articles = [], visual, role, allowLookup = true, signal, illustrationPageId} = {}) {
+  answer = {}, articles = [], visual, role, allowLookup = true, signal, illustrationPageId,evidenceGraph=false} = {}) {
   const normalizedArticles = Array.isArray(articles) ? articles.filter(Boolean) : [];
   const reading = suggestedArticles({mode, topic, aliases, query, role, answer, articles: normalizedArticles});
   const slot = element('section', '', 'result-visual');
   slot.setAttribute('aria-label', 'Images for ' + topic);
   visualParent.append(slot);
   readingList(readingParent, reading);
+
+  const symptomPlan=symptomVisualPlan({mode,query,role,evidenceGraph,answer});
+  const symptomNarrative=isSymptomReport(query)||/^symptoms?\s*:/i.test(query)||/\b(?:i (?:have|am having|am experiencing|feel|noticed|developed)|my (?:skin|body|face|neck))\b/i.test(query);
+  if (evidenceGraph===true && mode==='medical' && roleIndex(role)===0 && (symptomNarrative || inspectQuery(query)!=='ok' || answer?.safety)) {
+    if (symptomPlan.length) symptomImageGallery(slot,symptomPlan,signal);
+    else slot.remove();
+    return;
+  }
 
   let researchVisual = false;
   const intent = mode === 'medical' ? heartIntent(query) : null;

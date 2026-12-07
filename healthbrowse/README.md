@@ -53,6 +53,11 @@ Educational searches explain the requested concept in everyday language for Gene
 
 ## Automated response QA
 
+The [staging symptom evidence pilot](docs/staging-evidence-graph.md) adds bounded
+Dijkstra retrieval, immediate source-linked symptom guidance and independent
+licensed-image lookup for General queries about itching, rash and pigmentation.
+It is gated to staging and the named feature preview; production remains disabled.
+
 With Python Playwright and Chromium installed, run the Browser and Buddy regression from this directory:
 
 ```sh

@@ -99,9 +99,10 @@ export function renderBuddyDecks(parent, decks, renderCheck, pending = false) {
     } else {
       const gap = document.createElement('p');
       gap.className = 'buddy-deck-gap';
-      gap.textContent = pending ? 'Looking for a supporting passage…' : 'No supporting passage was found for this deck.';
+      gap.textContent = pending ? 'Looking for a supporting passage…' : deck.gap || 'No supporting passage was found for this deck.';
       content.append(gap);
     }
+    if(blocks.length&&deck.gap){const gap=document.createElement('p');gap.className='buddy-deck-gap';gap.textContent=deck.gap;content.append(gap);}
     detail.append(summary, content);
     group.append(detail);
   }
