@@ -1,9 +1,16 @@
-import {accountRequest} from './account-client.js';
+import {accountRequest,publicConfig} from './account-client.js';
 import {researchAgreementVersion as version} from './agreement-version.js';
+import {createResearchAgreementCache} from './research-agreement-cache.js';
 
-export async function enterResearchWorkspace(client,user){
+const browserStorage=name=>{try{return window[name]}catch{return null}};
+
+export async function enterResearchWorkspace(client,user,{
+ request=accountRequest,issuer=publicConfig?.supabaseUrl,
+ persistent=browserStorage('localStorage'),tab=browserStorage('sessionStorage')
+}={}){
  const dialog=document.getElementById('welcome'),box=document.getElementById('consent'),button=document.getElementById('enterDesk'),status=document.getElementById('agreementStatus');
  const guestKey='hb-guest-research-agreement';
+ const receipt=createResearchAgreementCache({issuer,userId:user?.id,persistent,tab});
  let lookupFailed=false;
  box.required=true;
  dialog.addEventListener('cancel',e=>e.preventDefault());
@@ -11,12 +18,22 @@ export async function enterResearchWorkspace(client,user){
  const close=()=>{if(dialog.open)dialog.close();document.dispatchEvent(new Event('research-ready'))};
  async function lookup(){
   try{
-   let accepted=user?(await accountRequest('/api/me/desk-agreement')).accepted:localStorage.getItem(guestKey)===version;
+   if(user&&receipt.accepted()){
+    lookupFailed=false;box.disabled=false;status.textContent='';button.textContent='Continue to research desk';
+    close();return;
+   }
+   let saved=user?await request('/api/me/desk-agreement'):null;
+   if(user&&saved?.version!==version)throw Error('Agreement version changed');
+   let accepted=user?saved.accepted===true:(persistent||tab)?.getItem(guestKey)===version;
    if(user&&!accepted){
     let legacy=false;
-    try{legacy=localStorage.getItem('hb-agreement:'+user.id)===version||sessionStorage.getItem('hb-agreement:'+user.id)===version}catch{}
-    if(legacy)accepted=(await accountRequest('/api/me/desk-agreement',{method:'POST',body:{version,accepted:true}})).accepted;
+    try{legacy=persistent?.getItem('hb-agreement:'+user.id)===version||tab?.getItem('hb-agreement:'+user.id)===version}catch{}
+    if(legacy){
+     saved=await request('/api/me/desk-agreement',{method:'POST',body:{version,accepted:true}});
+     accepted=saved.accepted===true&&saved.version===version;
+    }
    }
+   if(user&&accepted)receipt.remember(saved);
    lookupFailed=false;box.disabled=false;status.textContent='';button.textContent='Continue to research desk';
    if(accepted)close();else open();
   }catch{
@@ -29,9 +46,10 @@ export async function enterResearchWorkspace(client,user){
   button.disabled=true;
   try{
    if(user){
-    const saved=await accountRequest('/api/me/desk-agreement',{method:'POST',body:{version,accepted:true}});
-    if(!saved.accepted||saved.version!==version)throw Error();
-   }else localStorage.setItem(guestKey,version);
+    const saved=await request('/api/me/desk-agreement',{method:'POST',body:{version,accepted:true}});
+    if(saved.accepted!==true||saved.version!==version)throw Error();
+    receipt.remember(saved);
+   }else (persistent||tab)?.setItem(guestKey,version);
    close();
   }catch{status.textContent='Could not save your agreement. Please retry.'}
   finally{button.disabled=false}

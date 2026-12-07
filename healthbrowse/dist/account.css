@@ -27,6 +27,8 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
 }
 .auth-entry .grid>:not(#authPanel){display:none}
 .auth-entry .grid{display:block;margin:22px 0}
+.auth-restoring #socialOptions,.auth-restoring #authForm,.auth-restoring #authLinks{display:none!important}
+#authRetry{width:100%;min-height:46px;margin-top:10px}
 .auth-entry #pageTitle{font-size:clamp(34px,7vw,48px)}
 #intro{margin-top:10px}.auth-entry #authPanel{padding:clamp(16px,4vw,30px);border-radius:18px}
 #google,.secondary-action,#authSubmit,#cancelFlow{display:block;width:100%;min-height:46px;text-align:center;font-weight:650;border-radius:9px}

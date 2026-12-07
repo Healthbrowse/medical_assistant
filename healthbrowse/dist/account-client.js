@@ -28,17 +28,19 @@ export async function getAuthClient(){
     try{publicConfig=await response.json()}catch{throw configurationError('auth_bootstrap_json')}
     const {url,key}=publicAuthConfig(publicConfig);
     const {createClient}=await import('./supabase-client.js');
-    let client,timer,deadline,persistent;
+    let client,timer,deadline,persistent,tab;
     try{persistent=window.localStorage}catch{}
-    const storage=createAuthStorage({persistent,tab:sessionStorage,onExpiry:until=>{
+    try{tab=window.sessionStorage}catch{}
+    const recovery=()=>tab?.getItem('hb-account-recovery')==='1';
+    const storage=createAuthStorage({persistent,tab,onExpiry:until=>{
       if(deadline===until)return;
       deadline=until;
       clearTimeout(timer);
       if(until!==null)timer=setTimeout(()=>{
         // A different tab may have signed in again during this timer.
-        if(!storage.getItem(authStorageKey)&&sessionStorage.getItem('hb-account-recovery')!=='1'){
-          void client.auth.signOut({scope:'local'}).catch(()=>{});
-        }
+        try{
+          if(!storage.getItem(authStorageKey)&&!recovery())void client.auth.signOut({scope:'local'}).catch(()=>{});
+        }catch{/* A storage failure is not evidence that the session expired. */}
       },Math.max(0,until-Date.now()));
     }});
     client=createClient(url,key,{auth:{
@@ -46,7 +48,8 @@ export async function getAuthClient(){
       persistSession:true,autoRefreshToken:true,detectSessionInUrl:false
     }});
     window.addEventListener('storage',event=>{
-      if(event.storageArea!==persistent||event.key!==authStorageKey||sessionStorage.getItem('hb-account-recovery')==='1')return;
+      if(event.storageArea!==persistent||event.key!==authStorageKey)return;
+      try{if(recovery())return}catch{return}
       let previous,next;
       try{previous=JSON.parse(event.oldValue);next=JSON.parse(event.newValue)}catch{return}
       if(previous?.id&&next?.id&&previous.id!==next.id){
@@ -66,20 +69,75 @@ export async function getAccessToken(){
   return data.session?.access_token||null;
 }
 
-export async function accountRequest(path,{method='GET',body,signal}={}){
-  if(!/^\/api\/(?:me\/|feedback(?:$|\?)|contact(?:$|\?))/.test(path)||new URL(path,location.origin).origin!==location.origin)
-    throw new Error('Invalid account endpoint.');
-  const token=await getAccessToken();
-  if(!token)throw new Error('Sign in first to use your account.');
-  const response=await fetch(path,{method,signal,cache:'no-store',redirect:'error',
-    headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},
-    ...(body===undefined?{}:{body:JSON.stringify(body)})
-  });
-  if(response.status===204)return null;
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(typeof data.error==='string'?data.error:'Account request failed. Try again.');
-  return data;
+export function createAccountRequester({getClient=getAuthClient,fetcher=(...args)=>fetch(...args),origin=()=>location.origin}={}){
+  let pendingRefresh;
+  const currentSession=async client=>{
+    const {data,error}=await client.auth.getSession();
+    if(error)throw error;
+    return data.session;
+  };
+  const checkAbort=signal=>{
+    if(signal?.aborted)throw signal.reason??new DOMException('The operation was aborted.','AbortError');
+  };
+  const abortable=(promise,signal)=>{
+    if(!signal)return promise;
+    return new Promise((resolve,reject)=>{
+      const cleanup=()=>signal.removeEventListener('abort',abort);
+      const abort=()=>{cleanup();reject(signal.reason??new DOMException('The operation was aborted.','AbortError'))};
+      signal.addEventListener('abort',abort,{once:true});
+      if(signal.aborted)abort();
+      Promise.resolve(promise).then(value=>{cleanup();resolve(value)},error=>{cleanup();reject(error)});
+    });
+  };
+  const refreshSession=client=>{
+    if(!pendingRefresh)pendingRefresh=(async()=>{
+      const {data,error}=await client.auth.refreshSession();
+      if(error)throw error;
+      return data.session;
+    })().finally(()=>{pendingRefresh=null});
+    return pendingRefresh;
+  };
+  return async function accountRequest(path,{method='GET',body,signal}={}){
+    const requestOrigin=origin();
+    if(!/^\/api\/(?:me\/|feedback(?:$|\?)|contact(?:$|\?))/.test(path)||new URL(path,requestOrigin).origin!==requestOrigin)
+      throw new Error('Invalid account endpoint.');
+    checkAbort(signal);
+    const client=await abortable(getClient(),signal);
+    checkAbort(signal);
+    const session=await abortable(currentSession(client),signal);
+    let token=session?.access_token;
+    checkAbort(signal);
+    if(!token)throw Object.assign(new Error('Sign in first to use your account.'),{status:401});
+    const requestBody=body===undefined?undefined:JSON.stringify(body);
+    const send=()=>fetcher(path,{method,signal,cache:'no-store',redirect:'error',
+      headers:{Authorization:'Bearer '+token,...(requestBody===undefined?{}:{'Content-Type':'application/json'})},
+      ...(requestBody===undefined?{}:{body:requestBody})
+    });
+    let response=await send();
+    if(response.status===401){
+      checkAbort(signal);
+      // A parallel request or tab may have already rotated this access token.
+      const current=await abortable(currentSession(client),signal);
+      checkAbort(signal);
+      const accountId=session.user?.id;
+      const sameAccount=value=>typeof accountId==='string'&&accountId.length>0&&value?.access_token&&value.user?.id===accountId;
+      if(sameAccount(current)){
+        const refreshed=current.access_token!==token?current:await abortable(refreshSession(client),signal);
+        checkAbort(signal);
+        // Do not replay an in-flight mutation against a different signed-in account.
+        if(sameAccount(refreshed)){token=refreshed.access_token;response=await send()}
+      }
+    }
+    checkAbort(signal);
+    if(response.status===204)return null;
+    const data=await response.json().catch(()=>{checkAbort(signal);return {}});
+    checkAbort(signal);
+    if(!response.ok)throw Object.assign(new Error(typeof data.error==='string'?data.error:'Account request failed. Try again.'),{status:response.status});
+    return data;
+  };
 }
+
+export const accountRequest=createAccountRequester();
 
 export function clearResearchSession(){
   if(typeof document!=='undefined')document.dispatchEvent(new Event('healthbrowse-session-cleared'));
