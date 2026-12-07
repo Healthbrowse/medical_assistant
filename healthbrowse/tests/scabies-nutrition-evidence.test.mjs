@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evidenceIntents} from '../dist/query-understanding.js';
+import {evidenceIntents} from '../dist/evidence-intents.js';
 import {guidelineEvidence} from '../server/literature-guidelines.mjs';
 import {prepareCitedReview,applyCitedReview,presentCited} from '../server/model-cited.mjs';
 
