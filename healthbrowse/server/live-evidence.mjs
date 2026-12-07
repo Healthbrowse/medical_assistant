@@ -8,6 +8,7 @@ import {runLiteratureSearch} from './literature-search.mjs';
 export {plainText} from './retrieval-text.mjs';
 import {contextCareQuestion,publicQuestionTopic} from '../dist/query-input.js';
 import {retrievalTerms,usesActiveTopic} from '../dist/query-understanding.js';
+import {evidenceIntents} from '../dist/evidence-intents.js';
 import {domains} from '../dist/disease-framework.js';
 import {faqQuestions} from '../dist/faq-spec.js';
 import {readingProfile,normalizeReadingRole} from '../dist/reading-profiles.js';
@@ -165,7 +166,11 @@ function packetInputs(input,assets){
   meshIndexes.set(assets,meshIndex);
  }
  const meshTerms=topics.flatMap(topic=>meshIndex?.get(topic)||[]).slice(0,6);
- return {terms,meshTerms,personal};
+ // The public condition and requested facets must survive keyword cleanup.
+ // Neither the narrative nor personal attributes enter this structured packet.
+ const subject=current||topics[0]||'';
+ const intents=evidenceIntents(question);
+ return {terms,meshTerms,personal,subject,intents};
 }
 export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch,assets,{research=false}={}){
  const concepts=pilotConcepts(input,env),queries=concepts.map(concept=>publicSymptomQueries[concept.id]);
@@ -175,12 +180,12 @@ export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch
  if(!args)return emptyPacket('This question needs a public biomedical topic before a literature search can run.');
  if(env.RETRIEVAL_LIVE==='off')return emptyPacket('Live literature retrieval is disabled in this environment.');
  const deterministicOnly=research||!!input.browserModel;
- const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.meshTerms.map(m=>m.id||m.label)]);
+ const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
  const cached=!args.personal&&packetCache.get(key);
  if(cached&&Date.now()-cached.time<30*60*1000)return cached.packet;
  const plan=queries.length?{queries,planner:'symptom-concepts'}:await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
  if(!plan.queries.length)return emptyPacket('The search planner could not form an eligible public biomedical query.');
- const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
+ const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
  if(plan.planner==='deterministic')packet.evidence_gaps.push(research?'Search used public keywords and indexed terms for clinician research.':plan.reason==='explicit_browser_model'?
   'Search used public keywords and indexed terms without an AI planner for the selected Browser model.':
   'Search used public keywords and indexed terms because the model planner was unavailable.');

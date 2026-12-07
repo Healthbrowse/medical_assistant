@@ -14,12 +14,12 @@ if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||base.pathname!=='/'||ba
 const key=process.env.INFERENCE_API_KEY;if(!key||key.length<32)throw Error('Missing private evaluation key');
 const out=resolve(outputArg),dir=resolve(out,'cases');mkdirSync(dir,{recursive:true});
 const file=resolve(root,'inference/evaluation-v2/cases.json'),raw=readFileSync(file,'utf8'),fixtures=JSON.parse(raw);
-const fixtureManifest=JSON.parse(readFileSync(resolve(root,'inference/evaluation-v2/manifest.json')));
+const fixtureManifest=JSON.parse(readFileSync(resolve(root,'inference/evaluation-v3/manifest.json')));
 const hash=value=>createHash('sha256').update(value).digest('hex');
 if(hash(raw)!==fixtureManifest.sha256)throw Error('Fixture hash mismatch');
 for(const [path,expected] of Object.entries(fixtureManifest.sourceHashes))if(hash(readFileSync(resolve(root,path)))!==expected)throw Error('Source changed: '+path);
 const runtime=JSON.parse(readFileSync(resolve(out,'runtime.json')));
-const manifest={version:2,fixture_sha256:hash(raw),runtime,script_sha256:hash(readFileSync(fileURLToPath(import.meta.url))),routes:['base','adapter'],reviewer:'healthbrowse-general-base-review',clinical_release_approved:false,identity:'synthetic fixed identity; quota stub; no live auth test'};
+const manifest={version:3,fixture_sha256:hash(raw),runtime,script_sha256:hash(readFileSync(fileURLToPath(import.meta.url))),routes:['base','adapter'],reviewer:'healthbrowse-general-base-review',clinical_release_approved:false,identity:'synthetic fixed identity; quota stub; no live auth test'};
 const manifestPath=resolve(out,'evaluation-manifest.json');
 if(existsSync(manifestPath)&&JSON.stringify(JSON.parse(readFileSync(manifestPath)))!==JSON.stringify(manifest))throw Error('Evaluation code/environment changed; use a new output directory');
 writeFileSync(manifestPath,JSON.stringify(manifest,null,2));
@@ -54,7 +54,7 @@ function reports(){
    all_six_decks_populated:rows.filter(r=>r.response?.decks?.length===6&&r.response.decks.every(d=>d.supported)).length};
  });
  const controls=results.filter(r=>r.kind==='control');
- const summary={version:2,completed:results.length,expected:fixtures.cases.length*2+fixtures.controls.length,groups,
+ const summary={version:3,completed:results.length,expected:fixtures.cases.length*2+fixtures.controls.length,groups,
   controls:{completed:controls.length,expected:fixtures.controls.length,false_acceptances:controls.filter(r=>!r.request_error&&r.expectedSupported===false&&r.accepted).length,false_rejections:controls.filter(r=>!r.request_error&&r.expectedSupported===true&&!r.accepted).length,request_failures:controls.filter(r=>r.request_error).length},
   clinical_release_approved:false,limitations:['Gateway acceptance means automated checks passed, not medical accuracy.','Identity/quota are test fixtures; no live Supabase, UI, load or clinical validation.','Cases were selected after observing v1 failures; this is a development regression suite.']};
  writeFileSync(resolve(out,'results.jsonl'),results.map(r=>JSON.stringify(r)).join('\n')+'\n');
