@@ -2,6 +2,7 @@ import {startNotifications,detachAlerts,passwordChangedAlert} from './account-no
 import {loadClinicianPanel} from './clinician-access-panel.js';
 import {createAccountNavigation} from './account-navigation.js';
 import {createAccountRestorer} from './account-startup.js';
+import {waitForAuth} from './auth-startup-wait.js';
 import {setupAccountSettings} from './settings-ui.js';
 import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,authErrorMessage,requestEmailChange} from './account-flows.js';
 import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
@@ -31,7 +32,7 @@ function rememberAccountDestination(){
 }
 let client,session,mode='login',challenge=null,recovering=false,authBusy=false,userGeneration=0;
 let hasSettings=false,stopNotices=()=>{};
-let restoring=true,restorePending=false,authSubscribed=false;
+let restoring=true,restorePending=false,authSubscribed=false,restoreRun=0;
 const settingsUI=setupAccountSettings({getClient:()=>client,getSession:()=>session});
 
 const modes={
@@ -91,6 +92,7 @@ async function loadAccount(){
     navigation.complete();
   }
   document.body.classList.toggle('auth-entry',!active);
+  $('accountSignOut').disabled=!active;
   if(active){
     $('pageTitle').textContent='Account settings';document.title='Account settings · HealthBrowse AI';
     $('intro').textContent='Your profile, preferences and research. All in one place.';
@@ -238,32 +240,51 @@ $('clearHistory').onclick=async()=>{
 
 function showRestoration(error){
   restoring=true;
-  document.body.classList.add('auth-entry','auth-restoring');
-  settingsUI.activate(false);show('authPanel',true);
-  $('pageTitle').textContent=error?'Couldn’t open your account':'Opening your account';
-  document.title=$('pageTitle').textContent+' · HealthBrowse AI';
-  $('intro').textContent=error?'Try again to reconnect and restore your session.':'Restoring your session so you can continue where you left off.';
-  status('authStatus',error?authErrorMessage(error):'Restoring your session…');
+  document.body.classList.remove('auth-entry');
+  document.body.classList.add('account-loading');
+  settingsUI.activate(false);show('authPanel',false);show('accountLoading',true);
+  $('accountSignOut').disabled=true;
+  $('pageTitle').textContent='Account settings';
+  document.title='Account settings · HealthBrowse AI';
+  $('intro').textContent='Your profile, preferences and research. All in one place.';
+  status('accountStartupStatus',error?authErrorMessage(error):'');
+  show('accountStartupNotice',Boolean(error));
   show('authRetry',Boolean(error));$('authRetry').disabled=!error;
-  $('authPanel').setAttribute('aria-busy',String(!error));
+  $('accountLoading').setAttribute('aria-busy',String(!error));
   updateForm();
+}
+function finishRestoration(){
+  restoring=false;document.body.classList.remove('account-loading');
+  show('accountLoading',false);show('accountStartupNotice',false);show('authRetry',false);
+  $('accountLoading').setAttribute('aria-busy','false');
+}
+function clearAccountView(){
+  ++userGeneration;stopNotices();
+  settingsUI.activate(false);
+  loadClinicianPanel($('clinicianAccess'),false);
+  for(const id of ['accountChats','savedItems','historyItems'])$(id).replaceChildren();
+  // A confirmation belongs to the account that opened it, including when the
+  // browser saves this document for Back/Forward navigation.
+  if($('deleteChatsDialog').open)$('deleteChatsDialog').close();
+  $('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;
 }
 function subscribeToAuth(){
   if(authSubscribed)return;
   authSubscribed=true;
   client.auth.onAuthStateChange((event,newSession)=>{
-    if(authBusy||restoring||event==='INITIAL_SESSION')return;
+    if(authBusy||event==='INITIAL_SESSION')return;
     if(event==='SIGNED_OUT'){
       const owner=session?.user.id;
-      ++userGeneration;clearTabData();session=null;settingsUI.activate(false);
-      $('accountChats').replaceChildren();$('savedItems').replaceChildren();$('historyItems').replaceChildren();
+      ++restoreRun;restorePending=false;finishRestoration();
+      clearAccountView();clearTabData();session=null;
       setTimeout(()=>{void detachAlerts(owner);void loadAccount()},0);
     }else if(newSession){
       const changedOwner=newSession.user.id!==session?.user.id;
+      if(restoring&&!changedOwner&&event!=='PASSWORD_RECOVERY')return;
       if(changedOwner){
-        ++userGeneration;clearTabData();settingsUI.activate(false);
-        $('accountChats').replaceChildren();$('savedItems').replaceChildren();$('historyItems').replaceChildren();
+        clearAccountView();clearTabData();
       }
+      if(restoring){++restoreRun;restorePending=false;finishRestoration()}
       session=newSession;
       if(event==='PASSWORD_RECOVERY'){recovering=true;sessionStorage.setItem('hb-account-recovery','1')}
       if(changedOwner||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY')setTimeout(()=>{if(!authBusy)void loadAccount()},0);
@@ -272,18 +293,25 @@ function subscribeToAuth(){
 }
 async function restoreAccount(){
   if(restorePending)return;
-  restorePending=true;showRestoration();
+  const run=++restoreRun;
+  restorePending=true;clearAccountView();showRestoration();
   try{
-    const restored=await restoreSession();
-    client=restored.client;session=restored.session;recovering=restored.recovering;
-    if(restored.emailChanged&&!recovering)history.replaceState(null,'',navigation.view('/account.html','#profile'));
-    subscribeToAuth();
-    restoring=false;document.body.classList.remove('auth-restoring');
-    show('authRetry',false);$('authPanel').setAttribute('aria-busy','false');
-    status('authStatus',restored.callbackError?authErrorMessage(restored.callbackError):'');
-    await loadAccount();
-  }catch(error){showRestoration(error)}
-  finally{restorePending=false;updateForm()}
+    // The deadline limits the visible wait, not the SDK operation. Retry waits
+    // on the same pending restore; a late success can still open the account.
+    const completion=restoreSession().then(restored=>{
+      if(run!==restoreRun)return;
+      if(session?.user.id&&session.user.id!==restored.session?.user.id)clearTabData();
+      client=restored.client;session=restored.session;recovering=restored.recovering;
+      if(restored.emailChanged&&!recovering)history.replaceState(null,'',navigation.view('/account.html','#profile'));
+      subscribeToAuth();finishRestoration();
+      status('authStatus',restored.callbackError?authErrorMessage(restored.callbackError):'');
+      // Profile/history requests have their own in-page status. They must not
+      // turn a successfully restored session back into a startup error.
+      void loadAccount().catch(error=>{if(run===restoreRun)status('settingsStatus',failure(error,'Account data unavailable.'))});
+    });
+    await waitForAuth(completion);
+  }catch(error){if(run===restoreRun)showRestoration(error)}
+  finally{if(run===restoreRun){restorePending=false;updateForm()}}
 }
 function init(){
   if (forwardLegacySupportLink()) return;
@@ -311,8 +339,21 @@ function init(){
   void restoreAccount();
 }
 init();
-// Returning from Google must not restore a disabled, in-progress form from bfcache.
-window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+// Cache only the public shell. Back/Forward revalidates the saved session in
+// this document, so it neither reloads nor exposes a previous account's data.
+window.addEventListener('pagehide',event=>{
+  if(!event.persisted)return;
+  ++restoreRun;restorePending=false;clearAccountView();showRestoration();
+});
+window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return;
+  // A suspended interactive login/recovery can still complete asynchronously.
+  // Keep the old full navigation only for that exceptional flow, so it cannot
+  // compete with a second login or overwrite a revalidated account in place.
+  if(authBusy){location.reload();return}
+  restorePending=false;$('google').textContent='Continue with Google';
+  if(restoreSession)void restoreAccount();else init();
+});
 
 function renderChats(items){
  const root=$('accountChats');root.replaceChildren();

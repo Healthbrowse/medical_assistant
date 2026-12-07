@@ -27,8 +27,17 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
 }
 .auth-entry .grid>:not(#authPanel){display:none}
 .auth-entry .grid{display:block;margin:22px 0}
-.auth-restoring #socialOptions,.auth-restoring #authForm,.auth-restoring #authLinks{display:none!important}
-#authRetry{width:100%;min-height:46px;margin-top:10px}
+.account-loading #authPanel{display:none!important}
+#accountLoading{display:grid;grid-template-columns:228px minmax(0,1fr);gap:var(--space-9);align-items:start;margin-top:var(--space-8)}
+.account-placeholder{min-height:380px;padding:clamp(20px,3vw,32px);border-radius:16px}
+.account-placeholder-line,.account-placeholder-avatar{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.account-placeholder-line{height:42px;margin-bottom:22px}.account-placeholder-title{width:55%;height:26px}.account-placeholder-short{width:70%;height:15px}
+.account-placeholder-avatar{height:72px;width:72px;border-radius:50%;margin:28px 0}
+.account-placeholder-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.account-startup-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;margin-top:24px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.account-startup-notice p{margin:0;font-size:14px}
+#authRetry{flex:none;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+@media(max-width:760px){#accountLoading{display:block;margin-top:24px}.account-placeholder-fields{grid-template-columns:1fr;gap:0}.account-startup-notice{align-items:stretch;flex-direction:column}}
 .auth-entry #pageTitle{font-size:clamp(34px,7vw,48px)}
 #intro{margin-top:10px}.auth-entry #authPanel{padding:clamp(16px,4vw,30px);border-radius:18px}
 #google,.secondary-action,#authSubmit,#cancelFlow{display:block;width:100%;min-height:46px;text-align:center;font-weight:650;border-radius:9px}

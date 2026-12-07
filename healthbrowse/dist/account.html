@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Opening your account · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
-<body class="auth-entry auth-restoring">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Account settings · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
+<body class="account-loading">
 <header class="site-header">
   <a class="nav-brand" href="/" aria-label="HealthBrowse AI home">
     <img src="/brand-mark.svg?v=atlas-2" alt="" width="40" height="40">
@@ -40,12 +40,26 @@
         <a href="#chats" data-nav-destination="history">Chat history</a>
         <a href="#settings">Preferences</a>
         <a href="/?newchat=1">New research chat</a>
-        <div class="nav-session"><button class="nav-signout" type="button" id="accountSignOut"><svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4m5-13 5 5-5 5M9 12h10"/></svg>Sign out</button></div>
+        <div class="nav-session"><button class="nav-signout" type="button" id="accountSignOut" disabled><svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4m5-13 5 5-5 5M9 12h10"/></svg>Sign out</button></div>
       </div>
     </details>
   </nav>
 </header>
-<main><p class="label">MEDICAL RESEARCH DESK</p><h1 id="pageTitle">Opening your account</h1><p id="intro" class="muted">Restoring your session so you can continue where you left off.</p><div class="grid"><section class="panel" id="authPanel" aria-labelledby="pageTitle" aria-busy="true">
+<main><p class="label">MEDICAL RESEARCH DESK</p><h1 id="pageTitle">Account settings</h1><p id="intro" class="muted">Your profile, preferences and research. All in one place.</p>
+<section id="accountStartupNotice" class="account-startup-notice" aria-label="Account connection" hidden>
+  <p id="accountStartupStatus" role="status"></p><button type="button" id="authRetry" hidden>Try again</button>
+</section>
+<div id="accountLoading" aria-busy="true" aria-label="Loading account">
+  <aside class="settings-sidebar"><p class="label">ACCOUNT SETTINGS</p><nav aria-label="Account sections">
+    <a href="#profile">Profile</a><a href="#security">Security &amp; authentication</a><a href="#notifications">Notifications</a><a href="#settings">Preferences</a><a href="#privacy">Data &amp; privacy</a><a href="#chats">Chat history</a><a href="#saved">Saved research</a><a href="#help">Help center</a>
+  </nav></aside>
+  <div class="panel account-placeholder"><span class="visually-hidden" role="status">Loading account</span><div aria-hidden="true">
+    <div class="account-placeholder-line account-placeholder-title"></div><div class="account-placeholder-line account-placeholder-short"></div><div class="account-placeholder-avatar"></div>
+    <div class="account-placeholder-fields"><div class="account-placeholder-line"></div><div class="account-placeholder-line"></div></div>
+    <div class="account-placeholder-line"></div><div class="account-placeholder-line account-placeholder-short"></div>
+  </div></div>
+</div>
+<div class="grid"><section class="panel" id="authPanel" aria-labelledby="pageTitle" hidden>
       <div id="socialOptions" hidden>
         <button type="button" id="google" disabled>Continue with Google</button>
         <p class="auth-divider">or continue with email</p>
@@ -67,8 +81,7 @@
         <button type="submit" class="primary" id="authSubmit">Log in</button>
         <button id="cancelFlow" type="button" hidden>Start over</button>
       </form>
-      <div id="authStatus" role="status" class="message">Restoring your session…</div>
-      <button type="button" id="authRetry" hidden>Try again</button>
+      <div id="authStatus" role="status" class="message"></div>
       <div id="authLinks" hidden>
         <a id="signupLink" class="secondary-action" href="/account.html?view=signup">Create an account</a>
         <a id="loginLink" class="secondary-action" href="/account.html" hidden>Back to login</a>

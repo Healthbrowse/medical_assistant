@@ -1,4 +1,5 @@
 import {authStorageKey,createAuthStorage} from './session-storage.js';
+import {authStartupTimeoutError} from './auth-startup-wait.js';
 let pendingClient;
 // The desk loads after session initialization and reuses this public bootstrap response.
 export let publicConfig;
@@ -21,11 +22,31 @@ export function publicAuthConfig(config) {
   return {url:url.origin,key:config.supabaseAnonKey};
 }
 
+// Unlike the non-cancellable SDK restoration operation, this bootstrap request
+// can be aborted. Keep its deadline active while reading the response body too.
+export async function fetchAuthConfig({fetcher=(...args)=>fetch(...args),timeoutMs=10000,setTimer=setTimeout,clearTimer=clearTimeout}={}){
+  const controller=new AbortController();
+  const timer=setTimer(()=>controller.abort(authStartupTimeoutError()),timeoutMs);
+  try{
+    const response=await fetcher('/api/config',{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+    controller.signal.throwIfAborted();
+    if(!response.ok)throw Object.assign(configurationError('auth_bootstrap_http'),{status:response.status});
+    let config;
+    try{config=await response.json()}catch(error){
+      if(controller.signal.aborted)throw controller.signal.reason;
+      throw configurationError('auth_bootstrap_json');
+    }
+    controller.signal.throwIfAborted();
+    return config;
+  }catch(error){
+    if(controller.signal.aborted)throw controller.signal.reason;
+    throw error;
+  }finally{clearTimer(timer)}
+}
+
 export async function getAuthClient(){
   if(!pendingClient)pendingClient=(async()=>{
-    const response=await fetch('/api/config',{cache:'no-store',credentials:'same-origin'});
-    if(!response.ok)throw Object.assign(configurationError('auth_bootstrap_http'),{status:response.status});
-    try{publicConfig=await response.json()}catch{throw configurationError('auth_bootstrap_json')}
+    publicConfig=await fetchAuthConfig();
     const {url,key}=publicAuthConfig(publicConfig);
     const {createClient}=await import('./supabase-client.js');
     let client,timer,deadline,persistent,tab;
