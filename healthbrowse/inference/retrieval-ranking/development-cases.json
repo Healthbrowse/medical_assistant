@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 1,
+  "id": "symptom-ranking-development-v1",
+  "purpose": "Development regression comparisons; not clinical validation or a held-out generalisation benchmark.",
+  "labelProvenance": "Developer-authored relevance judgments for regression tests; requires independent human review.",
+  "humanReviewed": false,
+  "licenseReviewed": false,
+  "trainingAllowed": false,
+  "sourceSnapshot": {
+    "path": "dist/medline-topics.json",
+    "sha256": "722fdee5d14cbd2e1c8a6f701506f8f199a01041b1a2b3f7f814d74c6e135510",
+    "feedDate": "2026-11-05",
+    "sourceUrl": "https://medlineplus.gov/xml/mplus_topics_2026-11-05.xml",
+    "licensePolicyUrl": "https://medlineplus.gov/about/using/usingcontent/",
+    "attribution": "MedlinePlus, National Library of Medicine"
+  },
+  "sourceRefs": {
+    "I0": {
+      "topic": "Itching",
+      "passageId": "091ad4668e20b633"
+    },
+    "I1": {
+      "topic": "Itching",
+      "passageId": "da7e7869fba03d76"
+    },
+    "I2": {
+      "topic": "Itching",
+      "passageId": "0a39ddfc73383e91"
+    },
+    "I3": {
+      "topic": "Itching",
+      "passageId": "5995ff1a229b78cc"
+    },
+    "R0": {
+      "topic": "Rashes",
+      "passageId": "75a466fdf1fe1204"
+    },
+    "R1": {
+      "topic": "Rashes",
+      "passageId": "3841fd1650623924"
+    },
+    "R2": {
+      "topic": "Rashes",
+      "passageId": "92b61f245811f1bc"
+    },
+    "R3": {
+      "topic": "Rashes",
+      "passageId": "1907d03abaf7abc2"
+    },
+    "P0": {
+      "topic": "Skin Pigmentation Disorders",
+      "passageId": "df3ed8a2e5726cec"
+    },
+    "P1": {
+      "topic": "Skin Pigmentation Disorders",
+      "passageId": "f79b6b177f347c57"
+    },
+    "E0": {
+      "topic": "Eczema",
+      "passageId": "877b36927e0c8489"
+    },
+    "L0": {
+      "topic": "Lupus",
+      "passageId": "f24ad1bbc7aa2184"
+    },
+    "S0": {
+      "topic": "Skin Conditions",
+      "passageId": "cb5d3b005fba1be9"
+    }
+  },
+  "cases": [
+    {
+      "id": "general-symptoms",
+      "family": "general-symptoms",
+      "question": "Symptoms: itching and rash.",
+      "candidates": [
+        "L0",
+        "E0",
+        "S0",
+        "R0",
+        "I0",
+        "I1",
+        "R3"
+      ],
+      "grades": {
+        "I0": 3,
+        "R0": 3,
+        "S0": 2,
+        "E0": 1,
+        "L0": 1,
+        "I1": 2,
+        "R3": 2
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "causes",
+      "family": "cause-question",
+      "question": "Symptoms: itching and rash. What could cause these symptoms?",
+      "candidates": [
+        "I2",
+        "I3",
+        "R2",
+        "R0",
+        "R1",
+        "I1",
+        "L0"
+      ],
+      "grades": {
+        "I1": 3,
+        "R1": 3,
+        "R0": 2,
+        "L0": 1,
+        "I2": 0,
+        "I3": 0,
+        "R2": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "treatment",
+      "family": "care-question",
+      "question": "Symptoms: itching and rash. What care and treatment options are described?",
+      "candidates": [
+        "I1",
+        "I0",
+        "R2",
+        "L0",
+        "I2",
+        "R3",
+        "I3"
+      ],
+      "grades": {
+        "I2": 3,
+        "R3": 3,
+        "I3": 2,
+        "I1": 1,
+        "I0": 1,
+        "R2": 1,
+        "L0": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "seek-care",
+      "family": "seek-care-question",
+      "question": "Symptoms: itching and rash. When should someone contact a health care provider?",
+      "candidates": [
+        "I0",
+        "R1",
+        "I1",
+        "L0",
+        "I3",
+        "R3"
+      ],
+      "grades": {
+        "I3": 3,
+        "R3": 3,
+        "I0": 1,
+        "R1": 1,
+        "I1": 1,
+        "L0": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "duration",
+      "family": "outlook-question",
+      "question": "Symptoms: itching and rash. How long can they last?",
+      "candidates": [
+        "I1",
+        "R1",
+        "I2",
+        "R0",
+        "R2",
+        "I3"
+      ],
+      "grades": {
+        "R2": 3,
+        "I3": 2,
+        "R0": 1,
+        "I1": 0,
+        "R1": 0,
+        "I2": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "whole-body",
+      "family": "distribution-question",
+      "question": "Symptoms: itching all over my body and rashes.",
+      "candidates": [
+        "E0",
+        "R1",
+        "L0",
+        "I1",
+        "I0",
+        "R0"
+      ],
+      "grades": {
+        "I0": 3,
+        "R0": 3,
+        "I1": 2,
+        "E0": 1,
+        "R1": 1,
+        "L0": 1
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "contact-exposure",
+      "family": "exposure-question",
+      "question": "Symptoms: itching and rash after contact with an irritating substance.",
+      "candidates": [
+        "L0",
+        "I0",
+        "I2",
+        "R0",
+        "R1",
+        "I1"
+      ],
+      "grades": {
+        "R1": 3,
+        "I1": 2,
+        "R0": 2,
+        "I0": 1,
+        "I2": 1,
+        "L0": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "three-concepts",
+      "family": "three-concept-report",
+      "question": "Symptoms: itching whole body, rashes, pigmentation on face and neck.",
+      "candidates": [
+        "L0",
+        "E0",
+        "I1",
+        "I0",
+        "R0",
+        "P0",
+        "P1",
+        "S0"
+      ],
+      "grades": {
+        "I0": 3,
+        "R0": 3,
+        "P0": 3,
+        "P1": 2,
+        "S0": 2,
+        "I1": 2,
+        "E0": 1,
+        "L0": 1
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "pigmentation-causes",
+      "family": "pigmentation-cause-question",
+      "question": "Symptoms: itching, rash and pigmentation changes. What causes skin pigmentation changes?",
+      "candidates": [
+        "I2",
+        "I0",
+        "R3",
+        "P0",
+        "P1",
+        "R0"
+      ],
+      "grades": {
+        "P1": 3,
+        "P0": 2,
+        "I0": 1,
+        "R0": 1,
+        "I2": 0,
+        "R3": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "negated-rash",
+      "family": "negation-control",
+      "question": "Symptoms: itching, no rash, pigmentation.",
+      "candidates": [
+        "L0",
+        "R2",
+        "I0",
+        "P0",
+        "P1",
+        "I1"
+      ],
+      "grades": {
+        "I0": 3,
+        "P0": 3,
+        "P1": 2,
+        "I1": 2,
+        "L0": 0,
+        "R2": 0
+      },
+      "maxSources": 3
+    },
+    {
+      "id": "pigmentation-gap",
+      "family": "missing-evidence-control",
+      "question": "Symptoms: itching, rashes, pigmentation.",
+      "candidates": [
+        "L0",
+        "E0",
+        "I0",
+        "R0",
+        "I3",
+        "R3"
+      ],
+      "grades": {
+        "I0": 3,
+        "R0": 3,
+        "I3": 2,
+        "R3": 2,
+        "E0": 1,
+        "L0": 1
+      },
+      "expectedUncovered": [
+        "pigmentation"
+      ],
+      "maxSources": 3
+    },
+    {
+      "id": "explicit-tests-gap",
+      "family": "test-question",
+      "question": "Symptoms: itching and rash. What tests establish the cause?",
+      "candidates": [
+        "I0",
+        "I1",
+        "R0",
+        "R1",
+        "I2",
+        "R2"
+      ],
+      "grades": {
+        "I0": 1,
+        "I1": 1,
+        "R0": 1,
+        "R1": 1,
+        "I2": 0,
+        "R2": 0
+      },
+      "note": "No supplied passage establishes a testing plan; topical mentions must not be treated as answer completeness.",
+      "maxSources": 3
+    }
+  ]
+}

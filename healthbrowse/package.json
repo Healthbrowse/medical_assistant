@@ -12,6 +12,8 @@
     "test": "node --test tests/*.test.mjs",
     "qa:bot": "node scripts/qa-bot.mjs",
     "qa:red-team": "node scripts/red-team.mjs",
+    "ranking:evaluate": "node scripts/evaluate-evidence-ranking.mjs",
+    "ranking:train": "node scripts/train-evidence-ranking.mjs",
     "db:generate": "drizzle-kit generate",
     "dev": "node scripts/dev.mjs",
     "build:desk": "node scripts/build-desk-assets.mjs && tailwindcss -c tailwind.config.cjs -i client/research-desk.css -o dist/research-desk.css --minify",
