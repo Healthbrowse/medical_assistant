@@ -31,13 +31,19 @@
     <details id="deskAccount" class="utility-group"><summary class="account-avatar" aria-label="Account" title="Account"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="/desk-icons.svg#user-round"></use></svg></summary>
       <div class="utility-popup" id="accountMenu"><a href="/account.html#profile">My profile</a><a href="/account.html#settings">Preferences</a>
         <a href="/account.html#notifications" id="deskNotices" hidden>Notifications <span id="notificationCount"></span></a>
-        <button id="deskSignOut" type="button"><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="/desk-icons.svg#log-out"></use></svg>Sign out</button></div>
+        <button id="deskSignOut" type="button" disabled><svg class="desk-icon" aria-hidden="true" focusable="false"><use href="/desk-icons.svg#log-out"></use></svg>Sign out</button></div>
     </details>
   </nav>
 </header>
 <div id="welcomeNotice" role="status"></div>
 <div id="deskAuthStatus" role="status"></div>
-<main id="main" tabindex="-1">
+<section id="deskSessionStatus" aria-labelledby="deskSessionTitle" aria-busy="true">
+  <p class="eyebrow">YOUR WORKSPACE</p><h1 id="deskSessionTitle">Research desk</h1>
+  <div id="deskSessionPlaceholder" aria-hidden="true"><span></span><span></span><span></span></div>
+  <p id="deskSessionMessage" class="session-status-accessible" role="status">Loading your workspace.</p>
+  <button id="deskSessionRetry" type="button" class="auth-action" hidden disabled>Try again</button>
+</section>
+<main id="main" tabindex="-1" inert>
   <section class="desk-hero hero" aria-labelledby="deskTitle">
     <div class="intro"><h1 id="deskTitle">HealthBrowse <em>AI</em></h1>
       <p id="deskIntro">Explore health questions and the evidence behind them.</p></div>

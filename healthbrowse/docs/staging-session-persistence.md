@@ -8,7 +8,7 @@ The research agreement is a separate, versioned acknowledgement. Server-confirme
 
 ## Problems fixed
 
-- Account HTML displayed **Sign in** before session restoration finished. The initial page now displays **Opening your account** and hides login controls until restoration resolves.
+- Account HTML previously flashed **Sign in**, then a follow-up introduced a full-page **Opening your account** screen on every visit. Account and desk pages now show their normal navigation with neutral loading placeholders. Login controls and private account content stay hidden until restoration resolves.
 - Password/OTP success and OAuth callback cleanup discarded the requested account section. Only named account sections and the existing `/feedback.html` and `/contact.html` support destinations can now survive method changes and callbacks. The intent stays in the initiating tab and is consumed when fulfilled.
 - The desk treated any restoration error as signed-out. Transient bootstrap, storage and refresh failures now provide Retry without redirecting to login or clearing the stored session.
 - Account requests had no recovery from a stale access token. HTTP 401 now permits one shared token refresh and one retry, preserving the request and abort semantics. HTTP 403 and other failures do not trigger refresh. A retry cannot cross an account change.
@@ -16,6 +16,13 @@ The research agreement is a separate, versioned acknowledgement. Server-confirme
 - An abandoned password-recovery marker could send a later ordinary login into recovery storage. The marker now clears only after a conclusively absent/ended session, and remains during temporary failures.
 - Account changes could retain displayed identity while the next profile loaded. Deactivation now clears identity, security summaries, forms, research lists and stale status messages.
 - The desk rechecked its durable agreement over the network on every visit. A small receipt cache now remembers only positive server-confirmed acceptance. It stores the agreement version and acceptance timestamp, keyed by issuer and account. Existing server enforcement is unchanged.
+
+## Navigation and connection recovery
+
+- Profile and Chat History retain the normal account layout during startup. A brief session check does not replace the page with a sign-in or restoration message.
+- Account restoration has a ten-second visible deadline. Configuration fetches and their response bodies are aborted on timeout; non-cancellable SDK operations remain shared. Retry reattaches to a pending restore instead of exchanging an OAuth code or refreshing a token twice. A late account restoration can still finish automatically.
+- Back/Forward navigation hides cached private content and revalidates the current account in the same document. An unfinished interactive login or recovery retains the previous reload behavior so its pending completion cannot compete with another login. Account changes invalidate stale results and discard armed deletion confirmations.
+- Slow profile, history or settings requests remain ordinary in-page data loads after authentication succeeds. They do not restart sign-in or trigger a restoration timeout.
 
 ## Recovery and authentication boundaries
 
@@ -27,7 +34,7 @@ Primary references: [Supabase session lifecycle](https://supabase.com/docs/guide
 
 ## Validation
 
-Regression tests cover the exact 72-hour boundary with a controlled clock, refresh without deadline extension, reopening tabs, storage failures, recovery/PKCE isolation, bounded concurrent 401 recovery, aborts, owner changes, and receipt scope/version/failure cases. Account-page tests execute the actual page script with controlled session responses to check initial visibility, retry, account events and destinations.
+Regression tests cover the exact 72-hour boundary with a controlled clock, refresh without deadline extension, reopening tabs, storage failures, recovery/PKCE isolation, bounded concurrent 401 recovery, aborts, owner changes, and receipt scope/version/failure cases. Account- and desk-page tests execute the actual page scripts with controlled session responses to check initial visibility, timeout/retry sharing, Back/Forward transitions, sign-out, account changes, recovery and destinations. Additional account regressions cover late completion, pending interactive login, slow data requests and destructive-dialog reset.
 
 From `healthbrowse/`:
 
@@ -37,7 +44,7 @@ npm test
 npm run qa:red-team
 ```
 
-On the deployed staging browser, check an already signed-in session through Research → Chat History → Profile → Research, reload each destination, and open a second tab. The expected result is no login form or repeated agreement confirmation. Live navigation checks do not substitute for an actual 72-hour elapsed observation; expiry is covered with the controlled-clock regression.
+On the deployed staging browser, check an already signed-in session through Research → Chat History → Profile → Research, reload each destination, and open a second tab. The expected result is no full-page restoration message, login-form flash or repeated agreement confirmation. On a slow connection, the normal page layout remains visible with placeholders; a failed connection offers Retry without clearing the saved sign-in. Live navigation checks do not substitute for an actual 72-hour elapsed observation; expiry is covered with the controlled-clock regression.
 
 ## Deployment
 

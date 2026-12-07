@@ -6,7 +6,8 @@ const browserStorage=name=>{try{return window[name]}catch{return null}};
 
 export async function enterResearchWorkspace(client,user,{
  request=accountRequest,issuer=publicConfig?.supabaseUrl,
- persistent=browserStorage('localStorage'),tab=browserStorage('sessionStorage')
+ persistent=browserStorage('localStorage'),tab=browserStorage('sessionStorage'),
+ presentDialog=(dialog,visible)=>{if(visible){if(!dialog.open)dialog.showModal()}else if(dialog.open)dialog.close()}
 }={}){
  const dialog=document.getElementById('welcome'),box=document.getElementById('consent'),button=document.getElementById('enterDesk'),status=document.getElementById('agreementStatus');
  const guestKey='hb-guest-research-agreement';
@@ -14,8 +15,8 @@ export async function enterResearchWorkspace(client,user,{
  let lookupFailed=false;
  box.required=true;
  dialog.addEventListener('cancel',e=>e.preventDefault());
- const open=()=>{if(!dialog.open)dialog.showModal()};
- const close=()=>{if(dialog.open)dialog.close();document.dispatchEvent(new Event('research-ready'))};
+ const open=()=>presentDialog(dialog,true);
+ const close=()=>{presentDialog(dialog,false);document.dispatchEvent(new Event('research-ready'))};
  async function lookup(){
   try{
    if(user&&receipt.accepted()){

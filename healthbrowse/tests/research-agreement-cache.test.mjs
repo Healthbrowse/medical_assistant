@@ -83,3 +83,15 @@ test('an agreement response for another version never opens the desk or creates 
  assert.equal(elements.enterDesk.textContent,'Retry');
  assert.equal(createResearchAgreementCache({...account,persistent}).accepted(),false);
 });
+
+test('agreement presentation can be deferred by the desk without opening a hidden modal',async t=>{
+ const elements=view(t),persistent=memory(),presented=[];
+ const request=async(_path,options)=>options?.method==='POST'?receipt:{accepted:false,version:receipt.version,acceptedAt:null};
+ await enterResearchWorkspace(null,{id:account.userId},{...account,persistent,request,
+  presentDialog:(dialog,visible)=>presented.push({dialog,visible})});
+ assert.equal(elements.welcome.opened,0);assert.equal(elements.welcome.open,false);
+ assert.equal(presented.length,1);assert.equal(presented[0].dialog,elements.welcome);assert.equal(presented[0].visible,true);
+ elements.consent.checked=true;await elements.enterDesk.onclick();
+ assert.equal(presented.at(-1).visible,false);assert.equal(elements.welcome.opened,0);
+ assert.equal(createResearchAgreementCache({...account,persistent}).accepted(),true);
+});

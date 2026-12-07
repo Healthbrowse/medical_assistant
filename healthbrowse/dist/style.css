@@ -13,13 +13,25 @@ header{gap:14px;flex-wrap:wrap}nav{flex-wrap:wrap}header nav{margin-left:auto}.f
 .overview-note,.scope-prompt{margin:14px 0;padding:15px 17px;border-left:3px solid var(--link);background:var(--panel);border-radius:8px}.overview-note p{margin:6px 0}.overview-note h3,#researchBrief h3{font-size:24px}.claim-check,.source-directory,.research-drawer{margin:8px 0}.claim-check summary,.research-drawer summary,.source-directory summary,.research-group summary{cursor:pointer;font-weight:650;color:var(--link)}.claim-check{font-size:13px}.research-drawer .item{margin:8px 0}.guide-actions{display:flex;gap:6px;flex-wrap:wrap}.brief-nav,.research-filters{display:flex;flex-wrap:wrap;gap:5px}.brief-nav button,.research-filters button{font-size:13px;text-align:left;margin:0}.brief-nav button[aria-pressed=true],.research-filters button[aria-pressed=true]{background:var(--action);color:var(--on-action)}#researchBrief{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}#researchBrief>p,.deep-dive p{font-size:14px}.research-block,.deep-dive{border-top:1px solid var(--line);margin-top:15px;padding-top:10px}.brief-record{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.brief-record a,.brief-record small,.deep-dive small{display:block}.research-group{margin:10px 0}.med-section .excerpt{margin:8px 0}.scope-prompt button{margin:4px}.med-section .guide-actions button{font-size:13px}
 .brief-nav{display:grid;grid-template-columns:1fr;gap:7px}.brief-section-choice{display:grid;gap:3px;padding:6px 0;border-bottom:1px solid var(--line)}.brief-section-choice button{justify-self:start}.brief-section-choice small,.brief-section-choice a{font-size:12px}.research-block h4,.deep-dive h4{font:600 18px/1.3 system-ui;margin:10px 0}.copilot-head p{margin:3px 0}
 
+/* Keep the public navigation shell visible while private workspace data waits
+   for authentication. This also masks cached content before Back/Forward. */
 .checking-session body{visibility:hidden}
-.checking-session #deskSessionStatus{visibility:visible}
-#deskSessionStatus{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:var(--paper)}
-#deskSessionStatus>div{width:min(100%,430px);padding:28px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
-#deskSessionStatus h1{font:normal 32px/1.15 Georgia,serif;letter-spacing:-.03em;margin:0 0 16px}
+.checking-session :is(#workspaceRail,.desk-utilities,#deskSessionStatus){visibility:visible}
+.checking-session :is(#buddyLauncher,#browserModelMenu,#deskNotices){visibility:hidden}
+.checking-session dialog::backdrop{background:transparent}
+#deskSessionStatus{margin:0 0 0 var(--rail-size,0);padding:clamp(24px,4vw,52px) var(--gutter,5%);min-height:320px}
+#deskSessionStatus[hidden]{display:none}
+#deskSessionStatus h1{font:500 clamp(28px,4vw,42px)/1.2 var(--ui-font);letter-spacing:-.03em;margin:0 0 24px}
 #deskSessionStatus p{color:var(--dim)}
+#deskSessionPlaceholder{max-width:800px;display:grid;gap:14px;padding:28px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+#deskSessionPlaceholder span{display:block;min-height:14px;border-radius:6px;background:var(--panel)}
+#deskSessionPlaceholder span:first-child{width:45%;min-height:22px}
+#deskSessionPlaceholder span:nth-child(2){width:90%}
+#deskSessionPlaceholder span:last-child{width:70%}
+.session-status-accessible{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #deskSessionStatus button[hidden]{display:none}
+@media(max-width:760px){#deskSessionStatus{margin-left:0}}
+
 
 #deskAuthStatus:not(:empty){padding:.75rem 1rem;background:var(--panel);text-align:center}
 /* Disease framework: compact labels and stable layout for both reading modes. */
