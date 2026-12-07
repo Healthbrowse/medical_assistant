@@ -52,9 +52,20 @@ export function citedEvidence(assets,input){
  }
  return {...base,sources};
 }
+// Facet reservation is a retrieval heuristic, not a clinical support verdict.
+const facetPatterns={
+ treatment:/\b(?:treat\w*|therap\w*|clinical care|medications?|medicines?|indications and usage)\b/i,
+ nutrition:/\b(?:nutrition\w*|diet\w*|foods?|healthy eating|vegetarian|vitamins?|minerals?|nutrients?|hydration)\b/i,
+ wellness:/\b(?:wellness|healthy living|physical activity|exercise|sleep|stress|self-care)\b/i,
+ prevention:/\b(?:prevent\w*|risk factors?|vaccin\w*|reduce.*risk)\b/i,
+ symptoms:/\b(?:symptoms?|signs?|manifestations?)\b/i
+};
+const matchesFacet=(source,facet)=>facetPatterns[facet]?.test((source.heading||'')+' '+(source.title||'')+' '+(source.text||''));
 export function prepareCited(input,evidence,{briefGeneral=false}={}){
  const clinical=clinicalMode(input,evidence);
  const graph=evidence.graph?.version===evidenceGraphVersion&&normalizeReadingRole(input.role)==='General reader'&&!evidence.documentMode&&isSymptomReport(input.question)?evidence.graph:null;
+ const adaptive=evidence.retrieval?.strategy==='adaptive-public-evidence-v1'&&!evidence.documentMode;
+ const facets=adaptive?evidenceIntents(input.question):[];
  const query=words(input.question+' '+(input.searchQuery||''));
  const definition=definitionSubject(input.question,input.topic);
  const score=s=>(definition?definitionScore(s,input.question,input.topic):0)+[...query].filter(w=>words(s.heading+' '+s.text).has(w)).length+(input.mode==='chat'&&s.deck===input.deck?8:0);
@@ -64,10 +75,14 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  // Graph order reserves independent symptom coverage before nearer duplicates.
  // A deck or word-overlap sort here would undo that retrieval decision.
  if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||score(b)-score(a)||a.text.length-b.text.length);
- const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
+ const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(adaptive&&!clinical?{title}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
  const required=new Set();
  if(graph)for(const {id} of graph.concepts){
   const source=ranked.find(s=>s.graphConcepts?.includes(id)&&JSON.stringify(sourceContext(s)).length<=3000);
+  if(source)required.add(source);
+ }
+ if(adaptive&&!graph)for(const facet of facets){
+  const source=ranked.find(s=>matchesFacet(s,facet)&&JSON.stringify(sourceContext(s)).length<=2200);
   if(source)required.add(source);
  }
  let reserved=[...required].reduce((sum,s)=>sum+JSON.stringify(sourceContext(s)).length,0);
@@ -82,7 +97,7 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  const sources=[],seen=new Set();let budget=sourceBudget;
  // Retrieval can classify one passage under several topics. Send the passage
  // once, keeping separate publications and scope qualifiers distinct.
- for(const s of shortDefinition?definitions:ranked){
+ for(const s of shortDefinition?definitions:adaptive&&!graph?[...required,...ranked]:ranked){
   const key=JSON.stringify([s.url,s.documentId,s.page,s.text,s.scopeTerms||[]]);
   if(seen.has(key))continue;
   const size=JSON.stringify(sourceContext(s)).length;if(size>budget-(required.has(s)?0:reserved))continue;
@@ -138,7 +153,7 @@ Return JSON matching the schema. Use one independently supported medical point p
  const nutritionRules=evidenceIntents(input.question).includes('nutrition')?
   ' When asked about food with a named condition, distinguish ordinary healthy-eating guidance from disease-specific evidence. A general nutrition page does not prove that a food or supplement treats or cures the condition, nor that avoiding particular foods is required. Do not invent condition-specific dietary restrictions or benefits; state the evidence gap when needed.':'';
  const summaryRules=sources.some(s=>s.summary===true)||deckEvidence.some(deck=>deck.passages.some(s=>s.summary===true))?' Sources marked summary:true are HealthBrowse-authored summaries of linked guidance. They are not verbatim publisher quotations or independently validated clinical guidance. Preserve that provenance and do not describe their wording as an exact quote from the linked publisher.':'';
- return {briefGeneral,...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
+ return {briefGeneral,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
 const summaryVerification='HealthBrowse-authored summary of linked guidance; not a publisher quotation or independent clinical validation.';
@@ -379,11 +394,12 @@ export function presentCited(raw,prepared,input,model){
  const gap=evidence.documentMode?'The attached documents do not provide enough information to answer this question.':insufficientClinicalContext;
  const citations=[...new Map(blocks.flatMap(b=>b.references).map(r=>[r.id,r])).values()];
  const withheldClaims=(raw.withheldClaims||0)+raw.answer.length-valid.length;
- const gaps=clinical&&withheldClaims?['The available passages did not establish all proposed conclusions. Only claims with verified support are included.']:[];
+ const gaps=(clinical||prepared.adaptive)&&withheldClaims?['The available passages did not establish all proposed conclusions. Only claims with verified support are included.']:[];
  if(raw.unverifiedConflict)gaps.push('A possible disagreement between sources could not be verified from two identified passages.');
+ if(prepared.adaptive)for(const facet of prepared.facets||[])if(!evidence.sources.some(source=>matchesFacet(source,facet)))gaps.push('No matching '+facet+' passage was selected. This is a retrieval limitation, not proof that medical evidence does not exist.');
  const direct={id:0,blocks,citations,gaps,checks:[],style:evidence.style,deck:input.deck||0,supported:generated,
   text:blocks.length?blocks.map(b=>b.text+' '+b.references.map(r=>'['+r.id+']').join(' ')).join('\n\n'):gap,
-  ...(generated?{generation:{model,mode:'generated',label:'AI explanation',checkedAt:new Date().toISOString()}}:{modelNotice:raw.conflicts?.length?'The retrieved sources disagree.':evidence.dailyPressure?'From the linked patient guidance.':blocks.length?insufficientClinicalContext+(citations.some(ref=>ref.summary===true)?' HealthBrowse-authored summary of linked guidance · shown for reference.':' Source excerpt · shown for reference.'):'Evidence gap · '+gap})};
+  ...(generated?{generation:{model,mode:'generated',label:'AI explanation',checkedAt:new Date().toISOString()}}:{modelNotice:raw.conflicts?.length?'The retrieved sources disagree.':evidence.dailyPressure?'From the linked patient guidance.':blocks.length?(prepared.adaptive?'AI synthesis was not verified. Relevant source material is shown below.':insufficientClinicalContext)+(citations.some(ref=>ref.summary===true)?' HealthBrowse-authored summary of linked guidance · shown for reference.':' Source excerpt · shown for reference.'):'Evidence gap · '+gap})};
  const answer=finishMedicalAnswer(direct,input,evidence,{fallback:!generated});
  return {status:'generated',protocol:'groq-cited-v1',documentMode:!!evidence.documentMode,answer:evidence.documentMode?{...answer,style:'Document review',modelNotice:answer.generation?undefined:answer.blocks.length?'Excerpt from the supplied document.':'The supplied passages do not establish an answer.'}:withAudienceDisclaimer(answer,normalizeReadingRole(input.role)),decks:evidence.dailyPressure?buddyOverviewDecks(input,evidence):raw[reviewedDecks]||prepared.overviewDecks||[],model,snapshot:evidence.snapshot,
   visual:evidence.visual||null,learningMode:!!evidence.learningMode,
