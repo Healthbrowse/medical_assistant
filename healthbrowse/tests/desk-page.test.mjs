@@ -17,20 +17,22 @@ function classList(initial=''){
  return {contains:key=>values.has(key),add:(...keys)=>keys.forEach(key=>values.add(key)),remove:(...keys)=>keys.forEach(key=>values.delete(key)),toggle(key,force){if(force??!values.has(key)){values.add(key);return true}values.delete(key);return false}};
 }
 function page({getSession=async()=>reply(signedIn),recovery=false,enterWorkspace=async()=>{},modelOption=async()=>null}={}){
+ let mutations;
  const nodes=new Map([...html.matchAll(/<([a-z]+)[^>]*\bid="([^"]+)"[^>]*>/g)].map(([tag,type,id])=>[id,{
   tagName:type,hidden:/\bhidden\b/.test(tag),inert:/\binert\b/.test(tag),disabled:/\bdisabled\b/.test(tag),open:false,isConnected:true,
   textContent:'',attributes:{},classList:classList(tag.match(/class="([^"]+)"/)?.[1]),
-  setAttribute(key,value){this.attributes[key]=value},focus(){this.focused=true},close(){this.open=false},showModal(){this.open=true},
+  setAttribute(key,value){this.attributes[key]=value},focus(){this.focused=true},close(){this.open=false},showModal(){this.open=true;queueMicrotask(()=>mutations?.())},
  }]));
  const timers=new Set(),listeners={},authListeners=[],redirects=[],data=new Map();
  if(recovery)data.set('hb-account-recovery','1');
  let calls=0,entries=0,apps=0,clears=0,reloads=0,activeNotices=0;
- const document={documentElement:{classList:classList('checking-session')},getElementById:id=>{assert.ok(nodes.has(id),id);return nodes.get(id)},querySelectorAll:selector=>selector==='dialog[open]'?[...nodes.values()].filter(n=>n.tagName==='dialog'&&n.open):[]};
+ const document={body:{},documentElement:{classList:classList('checking-session')},getElementById:id=>{assert.ok(nodes.has(id),id);return nodes.get(id)},querySelectorAll:selector=>selector==='dialog[open]'?[...nodes.values()].filter(n=>n.tagName==='dialog'&&n.open):[]};
  const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)};
  const client={auth:{getSession:()=>{calls++;return getSession(calls)},onAuthStateChange(fn){authListeners.push(fn)},signOut:async()=>({})}};
  const context={document,URL,AbortSignal,console,sessionStorage:storage,location:{href:'https://health.example/',replace:target=>redirects.push(target),reload:()=>reloads++},
   window:{addEventListener(type,listener){(listeners[type]??=[]).push(listener)}},
   getAuthClient:async()=>client,restoreDeskSession,authCallbackDestination,
+  MutationObserver:class{constructor(callback){mutations=callback}observe(){}},
   waitForAuth:operation=>waitForAuth(operation,{setTimer:fn=>{timers.add(fn);return fn},clearTimer:fn=>timers.delete(fn)}),
   publicConfig:{},accountRequest:async()=>({settings:{readingMode:'general'}}),clinicianModelOption:modelOption,
   startNotifications:()=>{activeNotices++;return ()=>activeNotices--},detachAlerts:async()=>{},
@@ -158,4 +160,14 @@ test('model readiness after sign-out cannot start the private application',async
  let finish;const current=page({modelOption:()=>new Promise(resolve=>{finish=resolve})});await flush();
  current.authListeners[0]('SIGNED_OUT',null);finish(null);await flush();
  assert.equal(current.apps,0);assert.equal(checking(current),true);assert.deepEqual(current.redirects,['/account.html']);
+});
+
+test('a late private dialog stays closed until cached account revalidation succeeds',async()=>{
+ let finish;const current=page({getSession:calls=>calls===1?reply(signedIn):new Promise(resolve=>{finish=resolve})});await flush();
+ current.dispatch('pagehide',{persisted:true});current.dispatch('pageshow',{persisted:true});await flush();
+ // Represents an attachment parser that finished after pagehide.
+ current.nodes.get('buddyDialog').showModal();await flush();
+ assert.equal(current.nodes.get('buddyDialog').open,false);assert.equal(checking(current),true);
+ finish(reply(signedIn));await flush();
+ assert.equal(current.nodes.get('buddyDialog').open,true);assert.equal(checking(current),false);
 });

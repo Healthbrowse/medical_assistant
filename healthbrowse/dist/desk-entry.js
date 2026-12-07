@@ -19,16 +19,19 @@ function showSessionStatus(failed=false){
  retry.hidden=!failed;retry.disabled=!failed;
  if(failed)retry.focus();
 }
+function pauseDialogs(){
+ // A cached page must not expose an old chat or a top-layer dialog before its
+ // current session has been checked. Reopen dialogs only for the same owner.
+ for(const dialog of document.querySelectorAll('dialog[open]')){
+  if(!leaving&&!pausedDialogs.includes(dialog))pausedDialogs.push(dialog);
+  dialog.close();
+ }
+}
 function pauseWorkspace(){
  document.documentElement.classList.add('checking-session');
  $('main').inert=true;$('deskSignOut').disabled=true;
  stopNotices();stopNotices=()=>{};
- // A cached page must not expose an old chat or a top-layer dialog before its
- // current session has been checked. Reopen dialogs only for the same owner.
- for(const dialog of document.querySelectorAll('dialog[open]')){
-  if(!pausedDialogs.includes(dialog))pausedDialogs.push(dialog);
-  dialog.close();
- }
+ pauseDialogs();
  showSessionStatus();
 }
 function resumeWorkspace(){
@@ -136,7 +139,7 @@ async function enterDesk({fresh=false}={}){
   owner=session.user.id;watchSession(client);
   if(!workspaceTask)workspaceTask=(async()=>{
    const {enterResearchWorkspace}=await import('./entry.js');
-   if(leaving||owner!==session.user.id)return;
+   if(leaving||owner!==session.user.id)throw new Error('Workspace navigation changed. Please try again.');
    await enterResearchWorkspace(client,session.user,{presentDialog:(dialog,visible)=>presentAgreement(session.user.id,dialog,visible)});
   })().catch(error=>{workspaceTask=null;throw error});
   await waitForAuth(workspaceTask);
@@ -150,6 +153,13 @@ async function enterDesk({fresh=false}={}){
  finally{if(run===generation)opening=false}
 }
 $('deskSessionRetry').onclick=()=>void enterDesk();
+// An already running attachment parser can also finish while a cached page is
+// masked. Mutation observers run before paint, preventing invisible top-layer
+// dialogs from trapping navigation or the Retry control.
+const dialogObserver=new MutationObserver(()=>{
+ if(document.documentElement.classList.contains('checking-session'))pauseDialogs();
+});
+dialogObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
 void enterDesk();
 window.addEventListener('pagehide',()=>{++generation;opening=false;pauseWorkspace()});
 window.addEventListener('pageshow',event=>{if(event.persisted){leaving=false;void enterDesk({fresh:true})}});
