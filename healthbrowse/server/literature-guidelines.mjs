@@ -3,12 +3,24 @@ import {assessBuddySafety,hasUnsafeBuddyOutput} from '../dist/buddy-policy.js';
 
 const nationalGuidanceHosts=new Set(['www.cdc.gov','www.cancer.gov','www.nhlbi.nih.gov','www.niddk.nih.gov','www.who.int','www.nice.org.uk','www.icmr.gov.in']);
 const academicHost='www.hopkinsmedicine.org';
-export const guidelineHosts=new Set([...nationalGuidanceHosts,'medlineplus.gov',academicHost]);
+const nutritionHost='www.nhs.uk';
+export const guidelineHosts=new Set([...nationalGuidanceHosts,'medlineplus.gov',academicHost,nutritionHost]);
 // Use the clinical Health Library on this host. Other catalog links point
 // to fellowship or course listings and are ineligible as clinical evidence.
 const academicReferences=[
  {topic:'Pituitary gland',title:'Pituitary Gland',url:'https://www.hopkinsmedicine.org/health/conditions-and-diseases/the-pituitary-gland'},
  {topic:'Dengue',title:'Dengue Fever',url:'https://www.hopkinsmedicine.org/health/conditions-and-diseases/dengue-fever'}
+];
+// These are independently verified starting URLs, not copied medical advice.
+// An unrelated condition must never receive a condition-specific reference.
+const institutionalReferences=[
+ {topic:'Scabies',title:'Treatment of Scabies',url:'https://www.cdc.gov/scabies/treatment/',facet:'treatment'},
+ {topic:'Scabies',title:'Clinical Care of Scabies',url:'https://www.cdc.gov/scabies/hcp/clinical-care/',facet:'treatment'},
+ {topic:'Scabies',title:'Preventing Scabies',url:'https://www.cdc.gov/scabies/prevention/',facet:'prevention'},
+ {topic:'Nutrition',title:'Nutrition',url:'https://medlineplus.gov/nutrition.html',facet:'nutrition',general:true},
+ {topic:'Healthy diet',title:'Healthy diet',url:'https://www.who.int/news-room/fact-sheets/detail/healthy-diet',facet:'nutrition',general:true},
+ {topic:'Vegetarian diet',title:'The vegetarian diet',url:'https://www.nhs.uk/live-well/eat-well/how-to-eat-a-balanced-diet/the-vegetarian-diet/',facet:'nutrition',general:true},
+ {topic:'Physical activity',title:'Physical activity',url:'https://www.who.int/news-room/fact-sheets/detail/physical-activity',facet:'wellness',general:true}
 ];
 const stop=new Set('the with and for about health clinical guidance guideline guidelines from treatment symptoms prevention tests diagnosis effects studies review national institute information screening basics centers control disease prevention cdc nih nci'.split(' '));
 const norm=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -32,6 +44,7 @@ function approvedURL(value){
   const url=new URL(value);
   if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.pathname==='/'||!guidelineHosts.has(url.hostname))return null;
   if(url.hostname===academicHost&&!url.pathname.startsWith('/health/conditions-and-diseases/'))return null;
+  if(url.hostname===nutritionHost&&!url.pathname.startsWith('/live-well/eat-well/'))return null;
   if(/\.(?:pdf|pptx?|zip|jpe?g|png)$/i.test(url.pathname))return null;
   url.hash='';
   return url.href;
@@ -44,29 +57,57 @@ function mentions(text,label){
  const needle=norm(label);
  return needle.length>=3 && words(needle).length && (' '+norm(text)+' ').includes(' '+needle+' ');
 }
-function candidates(terms,assets){
- const {topics,grounded}=assetIndex(assets),selected=new Map(),query=new Set(words(terms));
- const relevance=title=>[...new Set(words(title))].filter(w=>query.has(w)).length;
+function sourceFacet(record){
+ const description=(record.title||'')+' '+(record.category||'');
+ if(record.facet)return record.facet;
+ if(/\b(treatments?|therapies|therap[yies]|clinical care|medicines?|medications?)\b/i.test(description))return 'treatment';
+ if(/\b(nutrition|diet(?:ary)?|foods?|healthy eating|vegetarian)\b/i.test(description))return 'nutrition';
+ if(/\b(prevent(?:ion|ing)?|risk factors)\b/i.test(description))return 'prevention';
+ if(/\b(symptoms?|signs)\b/i.test(description))return 'symptoms';
+ return 'general';
+}
+function candidates(terms,assets,{subject='',intents=[]}={}){
+ const {topics,grounded}=assetIndex(assets),selected=new Map();
+ const focus=String(subject||'').trim(),requested=new Set(intents);
+ const query=new Set(words(terms+' '+focus));
+ const relevant=title=>[...new Set(words(title))].filter(w=>query.has(w)).length;
+ const subjectMatch=record=>[terms,focus].some(query=>query&&mentions(query,record.topic||record.focus));
+ const facetMatch=record=>requested.has(sourceFacet(record))||
+  requested.has('wellness')&&sourceFacet(record)==='nutrition';
  function add(record,score){
   const url=approvedURL(record.url);if(!url||!record.title)return;
-  const entry={...record,url,national:nationalGuideline(url,record.title),score:score+relevance(record.title)};
+  const matched=facetMatch(record);
+  const entry={...record,url,national:nationalGuideline(url,record.title),
+   facet:sourceFacet(record),facetMatch:matched,score:score+relevant(record.title)+(matched?16:0)};
   if(!selected.has(url)||selected.get(url).score<entry.score)selected.set(url,entry);
  }
- for(const row of [...grounded,...academicReferences]){
-  if(mentions(terms,row.focus||row.topic))add(row,4);
+ for(const row of [...grounded,...academicReferences,...institutionalReferences]){
+  if(row.general){
+   if(!(requested.has('nutrition')||requested.has('wellness')))continue;
+  }else if(!subjectMatch(row))continue;
+  add(row,4);
  }
  for(const topic of topics){
-  const labels=[topic.title,...(topic.aliases||[]),...(topic.mesh||[]).map(m=>m.label)].filter(x=>mentions(terms,x));
+  const labels=[topic.title,...(topic.aliases||[]),...(topic.mesh||[]).map(m=>m.label)]
+   .filter(x=>mentions(terms,x)||(focus&&mentions(focus,x)));
   if(!labels.length)continue;
   const specificity=Math.max(...labels.map(x=>words(x).length));
   add({...topic,topic:topic.title},2+specificity);
-  for(const link of Object.values(topic.links||{}).flat()){
-   if(!link?.url||(!relevance(link.title)&&!labels.some(x=>mentions(link.title,x))))continue;
+  // referenceLinks preserves all approved publisher links. The old links
+  // dictionary still serves the UI, but is no longer the sole retrieval index.
+  const links=[...Object.values(topic.links||{}).flat(),...(topic.referenceLinks||[])];
+  for(const link of links){
+   if(!link?.url||!link.title)continue;
+   if(!relevant(link.title)&&!labels.some(x=>mentions(link.title,x))&&!facetMatch(link))continue;
    add({...link,topic:topic.title},2+specificity);
   }
  }
- return [...selected.values()].sort((a,b)=>Number(b.national)-Number(a.national)||b.score-a.score).slice(0,2);
+ // First reserve topical intent coverage, not a collection of near-duplicate
+ // overview pages. This is a relevance decision, not clinical evidence grading.
+ return [...selected.values()].sort((a,b)=>Number(b.facetMatch)-Number(a.facetMatch)||
+  Number(b.national)-Number(a.national)||b.score-a.score).slice(0,4);
 }
+
 function decode(text){
  const codes={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'–',mdash:'—',ge:'≥',le:'≤',times:'×',plusmn:'±',percnt:'%'};
  return String(text).replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/gi,(m,v)=>{
@@ -98,9 +139,9 @@ function verifiedPage(html,record,terms){
  if(!title||title.length>350||(!mentions(title,record.topic||record.focus)&&(!expected.length||matching < Math.ceil(expected.length*0.65)))||/page not found|access denied|page unavailable|just a moment/i.test(title))return null;
  const known=norm(record.topic||record.focus),termWords=new Set(words(terms)),findings=[];
  let section=title;
- for(const match of region.matchAll(/<(h[1-6]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
+ for(const match of region.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
   const value=plain(match[2]);
-  if(match[1].toLowerCase()!=='p'){section=value||title;continue}
+  if(/^h[1-6]$/i.test(match[1])){section=value||title;continue}
   if(value.length<35||value.length>1100||boilerplate.test(value)||!/[.!?]$/.test(value)||assessSafety(value).action!=='allow'||hasUnsafeInstructions(value)||hasUnsafeBuddyOutput(value)||assessBuddySafety(match[2]).action!=='allow'||assessBuddySafety(value).action!=='allow')continue;
   if(!clinicalSection.test(section)&&!words(value).some(w=>termWords.has(w))&&!mentions(value,known))continue;
   const contentWords=words(section+' '+value);
@@ -118,8 +159,8 @@ function verifiedPage(html,record,terms){
   extracted_findings:findings.sort((a,b)=>b.score-a.score).slice(0,3).map(({score,...finding})=>finding)};
 }
 
-export async function guidelineEvidence({terms,assets,request}){
- const pages=candidates(terms,assets),sources=[],gaps=[],searches=[];
+export async function guidelineEvidence({terms,assets,request,subject='',intents=[]}){
+ const pages=candidates(terms,assets,{subject,intents}),sources=[],gaps=[],searches=[];
  for(const record of pages){
   searches.push(record.url);
   try{
