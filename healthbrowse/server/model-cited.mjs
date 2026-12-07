@@ -292,16 +292,18 @@ const excerptIntents=[
 ];
 const framing=/\b(?:which|in|by|did|most|may|happens?|happen|options?|possible|available|evidence|clinical|research|studies|study|show|found|reported|regarding|about|normal|effect|effects?|risk|possible|symptoms?|signs?|caus\w*|what|medical|role|functions?|mechanisms?|therapy|therapies|management|treat\w*|diagnos\w*|tests?|screen\w*|trials?|outcomes?|endpoints?|results?|guidelines?|recommended|recommendations?|primary|secondary|compared|versus|placebo-controlled)\b/gi;
 function fallbackExcerpts(evidence,input,clinical){
- const question=input.question;
+ const question=input.question,requested=evidenceIntents(question);
  const intents=excerptIntents.filter(([ask])=>ask.test(question));
  const definition=!evidence.documentMode&&!intents.length&&definitionSubject(question,input.topic);
  const terms=conceptWords(retrievalTerms(question).replace(framing,' '));
  const topic=conceptWords(String(input.topic||'').replace(framing,' '));
- const anchors=terms.length?terms:topic;
+ const anchors=(requested.includes('nutrition')||requested.includes('wellness'))&&topic.length?topic:terms.length?terms:topic;
  const docOverview=/\b(?:summari[sz]e|overview|what (?:is|are) (?:in|these)|key (?:points|findings))\b/i.test(question);
- // Never construct a medication protocol from one unreviewed excerpt.
+ // Do not synthesize individual medication protocols from unreviewed excerpts.
  if(!evidence.documentMode&&/\b(?:dos(?:e|age|ing)|interactions?|off[- ]label|contraindications?|prescri\w*)\b/i.test(question))return [];
  const asksGuidance=/\b(?:guidelines?|recommended|recommendations?)\b/i.test(question);
+ const nutritionReference=source=>/\b(?:nutrition|diet|vegetarian|healthy eating|foods?)\b/i.test((source.title||'')+' '+(source.heading||''));
+ const wellnessReference=source=>nutritionReference(source)||/\b(?:wellness|physical activity|exercise|healthy living)\b/i.test((source.title||'')+' '+(source.heading||''));
  const ranked=[];
  for(const source of evidence.sources){
   if(containsReasoningTag(source.text))continue;
@@ -312,31 +314,39 @@ function fallbackExcerpts(evidence,input,clinical){
   }else if(definition){
    score=definitionScore(source,question,input.topic);if(!score)continue;
   }else{
-   if(!anchors.length||(!intents.length&&!docOverview))continue;
+   const independent=requested.includes('nutrition')&&nutritionReference(source)||
+    requested.includes('wellness')&&wellnessReference(source);
+   if(!anchors.length||(!intents.length&&!docOverview&&!requested.length))continue;
    const title=(source.title||'')+' '+(source.focus||'');
    const corpus=new Set(conceptWords(title+' '+source.text));
-   if(!anchors.every(t=>corpus.has(t)))continue;
-   // Study design can be established from indexed metadata. Findings and
-   // mechanisms must be present in the passage, not just an article title.
-   if(intents.some(([,need])=>!need.test(source.text+' '+(source.publicationTypes||[]).join(' '))))continue;
+   if(!independent&&!anchors.every(t=>corpus.has(t)))continue;
+   const target=(source.text||'')+' '+(source.publicationTypes||[]).join(' ');
+   // A compound question needs evidence for each topic independently, not a
+   // single paragraph claiming to cover both treatment and nutrition.
+   if(intents.length&&!intents.some(([,need])=>need.test(target)))continue;
    if(asksGuidance&&!/guideline|recommendation statement/i.test((source.publicationTypes||[]).join(' ')+' '+(source.sourceType||'').replace(/not a clinical guideline/gi,'')))continue;
-   if(!intents.length&&!anchors.every(t=>conceptWords(source.text).includes(t)))continue;
-   score=anchors.filter(t=>conceptWords(source.text).includes(t)).length;
+   if(!intents.length&&!requested.length&&!anchors.every(t=>conceptWords(source.text).includes(t)))continue;
+   score=anchors.filter(t=>conceptWords(source.text).includes(t)).length+(independent?2:0);
   }
   ranked.push({source,score});
  }
- const limit=input.mode==='chat'&&!evidence.documentMode?3:1;
- const blocks=[];
- for(const {source} of ranked.sort((a,b)=>b.score-a.score)){
+ const limit=evidence.documentMode?input.mode==='chat'?3:1:
+  input.mode==='chat'?4:requested.some(x=>['treatment','nutrition','wellness'].includes(x))?3:1;
+ const ordered=ranked.sort((a,b)=>b.score-a.score),chosen=[];
+ const add=row=>{if(!row||chosen.some(x=>x.source.text.includes(row.source.text)||row.source.text.includes(x.source.text)))return;
+  chosen.push(row);};
+ if(requested.includes('nutrition'))add(ordered.find(row=>nutritionReference(row.source)));
+ if(requested.includes('wellness'))add(ordered.find(row=>wellnessReference(row.source)));
+ if(requested.includes('treatment'))add(ordered.find(row=>/\b(treat|therap|clinical care|scabicide|permethrin)\w*/i.test((row.source.title||'')+' '+(row.source.heading||'')+' '+row.source.text)));
+ for(const row of ordered){if(chosen.length>=limit)break;add(row)}
+ return chosen.slice(0,limit).map(({source})=>{
   const text=definition?definitionExcerpt(source,question,input.topic):source.text;
-  if(blocks.some(block=>block.text.includes(text)||text.includes(block.text)))continue;
   const ref=citationReference(source,text);
-  blocks.push({...clinical&&{section:'evidence'},title:source.summary===true?'From the linked guidance summary':'From the source',text,citation:ref,
-   references:[ref],verification:source.summary===true?summaryVerification:'Exact retrieved excerpt.'});
-  if(blocks.length===limit)break;
- }
- return blocks;
+  return {...clinical&&{section:'evidence'},title:source.summary===true?'From the linked guidance summary':'From the source',text,citation:ref,
+   references:[ref],verification:source.summary===true?summaryVerification:'Exact retrieved excerpt.'};
+ });
 }
+
 export function presentCited(raw,prepared,input,model){
  if(!Array.isArray(raw?.answer))throw Error('Invalid response structure');
  const evidence=prepared.evidence,map=new Map(evidence.sources.map(s=>[s.id,s]));
