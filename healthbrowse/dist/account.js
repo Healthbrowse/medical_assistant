@@ -243,7 +243,7 @@ function showRestoration(error){
   restoring=true;
   document.body.classList.remove('auth-entry');
   document.body.classList.add('account-loading');
-  settingsUI.activate(false);show('authPanel',false);show('accountLoading',true);
+  settingsUI.activate(false);show('authPanel',false);show('accountLoading',!error);
   $('accountSignOut').disabled=true;
   $('pageTitle').textContent='Account settings';
   document.title='Account settings · HealthBrowse AI';
@@ -297,8 +297,9 @@ function subscribeToAuth(){
 async function restoreAccount(){
   if(restorePending)return;
   const run=++restoreRun;
-  restorePending=true;clearAccountView();showRestoration();
+  restorePending=true;
   try{
+    clearAccountView();showRestoration();
     // The deadline limits the visible wait, not the SDK operation. Retry waits
     // on the same pending restore; a late success can still open the account.
     const completion=restoreSession().then(restored=>{
