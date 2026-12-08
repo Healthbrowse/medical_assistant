@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Account settings · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Account settings · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script defer src="account-bootstrap-guard.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
 <body class="account-loading">
 <header class="site-header">
   <a class="nav-brand" href="/" aria-label="HealthBrowse AI home">
@@ -46,9 +46,10 @@
   </nav>
 </header>
 <main><p class="label">MEDICAL RESEARCH DESK</p><h1 id="pageTitle">Account settings</h1><p id="intro" class="muted">Your profile, preferences and research. All in one place.</p>
-<section id="accountStartupNotice" class="account-startup-notice" aria-label="Account connection" hidden>
-  <p id="accountStartupStatus" role="status"></p><button type="button" id="authRetry" hidden>Try again</button>
+<section id="accountStartupNotice" class="account-startup-notice" aria-label="Account connection">
+  <p id="accountStartupStatus" role="status">Connecting to your account. If the sign-in screen does not appear, reload the page.</p><button type="button" id="authRetry" hidden>Try again</button><a id="authReload" href="/account.html">Reload page</a>
 </section>
+<noscript><p class="message">Sign-in requires JavaScript. Enable JavaScript for HealthBrowse and reload the page.</p></noscript>
 <div id="accountLoading" aria-busy="true" aria-label="Loading account">
   <aside class="settings-sidebar"><p class="label">ACCOUNT SETTINGS</p><nav aria-label="Account sections">
     <a href="#profile">Profile</a><a href="#security">Security &amp; authentication</a><a href="#notifications">Notifications</a><a href="#settings">Preferences</a><a href="#privacy">Data &amp; privacy</a><a href="#chats">Chat history</a><a href="#saved">Saved research</a><a href="#help">Help center</a>
