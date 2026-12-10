@@ -115,7 +115,21 @@ export function setupCopilot(browserContext,actions={}){
   const notice=document.querySelector('.buddy-pinned-notice');if(notice)notice.hidden=!medical;
   $('ask').querySelector('label').textContent='Ask a follow-up question';$('copilot').querySelector('.eyebrow').textContent='HEALTHBROWSE';
   $('thread').replaceChildren();
+  // Display progress immediately after submit, even before the first answer turn
+  // exists (during validation, source lookup or model initialization).
+  if(busy&&!history.length){
+   const pending=node('div','Fetching medical evidence and generating your answer…');
+   pending.className='hb-answer-progress';pending.setAttribute('role','status');pending.setAttribute('aria-live','polite');
+   $('thread').append(pending);
+  }
   for(const t of history){const turn=node('div','');turn.className='turn';const question=node('p',t.question);question.className='buddy-user-message';question.setAttribute('aria-label','You');const response=node('div','');response.className='buddy-response';const author=node('span','Buddy');author.className='buddy-message-author';response.append(author);turn.append(question,response);
+   // Never display a provisional answer before the outstanding request completes.
+   // Keep the question visible, then show one accessible progress indicator.
+   if(busy&&t===history.at(-1)){
+    const pending=node('div','Fetching medical evidence and generating your answer…');
+    pending.className='hb-answer-progress';pending.setAttribute('role','status');pending.setAttribute('aria-live','polite');
+    response.append(pending);$('thread').append(turn);continue;
+   }
    const renderTurn=t.clinicalSynthesis?renderClinicalSynthesis:renderAnswer;
    if(readingProfile(c.role).index===1&&(t.clinicalSynthesis||t.buddyDecks)&&(!busy||t!==history.at(-1))){
     renderClinicalFeedback(response,t);
