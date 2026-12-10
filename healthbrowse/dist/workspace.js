@@ -369,7 +369,12 @@ export function setupCopilot(browserContext,actions={}){
   }
   busy=true;pendingTurn=null;sync();let failed=false;const scope=identity;
   let run;
-  try{const response=respond(q,fromSuggestion,guidedDeck);run=sequence;await response}catch{failed=true}
+  try{
+   // Let the progress icon paint before even synchronous local responses.
+   if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(resolve));
+   if(!busy||scope!==identity)return;
+   const response=respond(q,fromSuggestion,guidedDeck);run=sequence;await response
+  }catch{failed=true}
   finally{if(scope===identity&&run===sequence){busy=false;pendingTurn=null;sync();if(failed&&!modelRequest?.signal.aborted){const error=node('p','Additional evidence could not be loaded. The cited response remains available.');error.setAttribute('role','status');$('thread').append(error)}$('thread').lastElementChild?.scrollIntoView({block:'nearest'})}}
  }
  deckNames.forEach((name,i)=>$('deckSelect').append(new Option((i+1)+' · '+name,String(i+1))));
