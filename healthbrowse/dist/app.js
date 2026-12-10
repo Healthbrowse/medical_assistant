@@ -419,7 +419,12 @@ async function search(input,chosenTopic,confirmed=false){
   const sequence=++searchSequence;
   browserProgress.hidden=false;
   $('searchSubmit').textContent='Searching…';$('find').setAttribute('aria-busy','true');$('notice').textContent='Looking for a sourced answer…';
-  try{await performSearch(query,chosenTopic,confirmed,clearSubmitted)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
+  try{
+    // Give web and mobile a paint opportunity before retrieval or synthesis.
+    if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(sequence!==searchSequence)return;
+    await performSearch(query,chosenTopic,confirmed,clearSubmitted)
+  }catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
   finally{if(sequence===searchSequence){if(synthesis?.status!=='loading')browserProgress.hidden=true;$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
 }
 async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
