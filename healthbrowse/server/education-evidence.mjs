@@ -36,7 +36,7 @@ export function educationEvidence(assets,input){
   const score=Number(lead)*18+Number(definition)*24+wanted.filter(w=>textTerms.has(w)).length*5+count*3+wanted.filter(t=>tokens(heading).map(stem).includes(t)).length*5+(text.includes(query)?12:0);
   return {...row,score};
  }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,10);
- return matches.flatMap(({module:m,paragraph:p})=>sourcePassages(p.text,{title:m.title+' · '+(p.heading?p.heading+' · ':'')+'OpenStax Anatomy and Physiology 2e',heading:p.heading,url:'https://openstax.org/details/books/anatomy-and-physiology-2e',
+ return matches.flatMap(({module:m,paragraph:p})=>sourcePassages(p.text,{title:m.title+' · '+(p.heading?p.heading+' · ':'')+'OpenStax Anatomy and Physiology 2e',heading:p.heading,url:m.url,
   date:'Source snapshot 11 March 2026; collected '+index.data.collectedAt,sourceType:'foundational medical education · textbook, not a clinical guideline',license:index.data.license,licenseUrl:index.data.licenseUrl,attribution:index.data.attribution,sourceParagraph:p.id,sourceRevision:revision}));
 }
 export function addEducation(evidence,sources,input={}){
