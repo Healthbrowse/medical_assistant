@@ -48,7 +48,7 @@ export function setupCopilot(browserContext,actions={}){
   return attachments.length?{...browser,attachments,attachmentVersion:attachmentKey()}:browser;
  }
  let sequence=0,active=1,history=[],identity='',publicTurns=[],busy=false,modelRequest=null,privateConversation=false,conversationTopic='',learningTopic='',generalConversation=null;
- let pendingClinical=null,clinicalCase='',clinicianPreferences={};
+ let pendingTurn=null,pendingClinical=null,clinicalCase='',clinicianPreferences={};
  const deckViews=new WeakMap();
  const collapsedInvitations=new WeakSet();
  document.addEventListener('healthbrowse-session-cleared',()=>{sequence++;modelRequest?.abort();busy=false;pendingClinical=null;clinicalCase='';clinicianPreferences={}});
@@ -117,7 +117,7 @@ export function setupCopilot(browserContext,actions={}){
   $('thread').replaceChildren();
   // Display progress immediately after submit, even before the first answer turn
   // exists (during validation, source lookup or model initialization).
-  if(busy&&!history.length){
+  if(busy&&!pendingTurn){
    const pending=node('div','Fetching medical evidence and generating your answer…');
    pending.className='hb-answer-progress';pending.setAttribute('role','status');pending.setAttribute('aria-live','polite');
    $('thread').append(pending);
@@ -125,7 +125,7 @@ export function setupCopilot(browserContext,actions={}){
   for(const t of history){const turn=node('div','');turn.className='turn';const question=node('p',t.question);question.className='buddy-user-message';question.setAttribute('aria-label','You');const response=node('div','');response.className='buddy-response';const author=node('span','Buddy');author.className='buddy-message-author';response.append(author);turn.append(question,response);
    // Never display a provisional answer before the outstanding request completes.
    // Keep the question visible, then show one accessible progress indicator.
-   if(busy&&t===history.at(-1)){
+   if(busy&&t===pendingTurn){
     const pending=node('div','Fetching medical evidence and generating your answer…');
     pending.className='hb-answer-progress';pending.setAttribute('role','status');pending.setAttribute('aria-live','polite');
     response.append(pending);$('thread').append(turn);continue;
@@ -264,7 +264,7 @@ export function setupCopilot(browserContext,actions={}){
   // can enrich this same turn without holding the conversation blank.
   const turn={...answer,...(careDecks?{pressureRoutine:true}:{}),frameworkVersion,topic:c.topic,question:status==='ok'?(clinicalTurn?enteredQuestion:q):'Input withheld',overview:report||isOverviewQuestion(c,q)};
   if(status==='ok'){active=answer.deck||active;if(!help&&!audit&&!general&&!fileMode)turn.modelNotice=researchActive?researchWaitNotice(!!buddyModel):'Checking for additional evidence. You can read the cited response below.'}
-  history=[...history.slice(-9),turn];if(fromSuggestion&&saveable)publicTurns=[...publicTurns.slice(-9),turn];
+  history=[...history.slice(-9),turn];pendingTurn=turn;if(fromSuggestion&&saveable)publicTurns=[...publicTurns.slice(-9),turn];
   sync();$('thread').lastElementChild?.scrollIntoView({block:'nearest'});
   let catalogAnswer = !!symptomRepeat || !!careDecks && (guidedDeck>0 || intent.explicit);
   if(catalogAnswer)delete turn.modelNotice;
@@ -367,10 +367,10 @@ export function setupCopilot(browserContext,actions={}){
    }
    return;
   }
-  busy=true;sync();let failed=false;const scope=identity;
+  busy=true;pendingTurn=null;sync();let failed=false;const scope=identity;
   let run;
   try{const response=respond(q,fromSuggestion,guidedDeck);run=sequence;await response}catch{failed=true}
-  finally{if(scope===identity&&run===sequence){busy=false;sync();if(failed&&!modelRequest?.signal.aborted){const error=node('p','Additional evidence could not be loaded. The cited response remains available.');error.setAttribute('role','status');$('thread').append(error)}$('thread').lastElementChild?.scrollIntoView({block:'nearest'})}}
+  finally{if(scope===identity&&run===sequence){busy=false;pendingTurn=null;sync();if(failed&&!modelRequest?.signal.aborted){const error=node('p','Additional evidence could not be loaded. The cited response remains available.');error.setAttribute('role','status');$('thread').append(error)}$('thread').lastElementChild?.scrollIntoView({block:'nearest'})}}
  }
  deckNames.forEach((name,i)=>$('deckSelect').append(new Option((i+1)+' · '+name,String(i+1))));
  $('deckSelect').onchange=()=>{active=Number($('deckSelect').value);sync()};
