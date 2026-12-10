@@ -37,3 +37,11 @@
 .evidence-assessment>summary{cursor:pointer;min-height:44px;box-sizing:border-box;padding:.7rem .85rem;font-weight:600;color:var(--link)}
 .evidence-assessment>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:.65rem}
 .evidence-assessment-body{padding:0 .85rem .8rem;line-height:1.6}.evidence-assessment-body p{margin:.6rem 0}.evidence-assessment-body small{display:block;margin-top:.8rem;color:var(--dim)}
+
+/* An actual, indeterminate loading indicator; no invented percentages. */
+.hb-answer-progress{position:relative;overflow:hidden;margin:8px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:.9rem}
+.hb-answer-progress[hidden]{display:none!important}
+.hb-answer-progress::after{content:'';display:block;height:4px;margin-top:8px;border-radius:4px;background:linear-gradient(90deg,transparent,var(--link,#368c74),transparent);background-size:45% 100%;background-repeat:no-repeat;animation:hb-answer-sweep 1.7s ease-in-out infinite}
+@keyframes hb-answer-sweep{0%{background-position:-50% 0}100%{background-position:150% 0}}
+@media(prefers-reduced-motion:reduce){.hb-answer-progress::after{animation:none;background:var(--link,#368c74)}}
+@media(max-width:640px){.hb-answer-progress{margin-inline:0;padding:9px 10px;font-size:.85rem}}
