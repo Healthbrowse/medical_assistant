@@ -47,10 +47,7 @@ const progressNotice=(parent,message)=>{
   parent?.insertAdjacentElement('afterend',node);return node;
 };
 const browserProgress=progressNotice($('notice'),'Fetching medical evidence and preparing your answer…');
-const buddyProgress=progressNotice($('copilotHint'),'Buddy is checking evidence and generating your response…');
-document.addEventListener('healthbrowse-chat-updated',event=>{
-  buddyProgress.hidden=!event.detail?.busy;
-});
+// Buddy renders its own progress in the chat thread before the answer.
 
 function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
 function button(text,fn,cls='act'){let b=el('button',text,cls);b.onclick=fn;return b}
