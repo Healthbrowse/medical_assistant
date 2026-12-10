@@ -8,7 +8,7 @@ export function createResearchAgreementCache({issuer,userId,persistent,tab,versi
   const url=new URL(issuer);
   if(typeof userId==='string'&&userId.length>0&&userId.length<=128&&
      ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&
-     !url.search&&!url.hash&&url.pathname==='/')
+     !url.search&&!url.hash)
    key='hb-desk-agreement:'+JSON.stringify([url.origin,userId,version]);
  }catch{}
  const stores=[...new Set([persistent,tab].filter(Boolean))];

@@ -40,6 +40,15 @@ import {medlineIndex} from './medline.js';
 import {renderCare} from './care.js';
 import {searchEvidence,findFigures} from './catalog-research.js';
 const $=id=>document.getElementById(id);
+// Shared responsive progress UI; reflects real request state, never a made-up percentage.
+const progressNotice=(parent,message)=>{
+  const node=document.createElement('div');node.className='hb-answer-progress';node.setAttribute('role','status');
+  node.setAttribute('aria-live','polite');node.textContent=message;node.hidden=true;
+  parent?.insertAdjacentElement('afterend',node);return node;
+};
+const browserProgress=progressNotice($('notice'),'Fetching medical evidence and preparing your answer…');
+// Buddy renders its own progress in the chat thread before the answer.
+
 function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
 function button(text,fn,cls='act'){let b=el('button',text,cls);b.onclick=fn;return b}
 const roles=readingRoles;
@@ -127,12 +136,12 @@ function openBrowserModels(event){
 }
 function refreshSynthesis(context){
  const key=synthesisKey(context);if(!context||!aiRequested||synthesis?.key===key)return;
- synthesisController?.abort();const controller=new AbortController();synthesisController=controller;synthesis={key,status:'loading'};
+ synthesisController?.abort();const controller=new AbortController();synthesisController=controller;synthesis={key,status:'loading'};browserProgress.hidden=false;
  const pending=requestSynthesis(context,context.query||context.topic,{signal:controller.signal});
  void pending.then(result=>{
   if(controller!==synthesisController||key!==synthesisKey(currentContext()))return;
-  synthesis={key,...result};$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
- }).catch(()=>{});
+  synthesis={key,...result};browserProgress.hidden=true;$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
+ }).catch(()=>{if(controller===synthesisController)browserProgress.hidden=true});
 }
 function currentContext(){
   const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,evidenceGraph:publicConfig?.evidenceGraph===true,
@@ -408,9 +417,15 @@ async function search(input,chosenTopic,confirmed=false){
   }
   if(synthesis?.key===synthesisKey(currentContext())&&prepareQuery(query).query===activeQuery&&(synthesis.status==='loading'||synthesis.retryAt>Date.now()))return;
   const sequence=++searchSequence;
+  browserProgress.hidden=false;
   $('searchSubmit').textContent='Searching…';$('find').setAttribute('aria-busy','true');$('notice').textContent='Looking for a sourced answer…';
-  try{await performSearch(query,chosenTopic,confirmed,clearSubmitted)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
-  finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
+  try{
+    // Give web and mobile a paint opportunity before retrieval or synthesis.
+    if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(sequence!==searchSequence)return;
+    await performSearch(query,chosenTopic,confirmed,clearSubmitted)
+  }catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
+  finally{if(sequence===searchSequence){if(synthesis?.status!=='loading')browserProgress.hidden=true;$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
 }
 async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   // A publication lookup can time out while the same browser answer stays on screen.

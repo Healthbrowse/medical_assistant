@@ -7,7 +7,7 @@ import {renderEvidenceAssessment} from './evidence-assessment-view.js';
 const element=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text||'',className:cls||''});
 function sourceLink(cite,label){
  if(isDocumentReference(cite)){const b=element('button',label,'document-citation');b.type='button';b.onclick=()=>document.dispatchEvent(new CustomEvent('healthbrowse-document-source',{detail:cite}));return b}
- try{const url=new URL(cite.url);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return null;const a=element('a',label+' ↗');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
+ try{const url=new URL(cite.url);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return null;const a=element('a',label+' ↗');a.href=(url.hostname==='github.com'&&/^\/openstax\/osbooks-anatomy-physiology\/blob\/[a-f0-9]{40}\/modules\/m[0-9]+\/index\.cnxml$/.test(url.pathname))?'https://openstax.org/details/books/anatomy-and-physiology-2e':url.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
 }
 export function renderAnswer(parent,answer={},renderCheck,onRetry){
  const guidance=(text,refs,cls)=>{const p=element('p',text,cls);for(const ref of refs||[]){const link=sourceLink(ref,'['+(ref.id||'CDC')+']');if(link){link.setAttribute('aria-label','Source: '+ref.title);const span=element('span','','inline-citations');span.append(link);p.append(span)}}return p};
