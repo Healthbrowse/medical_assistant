@@ -34,6 +34,7 @@ import {groundedEvidence,prepareGrounded,decodeGrounded,groundedReview,groundedR
 import {addSymptomEvidence,rankSymptomEvidence,presentSymptomResult} from './symptom-pilot.mjs';
 import {graphRetrievalEnabled} from './evidence-graph.mjs';
 import {symptomGuidance} from '../dist/symptom-guidance.js';
+import {medbrowseBriefEnabled,prepareMedbrowseBrief,isMedbrowseBriefProtocol,requestMedbrowseBrief,decodeMedbrowseBrief} from './medbrowse-brief-pilot.mjs';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(body,status=200)=>Response.json(body,{status,headers:{...headers,...(body.retryAfterSeconds!==undefined?{'Retry-After':String(body.retryAfterSeconds)}:{})}});
 class Failure extends Error{constructor(status,code,message,retryAfterSeconds){super(message);this.status=status;this.code=code;this.retryAfterSeconds=retryAfterSeconds}}
@@ -93,6 +94,11 @@ async function completionBody(response){
 }
 async function requestCompletion(config,messages,signal,maxTokens,schema,validateBackup){
  if(config.protocol===openBioProtocol)return completeOpenBio(config,messages,schema,signal);
+ if(isMedbrowseBriefProtocol(config.protocol)){
+  const response=await requestMedbrowseBrief(config,messages,signal,maxTokens,schema);
+  if(!response.ok)return {response};
+  return {response,value:decodeMedbrowseBrief(config,await completionBody(response),schema)};
+ }
  if(config.protocol===sarvamProtocol){
   try{
    const result=await completeSarvam({apiKey:config.key,model:config.model,messages,schema,maxTokens,reasoningEffort:'none',signal});
@@ -343,6 +349,11 @@ export async function modelAPI(request,env,assets){
    };
    phase='preparation';
    const prepared=prepareCited(b,evidence,{briefGeneral});
+   // Opt-in public direct-answer pilot; the normal deck, model-selection,
+   // retrieval and protected clinical/document paths remain unchanged.
+   const medbrowse=!research&&!userSelected&&!documentMode&&medbrowseBriefEnabled(env)?
+    prepareMedbrowseBrief(env,b,medicalTopicIndex(assets),prepared):null;
+   const reviewPrepared=medbrowse?{...prepared,evidence:{...prepared.evidence,sources:medbrowse.sources}}:prepared;
    // Give Gemma enough time for a normal completion while reserving time for
    // review and an actual provider failure inside the existing request deadline.
    const primaryWait=research?timing.space:config.model===workersModels.general?(quickChat?11000:50000):(quickChat?6500:35000);
@@ -357,11 +368,20 @@ export async function modelAPI(request,env,assets){
     :signal;
    const draftMessages=research?[{...prepared.messages[0],content:prepared.messages[0].content+' For this public research request, write at most two short directly supported claims. Leave deckClaims empty when present.'},prepared.messages[1]]:prepared.messages;
    const generationStarted=Date.now();
-   const draft=await checkedCompletion(primary,backup,draftMessages,generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
+   const medbrowseFallback=detail=>{
+    attemptedModel=medbrowse.backup.model;
+    routing.modelFallback={phase,primaryModel:medbrowse.primary.model,fallbackModel:medbrowse.backup.model,...detail};
+    console.warn(JSON.stringify({event:'ai_model_fallback',...routing.modelFallback}));
+   };
+   if(medbrowse){attemptedModel=medbrowse.primary.model;routing.medbrowseBriefPilot=true;}
+   const draft=medbrowse?await checkedCompletion(medbrowse.primary,medbrowse.backup,medbrowse.messages,
+    AbortSignal.any([generationSignal,AbortSignal.timeout(quickChat?9000:22000)]),
+    medbrowse.maxTokens,medbrowse.schema,true,medbrowseFallback,quickChat?4500:12000):
+    await checkedCompletion(primary,backup,draftMessages,generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
    const generationFinished=Date.now();
    const clinicalBrowser=!research && b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
-   const check=prepareCitedReview(draft.value,prepared,b,{sentenceReferences:clinicalBrowser||Boolean(research&&(backup||alternativeReviewer))});
+   const check=prepareCitedReview(draft.value,reviewPrepared,b,{sentenceReferences:clinicalBrowser||Boolean(research&&(backup||alternativeReviewer))});
    phase='support_review';
    // Once the backup has taken over, review there too. A reviewer-only outage
    // retries the review of the same draft and evidence without regenerating it.
@@ -387,7 +407,7 @@ export async function modelAPI(request,env,assets){
    const measured=briefGeneral?{timingsMs:{retrievalAndPreparation:generationStarted-started,
     generation:generationFinished-generationStarted,supportReview:Date.now()-generationFinished}}:{};
    phase='presentation';
-   const approved=applyCitedReview(review?.value||{checks:[]},check,prepared,b);
+   const approved=applyCitedReview(review?.value||{checks:[]},check,reviewPrepared,b);
    const draftModel=draft.servedModel||draft.config.model;
    const reviewModel=review?.servedModel||review?.config.model||null;
    if(draft.servedModel)routing.requestedModel=draft.config.model;
@@ -400,14 +420,14 @@ export async function modelAPI(request,env,assets){
      withheldCount:result.validation.withheldClaims,
      rejectionCounts:result.validation.rejectionCounts}));
    }
-   if((research||briefGeneral||prepared.adaptive)&&!result.answer.generation){
+   if((research||briefGeneral||prepared.adaptive||medbrowse)&&!result.answer.generation){
     return reply(presentSymptomResult({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
      reviewModel,...routing,...measured,retrieval:evidence.retrieval,
      code:result.answer.blocks.length?'partial_source_evidence':'no_supported_claims',message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'},b,evidence));
    }
    return reply(presentSymptomResult({...result,protocol:draft.config.protocol,...routing,...measured,
-    ...(research||backup||userSelected||config.protocol===sarvamProtocol?{reviewModel}:{}),
-    ...(config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval},b,evidence));
+    ...(research||backup||userSelected||medbrowse||config.protocol===sarvamProtocol?{reviewModel}:{}),
+    ...(!medbrowse&&config.protocol===sarvamProtocol?{usage:{generation:draft.usage||{},review:review?.usage||{}}}:{}),retrieval:evidence.retrieval},b,evidence));
   }
   let reason='';
   for(let attempt=0;attempt<2;attempt++){
