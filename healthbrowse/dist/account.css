@@ -70,3 +70,10 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
 .license-upload:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
 .license-upload input { max-width: 100%; }
 .chat-history-toolbar{justify-content:space-between;margin-bottom:18px}
+
+/* Staging: honor HTML's hidden attribute even when layout CSS sets display. */
+#accountLoading[hidden],#authPanel[hidden],#settingsShell[hidden],#accountStartupNotice[hidden]{display:none!important}
+.account-loading #settingsShell,.account-loading .settings-sidebar{display:none!important}
+.account-loading #accountLoading:not([hidden]){display:block;max-width:640px;margin-inline:auto}
+.account-loading main>.label,.account-loading #pageTitle,.account-loading #intro{visibility:hidden}
+.account-loading #accountLoading .account-placeholder{min-height:200px}
