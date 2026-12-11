@@ -18,7 +18,7 @@
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
     "server/model-cited.mjs": "a158bd67bdd8ce1c68bf325431c01cead3a3a32f941151cf5bdc94977b95a6dc",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
-    "server/model-api.mjs": "f081e8748c6e9dfd8285c30bfc0faffd1dcc27d0718364f9318bd2925679ea9f",
+    "server/model-api.mjs": "b1cbbd2fdd9efd0b6bea74bf5c469aa11a0edc84c0647be99deff55b9dede615",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
     "server/model-provider.mjs": "ab454396d59a6146ffe915fa085fbac6e25048a261342e2dfd35fbf426614d45",
     "server/model-policy.mjs": "ce15438f47cea692bc1a1b33b33b93288256cb103bc7a512d6c4fc60838ef0fb",
