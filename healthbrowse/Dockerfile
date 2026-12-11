@@ -7,7 +7,10 @@ RUN mkdir -p /etc/ssl/certs \
     && apt-get -o APT::Update::Error-Mode=any update \
     && apt-get install --no-install-recommends -y apt libapt-pkg6.0 ca-certificates \
        libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g \
+    && apt-get upgrade --no-install-recommends -y \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.6.2 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.36-9+deb12u15 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' util-linux)" ge 2.38.1-5+deb12u4 \
     && rm -rf /var/lib/apt/lists/*
 
 FROM base AS build
