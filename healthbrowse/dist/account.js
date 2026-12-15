@@ -8,6 +8,7 @@ import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredP
 import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {readingModes,researchUrl,suggestedPassword,normalizeReadingRole,readingLabel} from './account-utils.js';
 
+const clinicianAccessEnabled=()=>Boolean(publicConfig?.clinicianResearchModel||publicConfig?.buddyModels?.clinicianLlama?.professional);
 const $=id=>document.getElementById(id);
 const text=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
 const status=(id,value)=>{$(id).textContent=value};
@@ -107,7 +108,7 @@ async function loadAccount(){
   $('settingsForm').querySelector('button').disabled=true;
   $('privacyForm').querySelector('button').disabled=true;
   $('savedItems').replaceChildren();$('historyItems').replaceChildren();
-  loadClinicianPanel($('clinicianAccess'),active&&Boolean(publicConfig?.clinicianResearchModel),session?.user.id);
+  loadClinicianPanel($('clinicianAccess'),active&&clinicianAccessEnabled(),session?.user.id);
   stopNotices();stopNotices=startNotifications(active&&session.user.id);
   if(!active){
     if(recovering&&session&&publicConfig?.accountNotifications)void accountRequest('/api/me/notifications').catch(()=>{});
@@ -331,7 +332,7 @@ function init(){
   window.addEventListener('hashchange',()=>{
     if(!session)rememberAccountDestination();
     if(session&&['#clinician-review','#clinician-access'].includes(location.hash))
-      loadClinicianPanel($('clinicianAccess'),Boolean(publicConfig?.clinicianResearchModel),session.user.id);
+      loadClinicianPanel($('clinicianAccess'),clinicianAccessEnabled(),session.user.id);
   });
   const entry = new URL(location.href);
   navigation=createAccountNavigation(entry,tabStorage);

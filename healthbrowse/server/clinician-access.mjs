@@ -6,6 +6,11 @@ import {deliverNotices} from './notification-push.mjs';
 import {privateUploadsAvailable} from './private-research.mjs';
 import {openBioEnabled} from './openbiollm.mjs';
 
+import {clinicianLlamaEndpoint} from './model-provider.mjs';
+
+// The account API and inference must accept exactly the same clinician grants.
+const clinicianAccessEnabled=env=>openBioEnabled(env)||Boolean(clinicianLlamaEndpoint(env,'professional'));
+
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const base='/api/me/clinician-access';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -39,11 +44,11 @@ function effectiveStatus(row,user){
 }
 
 export async function hasClinicianAccess(env,user){
- if(!openBioEnabled(env))return false;
+ if(!clinicianAccessEnabled(env))return false;
  return effectiveStatus(await store(env).read(user.id),user)==='approved';
 }
 
-async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable){
+async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,imagingEnabled){
  let row=await db.read(user.id);
  // Import existing grants into the review roster. A local decision always wins.
  if(!row&&user.app_metadata?.healthbrowse_clinician===true){
@@ -55,7 +60,7 @@ async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable){
  }
  const status=effectiveStatus(row,user);
  const needsReviewer=status==='pending'&&!reviewers.some(id=>id!==user.id.toLowerCase());
- return reply({status,revision:row?.revision??0,reviewer,...(uploadsUnavailable?{licenseUploadsAvailable:false}:{}),...(status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(!uploadsUnavailable&&row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
+ return reply({status,revision:row?.revision??0,reviewer,...(uploadsUnavailable?{licenseUploadsAvailable:false}:{}),...(imagingEnabled&&status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(imagingEnabled&&!uploadsUnavailable&&row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
 }
 
 function validField(value,max){
@@ -115,7 +120,7 @@ async function recordDecision(db,reviewer,target,body){
 }
 
 export async function clinicianAccessAPI(request,env,user,readBody,ctx){
- if(!openBioEnabled(env))return problem(404,'Clinician research is unavailable here.');
+ if(!clinicianAccessEnabled(env))return problem(404,'Clinician research is unavailable here.');
  const {pathname,searchParams}=new URL(request.url);
  const reviewers=clinicianReviewers(env);
  const reviewer=reviewers.includes(user.id.toLowerCase());
@@ -124,7 +129,7 @@ export async function clinicianAccessAPI(request,env,user,readBody,ctx){
  if(uploadsUnavailable&&request.method==='POST'&&[base,base+'/license-scan'].includes(pathname))
   return problem(503,'License uploads are unavailable until the private verification service is connected.');
  if(pathname===base){
-  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers,uploadsUnavailable);
+  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,openBioEnabled(env));
   if(request.method==='POST')return apply(db,user,request,env,reviewer,reviewers);
   return problem(405,'Method not supported.');
  }

@@ -3,8 +3,8 @@ import {accountRequest} from './account-client.js';
 
 const base='/api/me/clinician-access';
 const messages={
- none:'Request access to use OpenBioLLM in Medical Browser and Buddy.',
- pending:'Your request is awaiting review. A designated HealthBrowse reviewer must verify your registration before OpenBioLLM is available.',
+ none:'Request access to use clinician models in Medical Browser and Buddy.',
+ pending:'Your request is awaiting review. A designated HealthBrowse reviewer must verify your registration before you can use clinician models.',
  approved:'You have clinician research access. Open the research desk and choose Clinicians.',
  denied:'Your request was declined. You can submit corrected registration details.',
  revoked:'Your access was revoked. You can request a new review.'
