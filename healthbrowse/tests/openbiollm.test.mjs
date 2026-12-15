@@ -133,7 +133,7 @@ test('Wrangler branch Previews expose the research route only on the two staging
   assert.equal(api.openBioEnabled({...config.previews.vars,OPENBIOLLM_ENABLED:'false'}),false);
   assert.equal(api.openBioEndpoint(withKey(config.vars)).model,openBioModel);
   assert.equal(api.openBioEndpoint(config.vars),null);
-  assert.equal(api.openBioEndpoint(withKey(config.env.staging.vars)).model,openBioModel);
+  assert.equal(api.openBioEndpoint(withKey(config.env.staging.vars)),null);
  }
 });
 
@@ -345,7 +345,7 @@ test('workerd completes the authenticated Gradio queue protocol with its native 
   }};`},bundle:true,format:'esm',write:false});
  const paths=[];
  const mf=new Miniflare({modules:true,script:outputFiles[0].text,compatibilityDate:'2026-08-06',cf:false,
-  bindings:{...JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url))).env.staging.vars,HB_API_KEY:'fixture-worker-secret'},
+  bindings:{...JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url))).env.staging.vars,OPENBIOLLM_ENABLED:'true',HB_API_KEY:'fixture-worker-secret'},
   outboundService:async request=>{
    paths.push([request.method,request.url]);
    if(request.method==='POST'){
