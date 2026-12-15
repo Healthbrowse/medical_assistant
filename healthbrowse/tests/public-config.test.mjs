@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {browserConfig,buddyModelNames} from '../server/public-config.mjs';
-import {buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint,fallbackEndpoint,DEEPSEEK_MODELS} from '../server/model-provider.mjs';
+import {buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint,fallbackEndpoint,DEEPSEEK_MODELS,clinicianLlamaChoice,clinicianLlamaModel} from '../server/model-provider.mjs';
 import {offersWorkersModels,workersModels} from '../server/workers-ai.mjs';
 test('the public configuration never exposes service secrets',()=>{
  const y=key=>browserConfig({SUPABASE_URL:'https://demo.supabase.co',SUPABASE_ANON_KEY:key}).supabaseAnonKey;
@@ -14,15 +14,20 @@ test('public model names contain only configured role endpoints and no credentia
  const env={MODEL_PROVIDER:'sarvam',HF_TOKEN:'private-hf-token',GROQ_API_KEY:'private-groq-key',SARVAM_API_KEY:'private-sarvam-key',AI};
  const names=buddyModelNames(env);
  assert.deepEqual(names,{general:DEEPSEEK_MODELS.general,professional:DEEPSEEK_MODELS.professional,groq:'openai/gpt-oss-120b',
-  workers:{general:workersModels.general,professional:workersModels.professional},sarvam:{general:sarvam,professional:sarvam},preferred:'sarvam'});
+  workers:{general:workersModels.general,professional:workersModels.professional},sarvam:{general:sarvam,professional:sarvam},
+  clinicianLlama:{general:null,professional:clinicianLlamaModel,label:'Llama 3 8B Instruct · Clinicians (base model)'},preferred:'sarvam'});
  assert.doesNotMatch(JSON.stringify(names),/private-|key|token|api\.sarvam|https:/);
  for(const role of ['general','professional']){
   const routes=buddyModelRoutes(env,role);
-  assert.deepEqual([...routes.keys()],['sarvam','workers-ai','deepseek','groq']);
+  assert.deepEqual([...routes.keys()],role==='professional'?['sarvam','workers-ai','deepseek','groq',clinicianLlamaChoice]:['sarvam','workers-ai','deepseek','groq']);
   for(const [choice,config] of routes){
    assert.equal(buddyEndpoint(env,choice,role).model,config.model);
-   assert.ok(browserModelRoutes(env).has(config.model));
+   if(role==='professional')assert.ok(browserModelRoutes(env,'professional').has(config.model));
+   else assert.ok(browserModelRoutes(env,'general').has(config.model));
   }
+  assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
+  assert.equal(browserModelRoutes(env,'general').has(clinicianLlamaModel),false);
+  assert.equal(browserModelRoutes(env,'professional').has(clinicianLlamaModel),true);
  }
  assert.equal(buddyModelRoutes(env,'agent').has('sarvam'),false);
  assert.equal(browserModelRoutes(env).has(DEEPSEEK_MODELS.agent),false);
