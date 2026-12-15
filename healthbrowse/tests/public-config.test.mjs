@@ -69,3 +69,8 @@ test('the configured Groq checkpoint is consistent in automatic, Buddy, Browser 
  assert.equal(fallbackEndpoint({...secondary,MODEL_FALLBACK_PROVIDER:'groq'}).model,model);
  assert.equal(buddyModelNames({...env,GROQ_MODEL:'unsupported-checkpoint'}).groq,undefined);
 });
+
+test('clinician validation is advertised only in the staging workspace',()=>{
+ assert.equal(browserConfig({HEALTHBROWSE_ENV:'staging'}).clinicianValidation,true);
+ for(const env of [{HEALTHBROWSE_ENV:'production'},{HEALTHBROWSE_ENV:'preview'},{}])assert.equal(browserConfig(env).clinicianValidation,undefined);
+});

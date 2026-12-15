@@ -45,3 +45,15 @@
 @keyframes hb-answer-sweep{0%{background-position:-50% 0}100%{background-position:150% 0}}
 @media(prefers-reduced-motion:reduce){.hb-answer-progress::after{animation:none;background:var(--link,#368c74)}}
 @media(max-width:640px){.hb-answer-progress{margin-inline:0;padding:9px 10px;font-size:.85rem}}
+
+/* Staging clinician validation, kept within Buddy's existing More pane. */
+.clinician-validation { padding: .75rem; border: 1px solid currentColor; border-radius: .7rem; margin: .6rem 0; overflow-wrap: anywhere; }
+.clinician-validation[hidden] { display: none; }
+.clinician-validation summary { cursor: pointer; font-weight: 600; }
+.clinician-validation label { display: block; font-weight: 600; margin-top: .65rem; }
+.clinician-validation select { width: 100%; max-width: 100%; margin: .35rem 0; }
+.clinician-validation .validation-prompt { white-space: pre-wrap; font-size: .9rem; line-height: 1.5; }
+.clinician-validation .validation-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .75rem 0; }
+.clinician-validation .validation-actions [hidden] { display: none; }
+.clinician-validation [role=status] { font-weight: 600; }
+.clinician-validation ul { padding-inline-start: 1.4rem; }
