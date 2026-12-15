@@ -1,3 +1,4 @@
+import {pilot,toolsFor,intercept,track} from './pilot-ui.js';
 import {imagingPanel} from './imaging-buddy.js';
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
 import {heartIntent,heartParagraphs} from './heart-visual.js';
@@ -76,7 +77,7 @@ const researchOption=publicConfig?.researchOption;
 const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
 const clinicianLabel=publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3.1 8B Instruct · Clinicians';
 const llamaAccess=clinicianModel?(researchOption?{...researchOption,id:clinicianModel,label:clinicianLabel}:await clinicianModelOption(clinicianModel,undefined,clinicianLabel)):null;
-const clinicianAccess=llamaAccess||researchOption;
+const clinicianAccess=llamaAccess||researchOption||(pilot()?await clinicianModelOption("pilot"):null);
 // Automatic can still resolve to the clinician route on the server if the
 // UI's identity lookup failed. Keep its public-topic privacy checks in place.
 const showImaging=clinicianAccess?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
@@ -154,6 +155,7 @@ function refreshSynthesis(context){
  const key=synthesisKey(context);if(!context||!aiRequested||synthesis?.key===key)return;
  synthesisController?.abort();const controller=new AbortController();synthesisController=controller;synthesis={key,status:'loading'};browserProgress.hidden=false;
  const pending=requestSynthesis(context,context.query||context.topic,{signal:controller.signal});
+ synthesis.pending=pending;
  void pending.then(result=>{
   if(controller!==synthesisController||key!==synthesisKey(currentContext()))return;
   synthesis={key,...result};browserProgress.hidden=true;$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
@@ -161,7 +163,7 @@ function refreshSynthesis(context){
 }
 function currentContext(){
   const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,evidenceGraph:publicConfig?.evidenceGraph===true,
-    private:publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(activeQuery),
+    private:pilot()||publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(activeQuery),
     passages:[],records:[],sections:[],visibleTexts:[],answerSummary:'',browserSources:[],directAnswer:null,deckSummaries:[]};
   if(unresolved)return {...selection,topic:'',query:''};
   if(responseMode==='general')return {...selection,...displayedEvidence};
@@ -196,6 +198,7 @@ document.addEventListener('healthbrowse-session-cleared',()=>{
 window.addEventListener('pageshow',event=>{if(event.persisted&&catalog)render()});
 const chats=createChatHistory(currentContext);
 const copilot=setupCopilot(currentContext,{
+  verified:clinicianAccess?.access==='verified',
   publicResearch:input=>publicResearchInput(input,lookupIndex),
   classify:(q,c)=>classifyResponseMode(q,{index:lookupIndex,topic:c.topic,previousMode:c.responseMode}),
   passagesForTopic:name=>{
@@ -249,7 +252,7 @@ function renderGeneral(){
   card.append(body);
   displayedEvidence=direct?answerHandoff(direct,answerReferences(direct)):null;
   if(data?.status==='answered'){
-    if(topic && canSaveResearchQuestion(activeQuery,topic))card.append(saveControls(topic));
+    if(!pilot() && topic && canSaveResearchQuestion(activeQuery,topic))card.append(saveControls(topic));
     enrichResult(body,{readingParent:card,mode:'general',topic,query:activeQuery,answer:direct,articles:sources,visual:data.visual,illustrationPageId:data.illustrationPageId,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
     card.append(verificationCallout());
   }
@@ -290,12 +293,16 @@ function topicSourceGuide(){
   return guide;
 }
 function render(){
+  const tools=toolsFor(role===1,prompt=>{$('query').value=prompt;$('query').focus()});
+  tools.id='advisoryTools';
+  if($('advisoryTools'))$('advisoryTools').replaceWith(tools);
+  else $('find').after(tools);
   showImaging?.(professionalRole(role));
   updateResearchOption();
   mobile.setModelRole(roles[role]);
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
   $('deskIntro').textContent=professionalRole(role)
-    ? 'Search clinical questions, compare published evidence, and review cited passages with Buddy.'
+    ? 'Verify ward decisions, check a guideline or rehearse a case presentation with Buddy.'
     : 'Explore health questions and the evidence behind them.';
   $('roleHint').textContent=readingProfile(role).guide;
   if(!topic && !searchRequest){
@@ -423,11 +430,14 @@ async function terminology(term,signal){
 let searchSequence=0;
 async function search(input,chosenTopic,confirmed=false){
   const query=String(input||'').trim();if(!query)return;
+  const stop=intercept(query,role===1);
+  if(stop){$('notice').textContent=stop;return}
+  const started=performance.now(),clinical=role===1;
   const field=$('query'),submitted=field.value;
   const clearSubmitted=()=>{if(submitted.trim()===query&&field.value===submitted)field.value=''};
   const buddyTask=buddyHealthTask(query);
   if(buddyTask && screenGeneralQuery(query).status==='ok'){
-    const opener=document.activeElement;
+    track(query,clinical);const opener=document.activeElement;
     if(buddy.show(opener)){copilot.showHealthGuide(buddyTask,query);clearSubmitted()}
     return;
   }
@@ -441,7 +451,11 @@ async function search(input,chosenTopic,confirmed=false){
     if(sequence!==searchSequence)return;
     await performSearch(query,chosenTopic,confirmed,clearSubmitted)
   }catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
-  finally{if(sequence===searchSequence){if(synthesis?.status!=='loading')browserProgress.hidden=true;$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
+  finally{
+    const finish=()=>track(query,clinical,'lookup',performance.now()-started);
+    if(sequence===searchSequence&&synthesis?.status==='loading'&&synthesis.pending)synthesis.pending.then(finish,finish);
+    else finish();
+    if(sequence===searchSequence){if(synthesis?.status!=='loading')browserProgress.hidden=true;$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
 }
 async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   // A publication lookup can time out while the same browser answer stays on screen.
@@ -560,7 +574,7 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   }
   const subject=choices[0]||exact,match=Object.hasOwn(catalog,subject)?subject:null;
   aiRequested=true;
-  codes=codeResult;activeQuery=input;topic=subject;if(!prepared.ephemeral)void recordTopic(subject,'search',questionDeck(input)||1);activeResearchReady=true;live={message:'Searching Europe PMC…'};
+  codes=codeResult;activeQuery=input;topic=subject;if(!pilot()&&!prepared.ephemeral)void recordTopic(subject,'search',questionDeck(input)||1);activeResearchReady=true;live={message:'Searching Europe PMC…'};
   $('card').querySelectorAll('details[open]').forEach(d=>d.open=false);
   render();
   $('notice').textContent=(corrected!==input?'Understood as “'+corrected+'”. ':'')+'Preparing your cited answer…';
@@ -636,10 +650,10 @@ $('readingMode').addEventListener('change',event=>{
 render();
 $('notice').textContent='Ready. Ask a research question.';
 const queued=searchUI.ready(search);
-void chats.init();
+if(!pilot())void chats.init();
 const params=new URLSearchParams(location.search);
 const requested=params.get('q')||params.get('topic'),section=Number(params.get('section'));
-if(params.get('chat'))await chats.load(params.get('chat'));
+if(!pilot()&&params.get('chat'))await chats.load(params.get('chat'));
 else if(params.get('newchat')==='1')chats.reset();
 if(!queued && !params.get('chat') && requested){
   await search(requested,null,true);if(Number.isInteger(section)&&section>=1&&section<=7)research.select(section);

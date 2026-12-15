@@ -1,3 +1,4 @@
+import {sensitive,privacyNotice} from '../dist/advisory.js';
 import {generalGuides} from './general-guides.mjs';
 import {screenGeneralQuery, classifyResponseMode} from '../dist/response-mode.js';
 import {topicIndex} from '../dist/discovery.js';
@@ -117,6 +118,7 @@ export async function generalBrowser(request, assets, fetcher=fetch){
   if(!input || typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(key=>!['topic','question'].includes(key)) ||
       typeof input.question!=='string' || !input.question.trim() || input.question.length>1600 ||
       (input.topic!==undefined && (typeof input.topic!=='string'||input.topic.length>180)))return reply({error:'Submit a question, with an optional public topic.'},400);
+  if(sensitive(input))return reply(empty('blocked',privacyNotice),422);
   const question=input.question.trim(),topic=(input.topic||'').trim();
   for(const text of [question,topic]){
     const check=screenGeneralQuery(text);

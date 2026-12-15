@@ -1,3 +1,4 @@
+import {preference,gloss} from './advisory.js';
 import {renderEducationalVisual} from './education-visual.js';
 import {curatedBrowserVisuals} from './browser-curated-images.js';
 import {roleIndex} from './reading-profiles.js';
@@ -120,7 +121,7 @@ export function suggestedArticles({topic='',aliases=[],query='',answer={},articl
     // from a publisher's domain. NIH also hosts research and policy material.
     const guidance=labels.find(label=>/^(?:(?:clinical |practice |clinical practice )?guidelines?|systematic review(?: and meta.analysis)?|meta.analysis)$/i.test(label.trim()));
     const education=labels.some(label=>/^patient(?: and family)? (?:education|information)\b/i.test(label.trim()));
-    const score=(subject?12:0)+(curated?10:0)+(matchedIntent?9:0)+(isCitation?4:0)+
+    const score=preference(source,clinical)+(subject?12:0)+(curated?10:0)+(matchedIntent?9:0)+(isCitation?4:0)+
       Math.min(4,titleMatch(source.title,query))+(clinical&&guidance?6:!clinical&&education?6:0);
     const date=dateLabel(source,isCitation);
     const reason=matchedIntent?'Matches your question':curated?'Topic reading':clinical&&guidance?guidance:
@@ -128,7 +129,7 @@ export function suggestedArticles({topic='',aliases=[],query='',answer={},articl
     const old=rows.get(url.key);
     if(!old||old.score<score)rows.set(url.key,{title:source.title,url:citationUrls.get(url.key)||url.href,
       publisher:source.publisher||source.journal||source.publication||old?.publisher||url.hostname.replace(/^www\./,''),
-      date:date||old?.date||'',takeaway:takeawayFor(source,topic,isCitation),reason,score});
+      date:date||old?.date||'',takeaway:clinical?takeawayFor(source,topic,isCitation):gloss(takeawayFor(source,topic,isCitation)||""),reason,score});
   }
   for(const source of sourceList)add(source);
   if(mode==='medical'&&orgTopic(topic))for(const source of organelleReading)add(source,false,true);

@@ -1,3 +1,4 @@
+import {preference} from '../dist/advisory.js';
 import {pressureAnswer,pressureDecks} from '../dist/blood-pressure-routine.js';
 import {heartIntent,heartSourceRank} from '../dist/heart-visual.js';
 import {conceptWords,definitionSubject,definitionScore,definitionExcerpt} from '../dist/answer-relevance.js';
@@ -79,7 +80,7 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  // Graph order reserves independent symptom coverage before nearer duplicates.
  // A deck or word-overlap sort here would undo that retrieval decision.
  const adaptiveOrder=adaptive&&!graph?adaptiveRanks(input.question,ranked):null;
- if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||(adaptiveOrder?(adaptiveOrder.get(b.id)||0)-(adaptiveOrder.get(a.id)||0):0)||score(b)-score(a)||a.text.length-b.text.length);
+ if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||(adaptiveOrder?(adaptiveOrder.get(b.id)||0)-(adaptiveOrder.get(a.id)||0):0)||score(b)-score(a)||preference(b,clinical)-preference(a,clinical)||a.text.length-b.text.length);
  const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(adaptive&&!clinical?{title}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
  const required=new Set();
  if(graph)for(const {id} of graph.concepts){

@@ -1,3 +1,4 @@
+import {preference,gloss} from './advisory.js';
 import {definitionExcerpt} from './answer-relevance.js';
 import {renderAnswer} from './answer-view.js';
 import {domainTitle} from './disease-framework.js';
@@ -71,7 +72,7 @@ export function mergeBuddyDecks(incoming, previous) {
   });
 }
 
-export function renderBuddyDecks(parent, decks, renderCheck, pending = false) {
+export function renderBuddyDecks(parent, decks, renderCheck, pending = false, {clinical,handout,review}={}) {
   if (!Array.isArray(decks) || decks.length !== 6) return;
   const group = document.createElement('section');
   group.className = 'buddy-decks';
@@ -95,7 +96,12 @@ export function renderBuddyDecks(parent, decks, renderCheck, pending = false) {
     content.className = 'buddy-deck-content';
     const blocks = citedBlocks(deck.blocks);
     if (blocks.length) {
-      renderAnswer(content, {blocks}, renderCheck);
+      const rank=block=>Math.max(...block.references.map(ref=>preference({...ref,text:ref.quote||block.text},clinical)));
+      if(clinical!==undefined)blocks.sort((a,b)=>rank(b)-rank(a));
+      const display=clinical===false?blocks.map(b=>({...b,text:gloss(b.text),decoded:b.text!==gloss(b.text)})):blocks;
+      renderAnswer(content, {blocks:display}, renderCheck);
+      if(review&&!pending)content.append(review());
+      if(handout&&!pending)content.append(handout({...deck,blocks}));
     } else {
       const gap = document.createElement('p');
       gap.className = 'buddy-deck-gap';

@@ -11,8 +11,8 @@ export const contextCost=(messages,maxTokens)=>new TextEncoder().encode(JSON.str
 const fits=(messages,maxTokens)=>contextCost(messages,maxTokens)<=8192;
 const compactSource=({id,deck,text,focus,date,historical,sourceType,publicationTypes,abstractOnly,title,documentId,page,section,version},clinical)=>({id,deck,text,focus,date,historical,...(clinical?{sourceType,publicationTypes,abstractOnly,title,documentId,page,section,version}:{})});
 
-export function compactGeneration(input,evidence,repair=''){
- const maxTokens=2048,clinical=clinicalMode(input,evidence);
+export function compactGeneration(input,evidence,repair='',adapt=null){
+ const maxTokens=adapt?1100:2048,clinical=clinicalMode(input,evidence);
  const messagesFor=sources=>{
   const messages=generationMessages(input,{...evidence,sources:sources.map(s=>compactSource(s,clinical))},repair.slice(0,350));
   if(clinical){
@@ -25,7 +25,7 @@ export function compactGeneration(input,evidence,repair=''){
    .replace(clinicianProtocol,compactClinicalBuddyPrompt+' Direct claims require section synthesis, evidence, or limitations. Cite both sides of conflicts. No inferred dosage, drug interaction, off-label indication or guideline. Return final claims only.')
    .replace(learningInstructions,'Knowledge question: explain normal meaning and function before related disorders. Do not portray a substance or healthy organ as a disease. Images are not extra claim evidence.');
   messages[0].content+=' For this short-context request: at most '+(clinical?'3':'2')+' direct-answer claims, at most 200 characters per claim and 200 per quote. Use complete sentences.';
-  return messages;
+  return adapt?adapt(messages):messages;
  };
  const selected=[],seen=new Set();
  if(!fits(messagesFor([]),maxTokens))throw new ContextLimit();
