@@ -49,6 +49,7 @@ export function validationRequest(testCase,buddyModel){
 }
 export function validationModels(names={}){
  const options=[
+  ['llama3-8b-instruct-clinician',names.clinicianLlama?.professional],
   ['sarvam',names.sarvam?.professional],
   [names.workers?.professional,names.workers?.professional],
   ['meditron-apertus',names['meditron-apertus']?.professional],
