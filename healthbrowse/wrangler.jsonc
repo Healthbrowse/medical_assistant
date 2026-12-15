@@ -68,7 +68,7 @@
       "HEALTHBROWSE_ENV": "preview",
       "EVIDENCE_GRAPH_ENABLED": "true",
       "EVIDENCE_RANKING_STRATEGY": "weighted-v2",
-      "OPENBIOLLM_ENABLED": "true",
+      "OPENBIOLLM_ENABLED": "false",
       "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
       "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",
       "CLINICIAN_SPACE_URL": "https://asrivastav-healthbrowse-openbiollm.hf.space",
