@@ -7,6 +7,7 @@ import {isModelDisabled} from './model-policy.mjs';
 export const HF_CHAT_URL='https://router.huggingface.co/v1/chat/completions';
 export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
 export const clinicianLlamaChoice='llama3-8b-instruct-clinician';
+export const clinicianLlamaModel=GENERAL_MODEL;
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';
 const configuredKey=value=>typeof value==='string'&&!!value.trim();
