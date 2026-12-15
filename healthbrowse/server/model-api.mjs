@@ -17,7 +17,7 @@ import {citedEvidence,prepareCited,presentCited,prepareCitedReview,applyCitedRev
 import {isReadingRole,normalizeReadingRole} from '../dist/reading-profiles.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {evidenceFor,generationMessages,validateDraft,reviewMessages,reviewPasses,presentDraft} from './model-evidence.mjs';
-import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,llamaPilotProtocol,medicalBuddyModels,clinicianResearchBackupEndpoint} from './model-provider.mjs';
+import {modelEndpoint as endpoint,modelReviewEndpoint,usesCitedProtocol,usesRoleModels,browserModelRoutes,buddyEndpoint,fallbackEndpoint,sameModelRetryEndpoint,deepseekModelId,groqModelId,sarvamProtocol,medicalProtocol,llamaPilotProtocol,medicalBuddyModels,clinicianResearchBackupEndpoint,clinicianLlamaChoice} from './model-provider.mjs';
 import {completeSarvam,SarvamError} from './sarvam-client.mjs';
 import {prepareStagingWorkspace,isStagingWorkspace} from './staging-schema.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
@@ -44,7 +44,7 @@ export function retryDelay(value,now=Date.now()){
  const raw=value.trim();const seconds=/^\d+(?:\.\d+)?$/.test(raw)?Number(raw):(Date.parse(raw)-now)/1000;
  return Number.isFinite(seconds)&&seconds>=0&&seconds<=604800?Math.ceil(seconds):undefined;
 }
-const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',...Object.values(workersModels),...Object.keys(medicalBuddyModels)]);
+const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',clinicianLlamaChoice,...Object.values(workersModels),...Object.keys(medicalBuddyModels)]);
 export function modelStatus(env){
  const roleModels=usesRoleModels(env);
  function routeStatus(route){
@@ -175,7 +175,8 @@ export async function modelAPI(request,env,assets){
   let b;try{b=await boundedJSON(request.body,450000)}catch{fail(400,'body','Invalid or oversized question or document.')}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['topic','question','role','mode','deck','history','searchQuery','browserContext','attachments','buddyModel','browserModel','clinicalContext'].includes(k)))fail(400,'body','Unexpected input.');
   const requestedResearch=b.buddyModel===openBioModel||b.browserModel===openBioModel;
-  if(b.buddyModel!==undefined&&(b.mode!=='chat'||(b.buddyModel!==openBioModel&&!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,'general'))))
+  const requestedClinicianLlama=b.buddyModel===clinicianLlamaChoice||b.browserModel===GENERAL_MODEL;
+  if(b.buddyModel!==undefined&&(b.mode!=='chat'||(b.buddyModel!==openBioModel&&!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general'))))
    fail(400,'body','Choose a supported model for Buddy chat.');
   const selectedBrowserModel=b.browserModel===undefined?null:browserModelRoutes(env,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general').get(b.browserModel);
   if(b.browserModel!==undefined&&(b.mode!=='search'||evidenceOnly||(b.browserModel!==openBioModel&&!selectedBrowserModel)))
@@ -232,7 +233,7 @@ export async function modelAPI(request,env,assets){
   const timing=requestedResearch?selectedResearchTimeouts:researchTimeouts;
   phase='quota';
   await prepareStagingWorkspace(env);
-  const checkAccess=researchEnabled&&route==='professional'&&(!userSelected||requestedResearch);
+  const checkAccess=route==='professional'&&(requestedResearch||requestedClinicianLlama||researchEnabled&&!userSelected);
   let research=false;
   if(checkAccess){
    try{research=await hasClinicianAccess(env,user)}
@@ -240,6 +241,11 @@ export async function modelAPI(request,env,assets){
   }
   if(requestedResearch&&!researchEnabled)fail(503,'model_not_configured','The clinician research Space is unavailable.');
   if(requestedResearch&&!research)fail(403,'clinician_required','OpenBioLLM research requires a verified clinician account in clinician mode.');
+  if(requestedClinicianLlama&&!research){
+   let allowed=false;
+   try{allowed=await hasClinicianAccess(env,user)}catch{fail(503,'clinician_access_unavailable','Clinician access could not be verified.')}
+   if(route!=='professional'||!allowed)fail(403,'clinician_required','Llama 3 8B Instruct is available only to verified clinicians.');
+  }
   const clinicianQuestion=evidenceOnly?null:clinicalClarification(b);
   if(clinicianQuestion&&!research)return reply({status:'clarification',clarification:clinicianQuestion,decks:[]});
   const help=b.mode==='chat'&&!documentMode?buddyHelpAnswer(b.question):null;
