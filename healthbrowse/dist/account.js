@@ -87,7 +87,9 @@ async function loadAccount(){
     const section=navigation.section(location.hash);
     if(!section){
       const destination=navigation.returnTo||'/';
-      navigation.complete();location.replace(destination);return;
+      // Keep the brand screen visible until the next document paints.
+      // A successful restore must not expose an empty account-settings shell.
+      navigation.complete();showRestoration();location.replace(destination);return;
     }
     if(section!==location.hash)history.replaceState(null,'',navigation.view('/account.html',section));
     navigation.complete();

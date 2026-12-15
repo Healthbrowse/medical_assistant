@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Account settings · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script defer src="account-bootstrap-guard.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Account settings · HealthBrowse AI</title><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="account.css"><script src="theme.js"></script><script defer src="account-bootstrap-guard.js"></script><script type="module" src="account.js"></script><link rel="stylesheet" href="navigation.css"><link rel="stylesheet" href="chat-history.css"><link rel="stylesheet" href="settings.css"><link rel="stylesheet" href="/startup-splash.css"><script type="module" src="navigation.js"></script><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=atlas-2"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=atlas-2"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=atlas-2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=atlas-2"></head>
 <body class="account-loading">
 <header class="site-header">
   <a class="nav-brand" href="/" aria-label="HealthBrowse AI home">
@@ -46,19 +46,18 @@
   </nav>
 </header>
 <main><p class="label">MEDICAL RESEARCH DESK</p><h1 id="pageTitle">Account settings</h1><p id="intro" class="muted">Your profile, preferences and research. All in one place.</p>
-<section id="accountStartupNotice" class="account-startup-notice" aria-label="Account connection">
-  <p id="accountStartupStatus" role="status">Connecting to your account. If the sign-in screen does not appear, reload the page.</p><button type="button" id="authRetry" hidden>Try again</button><a id="authReload" href="/account.html">Reload page</a>
+<section id="accountStartupNotice" class="account-startup-notice startup-splash" aria-label="Account connection">
+  <img class="startup-mark" src="/brand-mark.svg" width="96" height="96" alt="">
+  <p class="startup-wordmark">HealthBrowse <b>AI</b></p>
+  <p id="accountStartupStatus" role="status">Connecting to your account…</p>
+  <button type="button" id="authRetry" hidden>Try again</button><a id="authReload" href="/account.html">Reload page</a>
+  <noscript><p class="message">Sign-in requires JavaScript. Enable JavaScript for HealthBrowse and reload the page.</p></noscript>
 </section>
-<noscript><p class="message">Sign-in requires JavaScript. Enable JavaScript for HealthBrowse and reload the page.</p></noscript>
-<div id="accountLoading" aria-busy="true" aria-label="Loading account" hidden>
-  <aside class="settings-sidebar"><p class="label">ACCOUNT SETTINGS</p><nav aria-label="Account sections">
-    <a href="#profile">Profile</a><a href="#security">Security &amp; authentication</a><a href="#notifications">Notifications</a><a href="#settings">Preferences</a><a href="#privacy">Data &amp; privacy</a><a href="#chats">Chat history</a><a href="#saved">Saved research</a><a href="#help">Help center</a>
-  </nav></aside>
-  <div class="panel account-placeholder"><span class="visually-hidden" role="status">Loading account</span><div aria-hidden="true">
-    <div class="account-placeholder-line account-placeholder-title"></div><div class="account-placeholder-line account-placeholder-short"></div><div class="account-placeholder-avatar"></div>
-    <div class="account-placeholder-fields"><div class="account-placeholder-line"></div><div class="account-placeholder-line"></div></div>
-    <div class="account-placeholder-line"></div><div class="account-placeholder-line account-placeholder-short"></div>
-  </div></div>
+<div id="accountLoading" class="startup-splash" aria-busy="true" aria-label="Loading account" hidden>
+  <img class="startup-mark" src="/brand-mark.svg" width="96" height="96" alt="">
+  <p class="startup-wordmark">HealthBrowse <b>AI</b></p>
+  <div class="startup-loader" aria-hidden="true"><span></span><span></span><span></span></div>
+  <span class="visually-hidden" role="status">Connecting to your account.</span>
 </div>
 <div class="grid"><section class="panel" id="authPanel" aria-labelledby="pageTitle" hidden>
       <div id="socialOptions" hidden>
