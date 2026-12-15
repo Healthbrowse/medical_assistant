@@ -175,7 +175,7 @@ export async function modelAPI(request,env,assets){
   let b;try{b=await boundedJSON(request.body,450000)}catch{fail(400,'body','Invalid or oversized question or document.')}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['topic','question','role','mode','deck','history','searchQuery','browserContext','attachments','buddyModel','browserModel','clinicalContext'].includes(k)))fail(400,'body','Unexpected input.');
   const requestedResearch=b.buddyModel===openBioModel||b.browserModel===openBioModel;
-  const requestedClinicianLlama=b.buddyModel===clinicianLlamaChoice||b.browserModel===clinicianLlamaModel;
+  const requestedClinicianLlama=b.buddyModel===clinicianLlamaChoice||b.buddyModel===clinicianLlamaModel||b.browserModel===clinicianLlamaModel;
   if(b.buddyModel!==undefined&&(b.mode!=='chat'||(b.buddyModel!==openBioModel&&!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general'))))
    fail(400,'body','Choose a supported model for Buddy chat.');
   const selectedBrowserModel=b.browserModel===undefined?null:browserModelRoutes(env,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general').get(b.browserModel);
