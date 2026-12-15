@@ -104,7 +104,7 @@ The corpus retains its CC BY 4.0 attribution and licence separately. Newer OpenS
 
 To test an existing Buddy adapter, open the [Buddy adapter checker in Colab](https://colab.research.google.com/github/Healthbrowse/medical_assistant/blob/main/healthbrowse_model_lab/notebooks/Buddy_DPO_Adapter_Check.ipynb). Select a T4 runtime, enable the `HF_TOKEN` secret for gated Llama 3 8B Instruct access, then upload the original training ZIP when prompted. The checker compares the base model and adapter on the same questions.
 
-The DPO command trains the same pinned Llama base through a 4-bit LoRA adapter using Hugging Face TRL. It uses this lab’s evidence and response contract, so the existing baseline and adapter evaluators can run against the same benchmark. Flash remains a separate hosted model. A completed lab run is a candidate for evaluation and does not configure Buddy or publish anything to Hugging Face.
+The DPO command trains the same pinned Llama base through a 4-bit LoRA adapter using Hugging Face TRL. It can also continue a completed, compatible SFT adapter using a separate frozen copy of that adapter as its reference (see below). It uses this lab’s evidence and response contract, so the existing baseline and adapter evaluators can run against the same benchmark. Flash remains a separate hosted model. A completed lab run is a candidate for evaluation and does not configure Buddy or publish anything to Hugging Face.
 
 In a Python 3.11–3.13 environment with a CUDA GPU, install the training extras. Provide a read-enabled `HF_TOKEN` through the training environment’s secret store and accept the selected model’s Hugging Face access terms in your account. A Cloudflare Worker secret is scoped to that Worker.
 
@@ -120,3 +120,25 @@ The one-step smoke run derives illustrative rejected answers from the checked-in
 For a real run, evaluate the unchanged base and the trained `runs/<run>/adapter` with `hb-model evaluate` and compare the two result files with `hb-model compare`. Hold out evaluation topics independently. Review depth, audience fit, citation support and clarifications before serving the adapter. Model-lab inference and production Buddy use different response schemas, so a production integration also needs deployment and a compatibility test for the Worker’s answer and review contract.
 
 [TRL DPO trainer](https://huggingface.co/docs/trl/v0.24.0/en/dpo_trainer)
+
+### Clinician communication and sequential SFT → DPO
+
+The shared lab prompt now asks for a natural clinical register: decision first, concise evidence-supported rationale, decision-changing findings, and specific uncertainty. It is still an AI assistant, not a clinician. This changes the experimental training/inference prompt, not the active hosted model weights.
+
+For reviewed SFT and preference datasets, on the pinned CUDA environment:
+
+```bash
+hb-model train --train data/reviewed/sft-train.jsonl --validation data/reviewed/sft-validation.jsonl --output runs/clinician-sft-001
+hb-model validate-dpo --train data/reviewed/preference-train.jsonl --validation data/reviewed/preference-validation.jsonl
+hb-model train-dpo --train data/reviewed/preference-train.jsonl --validation data/reviewed/preference-validation.jsonl --sft-adapter runs/clinician-sft-001/adapter --output runs/clinician-dpo-001
+```
+
+These are example paths for reviewed data that must be created first; they do not exist in the repository. The DPO run initializes its trainable policy and frozen reference from the same verified SFT artifact, with two named LoRA adapters on one quantized base as documented for [TRL 0.24.0](https://huggingface.co/docs/trl/v0.24.0/en/dpo_trainer#using-option-3---load-the-adapter-twice). Only the learned policy is exported. The parent manifest and weight/config hashes must match the pinned run configuration; smoke-only weights cannot initialize a normal run. Older SFT manifests without a recorded prompt hash are accepted for research compatibility, not as proof of prompt alignment. New SFT/DPO runs record the system-prompt hash and DPO records its reference type and parent weight hash. Omitting the optional SFT adapter retains the original fresh-base DPO workflow. Separate prompt/completion truncation is disabled because the pair preflight already bounds the combined sequence.
+
+The illustrative style pairs in `data/examples/clinician-style-train.jsonl` and `clinician-style-validation.jsonl` use existing attributed OpenStax excerpts. For each audience the alternate response uses the other register on the same question and evidence. They are deliberately unreviewed examples of audience preference, not human-labeled clinical preferences or candidate training data. The train/validation topics are separate; do not mix the original audience-pairs file with these splits. Validate the plumbing with:
+
+```bash
+hb-model validate-dpo --train data/examples/clinician-style-train.jsonl --validation data/examples/clinician-style-validation.jsonl --smoke
+```
+
+Before real training, curate substantially more de-identified, rights-cleared examples, including complex consultations, uncertain and conflicting evidence, anti-sycophancy, and safe clarifications. Clinical reviewers must verify the preferred answer's entire meaning, both alternatives' preference rationale and absence of patient identifiers. Keep independent holdout topics, sources and paraphrases out of both SFT and DPO training; identical validation-file reuse is rejected, but semantic leakage needs a separate review. Compare the base model, SFT-only and SFT+DPO on the same frozen inputs and have clinicians review blinded outputs. A style preference never overrides accuracy or safety. Do not ship an adapter based on reward, syntax, or latency alone.

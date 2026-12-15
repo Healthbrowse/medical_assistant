@@ -18,6 +18,7 @@ def main():
         if command == 'train-dpo':
             preference.add_argument('--config', default='configs/llama3-8b-qlora.json')
             preference.add_argument('--output', required=True)
+            preference.add_argument('--sft-adapter', help='Continue from a validated SFT adapter; use a frozen copy as the DPO reference')
     ev = sub.add_parser('evaluate'); ev.add_argument('--config', default='configs/llama3-8b-qlora.json'); ev.add_argument('--benchmark', default='evaluation/benchmark.jsonl'); ev.add_argument('--corpus', default='data/education-corpus.jsonl.gz'); ev.add_argument('--output', required=True)
     choice = ev.add_mutually_exclusive_group(required=True); choice.add_argument('--baseline', action='store_true'); choice.add_argument('--adapter')
     comp = sub.add_parser('compare'); comp.add_argument('--baseline', required=True); comp.add_argument('--adapter', required=True); comp.add_argument('--output', required=True)
@@ -36,7 +37,7 @@ def main():
         result = {'train_pairs': len(tr), 'validation_pairs': len(va), 'smoke_only': args.smoke}
     elif args.command == 'train-dpo':
         from .dpo import train_preferences
-        result = train_preferences(args.config, args.train, args.validation, args.output, smoke=args.smoke)
+        result = train_preferences(args.config, args.train, args.validation, args.output, smoke=args.smoke, sft_adapter=args.sft_adapter)
     elif args.command == 'evaluate':
         from .evaluation import evaluate
         result = evaluate(args.config, args.benchmark, args.corpus, args.output, adapter=args.adapter, baseline=args.baseline)
