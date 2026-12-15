@@ -21,7 +21,7 @@ test('public model names contain only configured role endpoints and no credentia
  assert.doesNotMatch(JSON.stringify(names),/private-|key|token|api\.sarvam|https:/);
  for(const role of ['general','professional']){
   const routes=buddyModelRoutes(env,role);
-  assert.deepEqual([...routes.keys()],role==='professional'?['sarvam','workers-ai','deepseek','groq',clinicianLlamaChoice]:['sarvam','workers-ai','deepseek','groq']);
+  assert.deepEqual([...routes.keys()],role==='professional'?['sarvam','workers-ai','deepseek','groq',clinicianLlamaChoice]:['sarvam','workers-ai','deepseek','groq',workersLlamaModel']);
   for(const [choice,config] of routes){
    assert.equal(buddyEndpoint(env,choice,role).model,config.model);
    if(role==='professional')assert.ok(browserModelRoutes(env,'professional').has(config.model));
