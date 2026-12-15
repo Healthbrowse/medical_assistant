@@ -38,7 +38,7 @@ jobs:
       - run: npm run build && npm test
       - name: Verify branded startup on mobile and desktop in Chromium
         run: |
-          python3 -m pip install playwright==1.56.0
+          python3 -m pip install playwright==1.62.0
           python3 -m playwright install --with-deps chromium
           python3 qa/startup-splash-playwright.py
       - name: Check adapter artifacts, private API, evaluation and notebook without a GPU
