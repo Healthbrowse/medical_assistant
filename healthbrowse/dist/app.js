@@ -94,10 +94,12 @@ for(const id of publicConfig?.browserModels||[]){
  if(id===clinicianModel)continue;
  browserPicker.add(new Option(modelLabels[id]||id.split('/').pop(),id));
 }
+let restoreClinician=false;
 try{
  const saved=localStorage.getItem(browserModelKey);
+ restoreClinician=Boolean(clinicianModel&&(saved===clinicianModel||saved==='@cf/meta/llama-3.1-8b-instruct-fast'));
  const generalLlama=saved===llamaPilotModel||saved===workersLlamaModel;
- if(saved && saved!=='aaditya/Llama3-OpenBioLLM-8B' && saved!==clinicianModel && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
+ if(saved && !restoreClinician && saved!=='aaditya/Llama3-OpenBioLLM-8B' && saved!==clinicianModel && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
@@ -106,6 +108,7 @@ function updateResearchOption(){
  const clinicianOption=[...browserPicker.options].find(item=>item.value===clinicianModel);
  if(professionalRole(role)&&clinicianModel&&!clinicianOption){
   browserPicker.add(researchOptionElement(llamaAccess),1);
+  if(restoreClinician&&llamaAccess.access==='verified')browserPicker.value=clinicianModel;
  }else if(!professionalRole(role)&&clinicianOption){
   if(browserPicker.value===clinicianModel)browserPicker.value='';
   clinicianOption.remove();
@@ -131,6 +134,7 @@ function updateModelHint(){
 }
 updateModelHint();
 browserPicker.addEventListener('change',()=>{
+ restoreClinician=Boolean(clinicianModel&&browserPicker.value===clinicianModel);
  try{localStorage.setItem(browserModelKey,browserPicker.value===researchModel?'':browserPicker.value)}catch{}
  updateModelHint();
  if(aiRequested&&responseMode==='medical'&&synthesis&&!['clarification','blocked'].includes(synthesis.status)){

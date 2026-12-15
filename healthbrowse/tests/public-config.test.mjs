@@ -92,7 +92,7 @@ test('clinician validation is advertised only in the staging workspace',()=>{
 test('clinician Llama uses Workers AI without Hugging Face credentials',()=>{
  const AI={run(){}},env={HEALTHBROWSE_ENV:'staging',AI};
  const config=buddyEndpoint(env,clinicianLlamaChoice,'professional');
- assert.equal(config.model,'@cf/meta/llama-3.1-8b-instruct-fast');
+ assert.equal(config.model,'@cf/meta/llama-3.1-8b-instruct-fp8');
  assert.equal(config.ai,AI);
  assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
  assert.equal(buddyEndpoint(env,clinicianLlamaModel,'general'),null);
@@ -114,4 +114,19 @@ test('staging branch preview exposes clinician Llama, not OpenBioLLM, without HF
   assert.equal(api.buddyEndpoint(env,api.clinicianLlamaChoice,'general'),null,branch);
   assert.equal(api.browserConfig(env).clinicianResearchModel,undefined,branch);
  }
+});
+
+test('clinician Browser and Buddy send the same native Llama schema without model substitution',async()=>{
+ const {runWorkersCompletion,readWorkersResult}=await import('../server/workers-ai.mjs');
+ const calls=[],env={HEALTHBROWSE_ENV:'staging',AI:{run:(...args)=>calls.push(args)}};
+ const schema={type:'object',properties:{ok:{type:'string'}},required:['ok']};
+ for(const route of [buddyEndpoint(env,clinicianLlamaChoice,'professional'),browserModelRoutes(env,'professional').get(clinicianLlamaModel)]){
+  await runWorkersCompletion(route,[{role:'system',content:'Review'}],1200,schema);
+  const [id,input]=calls.at(-1);
+  assert.equal(id,clinicianLlamaModel);
+  assert.equal(input.max_tokens,1200);
+  assert.deepEqual(input.response_format.json_schema,schema);
+ }
+ assert.deepEqual(readWorkersResult({response:{ok:'yes'}},clinicianLlamaModel,schema).value,{ok:'yes'});
+ assert.throws(()=>readWorkersResult({model:'another',response:{ok:'yes'}},clinicianLlamaModel,schema),/provider_model_mismatch/);
 });

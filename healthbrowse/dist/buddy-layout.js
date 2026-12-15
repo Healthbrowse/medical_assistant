@@ -120,7 +120,10 @@ export function setupBuddyLayout(modelNames){
   const keepChoice=!researchDefault&&modelNames?.preferred!=='workers-ai'&&available.some(option=>option.value===previousChoice);
   model.value=rolePin || (keepChoice?previousChoice:available.find(option=>option.value===preferred)?.value??available[0]?.value??'');
   showSelection();
+  // Browser restoration happens after the initial General reader layout.
+  if(route==='professional'&&browserPicker?.value&&browserPicker.value===modelNames?.clinicianLlama?.professional)followNavigation();
  }
+ const browserPicker=$('browserModel');
  setModelRole('General reader');
  function pin(choice){
   pinned=choice;
@@ -130,7 +133,6 @@ export function setupBuddyLayout(modelNames){
  }
  model.addEventListener('change',()=>pin(model.value));
  // A named selection in the global navigation applies to the next Buddy turn too.
- const browserPicker=$('browserModel');
  function followNavigation(){
   const choice=options.find(option=>option.value===browserPicker?.value ||
    (option.value===clinicianChoice&&browserPicker?.value===modelNames?.clinicianLlama?.professional) ||

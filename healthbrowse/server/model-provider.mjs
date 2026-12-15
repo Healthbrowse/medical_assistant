@@ -7,7 +7,7 @@ import {isModelDisabled} from './model-policy.mjs';
 export const HF_CHAT_URL='https://router.huggingface.co/v1/chat/completions';
 export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
 export const clinicianLlamaChoice='llama3-8b-instruct-clinician';
-export const clinicianLlamaModel='@cf/meta/llama-3.1-8b-instruct-fast';
+export const clinicianLlamaModel='@cf/meta/llama-3.1-8b-instruct-fp8';
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';
 const configuredKey=value=>typeof value==='string'&&!!value.trim();
@@ -98,7 +98,7 @@ export function clinicianLlamaEndpoint(env,route){
  // This pilot is staging-only and explicitly selectable only in Clinicians mode.
  // It is the hosted base checkpoint; no QLoRA adapter is claimed or loaded.
  if(!isStagingModelPilot(env)||route!=='professional'||typeof env.AI?.run!=='function'||isModelDisabled(env,clinicianLlamaModel))return null;
- return {model:clinicianLlamaModel,ai:env.AI,protocol:workersProtocol,compact:true};
+ return {model:clinicianLlamaModel,ai:env.AI,clinicianLlama:true,protocol:workersProtocol,compact:true};
 }
 export function usesRoleModels(env){
  return ['deepseek','workers-ai','sarvam'].includes(env.MODEL_PROVIDER);
