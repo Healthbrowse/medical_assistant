@@ -140,7 +140,7 @@ export function browserModelRoutes(env,role){
  for(const choice of ['sarvam','workers-ai','deepseek','groq'])
   for(const routes of roles)endpoints.push(routes.get(choice));
  if(role!=='professional')endpoints.push(roles[0].get(llamaPilotModel),roles[0].get(workersLlamaModel));
- if(role==='professional')endpoints.push(roles[1].get(clinicianLlamaChoice));
+ if(role!=='general')endpoints.push(roles[1].get(clinicianLlamaChoice));
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){
