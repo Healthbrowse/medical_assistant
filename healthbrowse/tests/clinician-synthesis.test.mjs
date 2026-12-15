@@ -105,3 +105,23 @@ test('clinical Browser review can select exact source sentences without losing c
  assert.deepEqual(verdict(['@S1:2','@S2:1'],['S1','S2'],'conflicting').conflicts[0].quotes,sources.map(s=>s.text));
  assert.equal(verdict(['@S2:1','@S1:2'],['S1','S2'],'conflicting').conflicts,undefined);
 });
+
+test('compact-provider selection never converts clinician evidence synthesis to the General persona',()=>{
+ for(const role of ['Medical professional','Clinicians']){
+  const req={...input,role,clinicalContext:{depth:'full'}};
+  const prepared=prepareCited(req,evidence,{briefGeneral:true});
+  assert.equal(prepared.briefGeneral,false);
+  assert.equal(prepared.schema.properties.answer.maxItems,12);
+  assert.deepEqual(prepared.schema.properties.answer.items.properties.section.enum,['synthesis','evidence','limitations']);
+  assert.match(prepared.messages[0].content,/bottom line/);
+  assert.match(prepared.messages[0].content,/Continue the consultation/);
+  assert.match(prepared.messages[0].content,/Use ONLY supplied evidence/);
+  const audit=prepareCitedReview({answer:[{text:sources[0].text,section:'synthesis',sources:['S1']}]},prepared,req);
+  assert.match(audit.messages[0].content,/conflicting evidence/);
+ }
+ const general=prepareCited({...input,role:'General reader'},evidence,{briefGeneral:true});
+ assert.equal(general.briefGeneral,true);
+ assert.equal(general.schema.properties.answer.maxItems,2);
+ assert.equal(general.schema.properties.answer.items.properties.section,undefined);
+ assert.doesNotMatch(general.messages[0].content,/Continue the consultation/);
+});

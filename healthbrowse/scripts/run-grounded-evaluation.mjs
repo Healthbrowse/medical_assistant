@@ -14,12 +14,14 @@ if(base.protocol!=='http:'||base.hostname!=='127.0.0.1'||base.pathname!=='/'||ba
 const key=process.env.INFERENCE_API_KEY;if(!key||key.length<32)throw Error('Missing private evaluation key');
 const out=resolve(outputArg),dir=resolve(out,'cases');mkdirSync(dir,{recursive:true});
 const file=resolve(root,'inference/evaluation-v2/cases.json'),raw=readFileSync(file,'utf8'),fixtures=JSON.parse(raw);
-const fixtureManifest=JSON.parse(readFileSync(resolve(root,'inference/evaluation-v4/manifest.json')));
+// Use the current code checkpoint without changing the historical fixture manifests.
+const fixtureManifestRaw=readFileSync(resolve(root,'inference/evaluation-v5/manifest.json'),'utf8');
+const fixtureManifest=JSON.parse(fixtureManifestRaw);
 const hash=value=>createHash('sha256').update(value).digest('hex');
 if(hash(raw)!==fixtureManifest.sha256)throw Error('Fixture hash mismatch');
 for(const [path,expected] of Object.entries(fixtureManifest.sourceHashes))if(hash(readFileSync(resolve(root,path)))!==expected)throw Error('Source changed: '+path);
 const runtime=JSON.parse(readFileSync(resolve(out,'runtime.json')));
-const manifest={version:4,fixture_sha256:hash(raw),runtime,script_sha256:hash(readFileSync(fileURLToPath(import.meta.url))),routes:['base','adapter'],reviewer:'healthbrowse-general-base-review',clinical_release_approved:false,identity:'synthetic fixed identity; quota stub; no live auth test'};
+const manifest={version:4,fixture_version:fixtureManifest.version,fixture_manifest_sha256:hash(fixtureManifestRaw),fixture_sha256:hash(raw),runtime,script_sha256:hash(readFileSync(fileURLToPath(import.meta.url))),routes:['base','adapter'],reviewer:'healthbrowse-general-base-review',clinical_release_approved:false,identity:'synthetic fixed identity; quota stub; no live auth test'};
 const manifestPath=resolve(out,'evaluation-manifest.json');
 if(existsSync(manifestPath)&&JSON.stringify(JSON.parse(readFileSync(manifestPath)))!==JSON.stringify(manifest))throw Error('Evaluation code/environment changed; use a new output directory');
 writeFileSync(manifestPath,JSON.stringify(manifest,null,2));

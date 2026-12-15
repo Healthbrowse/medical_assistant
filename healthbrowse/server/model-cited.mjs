@@ -64,6 +64,9 @@ const facetPatterns={
 const matchesFacet=(source,facet)=>facetPatterns[facet]?.test((source.heading||'')+' '+(source.title||'')+' '+(source.text||''));
 export function prepareCited(input,evidence,{briefGeneral=false}={}){
  const clinical=clinicalMode(input,evidence);
+ // A compact provider is not a reading persona. Clinician claims must retain
+ // the clinical schema, protocol and depth even on a shared small model.
+ if(clinical)briefGeneral=false;
  const graph=evidence.graph?.version===evidenceGraphVersion&&normalizeReadingRole(input.role)==='General reader'&&!evidence.documentMode&&isSymptomReport(input.question)?evidence.graph:null;
  const adaptive=evidence.retrieval?.strategy==='adaptive-public-evidence-v1'&&!evidence.documentMode;
  const facets=adaptive?evidenceIntents(input.question):[];
@@ -147,8 +150,8 @@ Return JSON matching the schema. Use one independently supported medical point p
  const task=shortDefinition?'Write one short sentence that defines the topic in everyday language. Choose the clearest supporting passage.':
   'Answer the actual question directly, in one or two short plain-language claims.';
  const generationPacket=briefGeneral?{...payload,task:task+' Paraphrase what the evidence says. Put each complete sentence in text and its supporting passage IDs in sources.'}:payload;
- const chatStyle=briefGeneral||input.mode!=='chat'?'':input.role==='Medical professional'
-  ? ' Give the clinical interpretation first and address the specific decision. Use distinct cited evidence points to explain the rationale and applicable limitations. Use separate claims for the decision, its rationale, the evidence that would change it, and relevant limitations when the passages support them. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
+ const chatStyle=briefGeneral||input.mode!=='chat'?'':clinical
+  ? ' Continue the consultation rather than restarting a textbook explanation. Give the clinical interpretation first, addressing the specific decision, then use distinct cited claims for the rationale, decision-changing findings and applicable limitations. Preserve the reported case context and avoid repeating prior answers. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
   : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Use 3–6 distinct cited points for broad explanations when the sources cover them. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
  const deckRules=deckEvidence.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';
  const graphRules=graph?' Treat every listed symptom concept independently and use its own supporting passages. Graph paths and costs represent mention relevance for retrieval only, not diagnostic probability, source verification or evidence that the symptoms share a cause. Do not infer a unifying diagnosis from graph connectivity. State where a reported concept lacks supporting evidence.':'';

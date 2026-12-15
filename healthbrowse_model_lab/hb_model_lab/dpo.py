@@ -1,6 +1,7 @@
 """Train and save a research-only DPO adapter with a frozen 4-bit base."""
 from datetime import datetime, timezone
 from importlib.metadata import version
+import hashlib
 from importlib.util import find_spec
 import json
 from pathlib import Path
@@ -8,11 +9,25 @@ from pathlib import Path
 from .data import digest
 from .preferences import dpo_examples, load_pairs
 from .training import load_config, preflight
+from .prompts import SYSTEM
 
 
-def train_preferences(config_path, train_path, validation_path, output, *, smoke=False):
+def sft_reference(adapter, config, validation_path, *, smoke=False):
+    """Validate a completed SFT parent before loading any GPU weights."""
+    from .runtime import adapter_manifest
+    manifest = adapter_manifest(adapter, config, allow_smoke=smoke)
+    # Original lab SFT manifests had no method; DPO manifests always do.
+    if manifest.get("method", "sft-qlora") != "sft-qlora":
+        raise ValueError("The DPO reference must be a completed SFT adapter")
+    if not smoke and digest(validation_path) == manifest.get("train_sha256"):
+        raise ValueError("DPO validation must not reuse the SFT training file")
+    return manifest
+
+
+def train_preferences(config_path, train_path, validation_path, output, *, smoke=False, sft_adapter=None):
     config = load_config(config_path)
     train_rows, validation_rows = load_pairs(train_path, validation_path, smoke=smoke)
+    parent = sft_reference(sft_adapter, config, validation_path, smoke=smoke) if sft_adapter else None
     output = Path(output)
     if output.exists():
         raise ValueError("Choose a new output directory")
@@ -22,7 +37,7 @@ def train_preferences(config_path, train_path, validation_path, output, *, smoke
 
     import torch
     from datasets import Dataset
-    from peft import LoraConfig
+    from peft import LoraConfig, PeftModel, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, set_seed
     from trl import DPOConfig, DPOTrainer
 
@@ -45,14 +60,29 @@ def train_preferences(config_path, train_path, validation_path, output, *, smoke
         ),
     )
     model.config.use_cache = False
-    adapter = LoraConfig(
-        r=config["lora_rank"], lora_alpha=config["lora_alpha"],
-        lora_dropout=config["lora_dropout"], target_modules="all-linear",
-        task_type="CAUSAL_LM", bias="none",
-    )
+    adapter = None
+    adapter_names = {}
+    if parent:
+        # TRL 0.24 supports switching between two named PEFT adapters on one
+        # quantized base. Initialize both from the same SFT checkpoint; only
+        # "default" is the learned policy, "reference" remains the SFT baseline.
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+        model = PeftModel.from_pretrained(model, str(sft_adapter), adapter_name="default", is_trainable=True)
+        model.load_adapter(str(sft_adapter), adapter_name="reference", is_trainable=False)
+        model.set_adapter("default")
+        adapter_names = {"model_adapter_name": "default", "ref_adapter_name": "reference"}
+    else:
+        adapter = LoraConfig(
+            r=config["lora_rank"], lora_alpha=config["lora_alpha"],
+            lora_dropout=config["lora_dropout"], target_modules="all-linear",
+            task_type="CAUSAL_LM", bias="none",
+        )
     output.mkdir(parents=True, exist_ok=False)
     training = DPOConfig(
         output_dir=str(output / "checkpoints"), max_length=config["max_length"],
+        # The pair preflight already checks complete prompt+completion lengths.
+        # TRL's separate 512-token default would silently discard evidence.
+        max_prompt_length=None, max_completion_length=None,
         beta=0.1, learning_rate=min(config["learning_rate"], 5e-6),
         per_device_train_batch_size=config["batch_size"], per_device_eval_batch_size=1,
         gradient_accumulation_steps=1 if smoke else config["gradient_accumulation_steps"],
@@ -60,8 +90,9 @@ def train_preferences(config_path, train_path, validation_path, output, *, smoke
         bf16=bf16, fp16=not bf16, gradient_checkpointing=True,
         optim="paged_adamw_8bit", eval_strategy="no", save_strategy="no",
         logging_steps=1 if smoke else 10, report_to="none", seed=config["seed"],
+        **adapter_names,
     )
-    # TRL uses the adapter-disabled frozen base as the reference for PEFT training.
+    # With no SFT parent, TRL uses the adapter-disabled frozen base as reference.
     trainer = DPOTrainer(
         model=model, args=training, train_dataset=train_data,
         eval_dataset=validation_data, processing_class=tokenizer, peft_config=adapter,
@@ -69,9 +100,19 @@ def train_preferences(config_path, train_path, validation_path, output, *, smoke
     result = trainer.train()
     metrics = trainer.evaluate()
     adapter_dir = output / "adapter"
-    trainer.save_model(str(adapter_dir))
+    if parent:
+        # The frozen reference is a training-only adapter; publish only the
+        # default policy so ModelRunner can load the usual single-adapter shape.
+        trainer.model.set_adapter("default")
+        trainer.model.save_pretrained(str(adapter_dir), selected_adapters=["default"])
+    else:
+        trainer.save_model(str(adapter_dir))
     tokenizer.save_pretrained(adapter_dir)
     manifest = {
+        "prompt_sha256": hashlib.sha256(SYSTEM.encode()).hexdigest(),
+        "reference": "sft-adapter" if parent else "frozen-base",
+        **({"sft_parent_sha256": parent["adapter_sha256"],
+            "sft_parent_prompt_sha256": parent.get("prompt_sha256")} if parent else {}),
         "status": "trained", "method": "dpo-qlora", "config": config,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "smoke_only": smoke, "production_approved": False, "clinical_validation": "not_performed",

@@ -1,4 +1,5 @@
 """Independent single-GPU QLoRA training; never calls the production provider."""
+import hashlib
 import importlib.util
 import json
 import platform
@@ -7,6 +8,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from .data import read_jsonl, validate_rows, validate_splits, encode_row, digest
+from .prompts import SYSTEM
 
 
 def load_config(path):
@@ -64,7 +66,7 @@ def train(config_path, train_path, validation_path, output, smoke=False):
     encoded_train = [encode_row(r, tokenizer, c["max_length"]) for r in train_rows]
     encoded_val = [encode_row(r, tokenizer, c["max_length"]) for r in val_rows]
     output.mkdir(parents=True, exist_ok=False)
-    manifest = {"status": "training", "config": c, "created_at": datetime.now(timezone.utc).isoformat(),
+    manifest = {"status": "training", "method": "sft-qlora", "prompt_sha256": hashlib.sha256(SYSTEM.encode()).hexdigest(), "config": c, "created_at": datetime.now(timezone.utc).isoformat(),
                 "train_sha256": digest(train_path), "validation_sha256": digest(validation_path), "train_examples": len(train_rows), "validation_examples": len(val_rows),
                 "code_commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or "untracked",
                 "smoke_only": smoke, "clinical_validation": "not_performed", "production_approved": False,
