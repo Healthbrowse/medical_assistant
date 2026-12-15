@@ -28,6 +28,7 @@ test('public model names contain only configured role endpoints and no credentia
   assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
   assert.equal(browserModelRoutes(env,'general').has(clinicianLlamaModel),false);
   assert.equal(browserModelRoutes(env,'professional').has(clinicianLlamaModel),true);
+  assert.equal(browserModelRoutes(env).has(clinicianLlamaModel),true,'the shared browser catalog advertises it for role-aware menus');
  }
  assert.equal(buddyModelRoutes(env,'agent').has('sarvam'),false);
  assert.equal(browserModelRoutes(env).has(DEEPSEEK_MODELS.agent),false);
