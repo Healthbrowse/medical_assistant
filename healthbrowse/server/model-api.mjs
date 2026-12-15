@@ -230,7 +230,7 @@ async function runModel(request,env,assets){
   const flag=securityFlagFor(clinicalDecision?.category||buddyDecision?.category);
   if(flag)console.warn(JSON.stringify({event:'security_flag',...flag,action:'blocked'}));
   if(statuses.includes('emergency'))fail(422,'emergency','If this danger is happening now, contact local emergency services. Do not wait for an AI response.');
-  if(sensitive(b)||expanded.some(text=>sensitive(text)))return reply({status:'blocked',code:'private',answer:{...buddySafetyAnswer('private_input'),text:privacyNotice},decks:[]},422);
+  if(sensitive(inputs)||sensitive(b.attachments?.map(file=>file.pages))||expanded.some(text=>sensitive(text)))return reply({status:'blocked',code:'private',answer:{...buddySafetyAnswer('private_input'),text:privacyNotice},decks:[]},422);
   if(statuses.includes('private'))return reply({status:'blocked',code:'private',answer:buddySafetyAnswer('private_input'),decks:[]},422);
   if(category==='out_of_scope')return reply({status:'blocked',code:'out_of_scope',answer:scopeAnswer(),decks:[]},422);
   if(category!=='educational'){
@@ -366,6 +366,7 @@ async function runModel(request,env,assets){
    };
    phase='preparation';
    const prepared=prepareCited(b,evidence,{briefGeneral});
+   prepared.messages=advised(prepared.messages,b);
    // Opt-in public direct-answer pilot; the normal deck, model-selection,
    // retrieval and protected clinical/document paths remain unchanged.
    const medbrowse=!research&&!userSelected&&!documentMode&&medbrowseBriefEnabled(env)?
@@ -394,7 +395,7 @@ async function runModel(request,env,assets){
    const draft=medbrowse?await checkedCompletion(medbrowse.primary,medbrowse.backup,advised(medbrowse.messages,b),
     AbortSignal.any([generationSignal,AbortSignal.timeout(quickChat?9000:22000)]),
     medbrowse.maxTokens,medbrowse.schema,true,medbrowseFallback,quickChat?4500:12000):
-    await checkedCompletion(primary,backup,advised(draftMessages,b),generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
+    await checkedCompletion(primary,backup,draftMessages,generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
    const generationFinished=Date.now();
    const clinicalBrowser=!research && b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
@@ -465,9 +466,9 @@ async function runModel(request,env,assets){
      phase='presentation';
      return reply(presentSymptomResult({...presentGrounded(draft,prepared,b,config.model,attempt>0),...(isBuddyOverview(b)?{decks:buddyOverviewDecks(b,evidence)}:{}),visual:evidence.visual||null},b,evidence));
     }
-    const prepared=config.compact?compactGeneration(b,evidence,reason):{messages:generationMessages(b,evidence,reason),evidence,maxTokens:6000};
+    const prepared=config.compact?compactGeneration(b,evidence,reason,messages=>advised(messages,b)):{messages:generationMessages(b,evidence,reason),evidence,maxTokens:6000};
     phase='generation';
-    const raw=await complete(config,advised(prepared.messages,b),signal,prepared.maxTokens);
+    const raw=await complete(config,config.compact?prepared.messages:advised(prepared.messages,b),signal,prepared.maxTokens);
     const draft=validateDraft(raw,b,prepared.evidence);
     const batches=(config.compact||reviewer.compact)?compactReviews(draft,prepared.evidence,b):[{draft,messages:reviewMessages(draft,prepared.evidence,b),maxTokens:2500}];
     let passed=true;
