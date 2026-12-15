@@ -7,7 +7,7 @@ import {isModelDisabled} from './model-policy.mjs';
 export const HF_CHAT_URL='https://router.huggingface.co/v1/chat/completions';
 export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
 export const clinicianLlamaChoice='llama3-8b-instruct-clinician';
-export const clinicianLlamaModel=GENERAL_MODEL;
+export const clinicianLlamaModel='@cf/meta/llama-3.1-8b-instruct-fast';
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';
 const configuredKey=value=>typeof value==='string'&&!!value.trim();
@@ -97,8 +97,8 @@ function deepseekEndpoint(env,route){
 export function clinicianLlamaEndpoint(env,route){
  // This pilot is staging-only and explicitly selectable only in Clinicians mode.
  // It is the hosted base checkpoint; no QLoRA adapter is claimed or loaded.
- if(env.HEALTHBROWSE_ENV!=='staging'||route!=='professional'||!configuredKey(env.HF_TOKEN)||isModelDisabled(env,GENERAL_MODEL))return null;
- return {url:HF_CHAT_URL,key:env.HF_TOKEN.trim(),model:GENERAL_MODEL,protocol:'deepseek-cited-v1',compact:true};
+ if(env.HEALTHBROWSE_ENV!=='staging'||route!=='professional'||typeof env.AI?.run!=='function'||isModelDisabled(env,clinicianLlamaModel))return null;
+ return {model:clinicianLlamaModel,ai:env.AI,protocol:workersProtocol,compact:true};
 }
 export function usesRoleModels(env){
  return ['deepseek','workers-ai','sarvam'].includes(env.MODEL_PROVIDER);
@@ -128,6 +128,7 @@ export function buddyModelRoutes(env,route){
 }
 // Buddy accepts named choices only. Credentials and endpoints stay server-side.
 export function buddyEndpoint(env,choice,route){
+ if(choice===clinicianLlamaModel)return clinicianLlamaEndpoint(env,route);
  if(choice===workersLlamaModel)return buddyModelRoutes(env,route).get(choice)||null;
  if(typeof choice==='string' && choice.startsWith('@cf/')){
   return ['general','professional'].map(role=>workersEndpoint(env,role)).find(config=>config?.model===choice)||null;
