@@ -24,7 +24,7 @@ import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion,readWorkersResult} from './workers-ai.mjs';
-import {llamaPilotTimeoutMs,workersLlamaModel} from '../dist/llama-pilot.js';
+import {llamaPilotModel,llamaPilotTimeoutMs,workersLlamaModel} from '../dist/llama-pilot.js';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
 import {documentEvidence} from './document-evidence.mjs';
@@ -44,7 +44,7 @@ export function retryDelay(value,now=Date.now()){
  const raw=value.trim();const seconds=/^\d+(?:\.\d+)?$/.test(raw)?Number(raw):(Date.parse(raw)-now)/1000;
  return Number.isFinite(seconds)&&seconds>=0&&seconds<=604800?Math.ceil(seconds):undefined;
 }
-const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',clinicianLlamaChoice,...Object.values(workersModels),...Object.keys(medicalBuddyModels)]);
+const supportedBuddyChoices=new Set(['deepseek','groq','workers-ai','sarvam',clinicianLlamaChoice,llamaPilotModel,workersLlamaModel,...Object.values(workersModels),...Object.keys(medicalBuddyModels)]);
 export function modelStatus(env){
  const roleModels=usesRoleModels(env);
  function routeStatus(route){
