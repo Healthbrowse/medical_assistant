@@ -98,6 +98,14 @@ try{
  }
 }catch{}
 function updateResearchOption(){
+ const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
+ const clinicianOption=[...browserPicker.options].find(item=>item.value===clinicianModel);
+ if(professionalRole(role)&&clinicianModel&&!clinicianOption){
+  browserPicker.add(new Option(publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3 8B Instruct · Clinicians',clinicianModel),1);
+ }else if(!professionalRole(role)&&clinicianOption){
+  if(browserPicker.value===clinicianModel)browserPicker.value='';
+  clinicianOption.remove();
+ }
  for(const pilot of [...browserPicker.options].filter(item=>item.value===llamaPilotModel||item.value===workersLlamaModel)){
   pilot.hidden=pilot.disabled=professionalRole(role);
   if(pilot.disabled&&browserPicker.value===pilot.value){browserPicker.value='';updateModelHint()}

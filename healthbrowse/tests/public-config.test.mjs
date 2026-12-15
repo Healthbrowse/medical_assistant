@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {browserConfig,buddyModelNames} from '../server/public-config.mjs';
-import {buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint,fallbackEndpoint,DEEPSEEK_MODELS} from '../server/model-provider.mjs';
+import {buddyModelRoutes,buddyEndpoint,browserModelRoutes,modelEndpoint,fallbackEndpoint,DEEPSEEK_MODELS,clinicianLlamaChoice,clinicianLlamaModel} from '../server/model-provider.mjs';
 import {offersWorkersModels,workersModels} from '../server/workers-ai.mjs';
+import {workersLlamaModel} from '../dist/llama-pilot.js';
 test('the public configuration never exposes service secrets',()=>{
  const y=key=>browserConfig({SUPABASE_URL:'https://demo.supabase.co',SUPABASE_ANON_KEY:key}).supabaseAnonKey;
  assert.equal(y('sb_secret_example'),'');assert.equal(y('a.'+btoa('{"role":"service_role"}')+'.b'),'');
@@ -11,22 +12,33 @@ test('the public configuration never exposes service secrets',()=>{
 
 test('public model names contain only configured role endpoints and no credentials',()=>{
  const AI={run(){}},sarvam='deepseekv4.1-flash-1017';
- const env={MODEL_PROVIDER:'sarvam',HF_TOKEN:'private-hf-token',GROQ_API_KEY:'private-groq-key',SARVAM_API_KEY:'private-sarvam-key',AI};
+ const env={HEALTHBROWSE_ENV:'staging',MODEL_PROVIDER:'sarvam',HF_TOKEN:'private-hf-token',GROQ_API_KEY:'private-groq-key',SARVAM_API_KEY:'private-sarvam-key',AI};
  const names=buddyModelNames(env);
  assert.deepEqual(names,{general:DEEPSEEK_MODELS.general,professional:DEEPSEEK_MODELS.professional,groq:'openai/gpt-oss-120b',
-  workers:{general:workersModels.general,professional:workersModels.professional},sarvam:{general:sarvam,professional:sarvam},preferred:'sarvam'});
+  workers:{general:workersModels.general,professional:workersModels.professional},sarvam:{general:sarvam,professional:sarvam},
+  clinicianLlama:{general:null,professional:clinicianLlamaModel,label:'Llama 3 8B Instruct · Clinicians (base model)'},
+  workersLlama:{general:workersLlamaModel,professional:null},preferred:'sarvam'});
  assert.doesNotMatch(JSON.stringify(names),/private-|key|token|api\.sarvam|https:/);
  for(const role of ['general','professional']){
   const routes=buddyModelRoutes(env,role);
-  assert.deepEqual([...routes.keys()],['sarvam','workers-ai','deepseek','groq']);
+  assert.deepEqual([...routes.keys()],role==='professional'?['sarvam','workers-ai','deepseek','groq',clinicianLlamaChoice]:['sarvam','workers-ai','deepseek','groq']);
   for(const [choice,config] of routes){
    assert.equal(buddyEndpoint(env,choice,role).model,config.model);
-   assert.ok(browserModelRoutes(env).has(config.model));
+   if(role==='professional')assert.ok(browserModelRoutes(env,'professional').has(config.model));
+   else assert.ok(browserModelRoutes(env,'general').has(config.model));
   }
+  assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
+  assert.equal(browserModelRoutes(env,'general').has(clinicianLlamaModel),false);
+  assert.equal(browserModelRoutes(env,'professional').has(clinicianLlamaModel),true);
+  assert.equal(browserModelRoutes(env).has(clinicianLlamaModel),true,'the shared browser catalog advertises it for role-aware menus');
  }
  assert.equal(buddyModelRoutes(env,'agent').has('sarvam'),false);
  assert.equal(browserModelRoutes(env).has(DEEPSEEK_MODELS.agent),false);
  assert.equal(buddyEndpoint(env,'unknown-provider','general'),null);
+ const production={...env,HEALTHBROWSE_ENV:'production'};
+ assert.equal(buddyModelNames(production).clinicianLlama,undefined);
+ assert.equal(browserModelRoutes(production,'professional').has(clinicianLlamaModel),false);
+ assert.equal(buddyEndpoint(production,clinicianLlamaChoice,'professional'),null);
 });
 
 test('absent credentials and missing AI binding do not advertise a configured model',()=>{

@@ -1,7 +1,7 @@
 import {isStagingWorkspace} from './staging-schema.mjs';
 import {openBioEnabled,openBioModel} from './openbiollm.mjs';
 import {llamaPilotModel,llamaPilotLabel,llamaProductionLabel,workersLlamaModel} from '../dist/llama-pilot.js';
-import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
+import {buddyModelRoutes,medicalBuddyModels,clinicianLlamaChoice} from './model-provider.mjs';
 import {accountNotificationsEnabled} from './account-notifications.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
 import {graphRetrievalEnabled} from './evidence-graph.mjs';
@@ -17,6 +17,7 @@ export function buddyModelNames(env){
     ...(choices.includes('groq')?{groq:general.get('groq')?.model||professional.get('groq').model}:{}),
     ...(choices.includes('workers-ai')?{workers:names('workers-ai')}:{}),
     ...(choices.includes('sarvam')?{sarvam:names('sarvam')}:{}),
+    ...(choices.includes(clinicianLlamaChoice)?{clinicianLlama:{...names(clinicianLlamaChoice),label:'Llama 3 8B Instruct · Clinicians (base model)'}}:{}),
     ...(general.has(llamaPilotModel)?{llamaPilot:{...names(llamaPilotModel),
       label:env.HEALTHBROWSE_ENV==='production'?llamaProductionLabel:llamaPilotLabel}}:{}),
     ...(general.has(workersLlamaModel)?{workersLlama:names(workersLlamaModel)}:{}),

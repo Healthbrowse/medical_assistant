@@ -6,6 +6,8 @@ import {isModelDisabled} from './model-policy.mjs';
 // Credentials are resolved only on the server, never in the browser bundle.
 export const HF_CHAT_URL='https://router.huggingface.co/v1/chat/completions';
 export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
+export const clinicianLlamaChoice='llama3-8b-instruct-clinician';
+export const clinicianLlamaModel=GENERAL_MODEL;
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';
 const configuredKey=value=>typeof value==='string'&&!!value.trim();
@@ -92,6 +94,12 @@ function deepseekEndpoint(env,route){
  // and credentials are fixed together; legacy URLs and keys are never consulted.
  return {url:HF_CHAT_URL,key:env.HF_TOKEN,model,protocol:'deepseek-cited-v1',compact:false};
 }
+export function clinicianLlamaEndpoint(env,route){
+ // This pilot is staging-only and explicitly selectable only in Clinicians mode.
+ // It is the hosted base checkpoint; no QLoRA adapter is claimed or loaded.
+ if(env.HEALTHBROWSE_ENV!=='staging'||route!=='professional'||!configuredKey(env.HF_TOKEN)||isModelDisabled(env,GENERAL_MODEL))return null;
+ return {url:HF_CHAT_URL,key:env.HF_TOKEN.trim(),model:GENERAL_MODEL,protocol:'deepseek-cited-v1',compact:true};
+}
 export function usesRoleModels(env){
  return ['deepseek','workers-ai','sarvam'].includes(env.MODEL_PROVIDER);
 }
@@ -110,6 +118,7 @@ export function buddyModelRoutes(env,route){
   ['workers-ai',workersEndpoint(env,route)],
   ['deepseek',deepseekEndpoint(env,route)],
   ['groq',groqEndpoint(env)],
+  [clinicianLlamaChoice,clinicianLlamaEndpoint(env,route)],
   [workersLlamaModel,route==='general'&&(env.HEALTHBROWSE_ENV==='production'||isStagingModelPilot(env))&&typeof env.AI?.run==='function'&&!isModelDisabled(env,workersLlamaModel)
     ?{model:workersLlamaModel,protocol:workersProtocol,ai:env.AI}:null],
   [llamaPilotModel,route==='general'&&typeof llamaService?.fetch==='function'&&!isModelDisabled(env,llamaPilotModel)
@@ -131,6 +140,7 @@ export function browserModelRoutes(env,role){
  for(const choice of ['sarvam','workers-ai','deepseek','groq'])
   for(const routes of roles)endpoints.push(routes.get(choice));
  if(role!=='professional')endpoints.push(roles[0].get(llamaPilotModel),roles[0].get(workersLlamaModel));
+ if(role!=='general')endpoints.push(roles[1].get(clinicianLlamaChoice));
  return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
 }
 export function usesCitedProtocol(config){
