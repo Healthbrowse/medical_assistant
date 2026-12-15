@@ -97,7 +97,7 @@ function deepseekEndpoint(env,route){
 export function clinicianLlamaEndpoint(env,route){
  // This pilot is staging-only and explicitly selectable only in Clinicians mode.
  // It is the hosted base checkpoint; no QLoRA adapter is claimed or loaded.
- if(env.HEALTHBROWSE_ENV!=='staging'||route!=='professional'||typeof env.AI?.run!=='function'||isModelDisabled(env,clinicianLlamaModel))return null;
+ if(!isStagingModelPilot(env)||route!=='professional'||typeof env.AI?.run!=='function'||isModelDisabled(env,clinicianLlamaModel))return null;
  return {model:clinicianLlamaModel,ai:env.AI,protocol:workersProtocol,compact:true};
 }
 export function usesRoleModels(env){
