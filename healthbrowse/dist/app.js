@@ -78,7 +78,6 @@ const researchOption=publicConfig?.researchOption;
 const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
- 'llama3-8b-instruct-clinician':publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3 8B Instruct · Clinicians',
  [llamaPilotModel]:publicConfig?.buddyModels?.llamaPilot?.label||llamaPilotLabel,
  [workersLlamaModel]:workersLlamaLabel,
  'deepseekv4.1-flash-1017':'DeepSeek Flash · Sarvam',
@@ -90,10 +89,6 @@ const modelLabels={
 for(const id of publicConfig?.browserModels||[]){
  browserPicker.add(new Option(modelLabels[id]||id.split('/').pop(),id));
 }
-// This base instruct model is selectable only in the verified clinician workspace.
-if(professionalRole(role)&&publicConfig?.buddyModels?.clinicianLlama?.professional){
- browserPicker.add(new Option(modelLabels['llama3-8b-instruct-clinician'], 'llama3-8b-instruct-clinician'));
-}
 try{
  const saved=localStorage.getItem(browserModelKey);
  const generalLlama=saved===llamaPilotModel||saved===workersLlamaModel;
@@ -103,6 +98,14 @@ try{
  }
 }catch{}
 function updateResearchOption(){
+ const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
+ const clinicianOption=[...browserPicker.options].find(item=>item.value===clinicianModel);
+ if(professionalRole(role)&&clinicianModel&&!clinicianOption){
+  browserPicker.add(new Option(publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3 8B Instruct · Clinicians',clinicianModel),1);
+ }else if(!professionalRole(role)&&clinicianOption){
+  if(browserPicker.value===clinicianModel)browserPicker.value='';
+  clinicianOption.remove();
+ }
  for(const pilot of [...browserPicker.options].filter(item=>item.value===llamaPilotModel||item.value===workersLlamaModel)){
   pilot.hidden=pilot.disabled=professionalRole(role);
   if(pilot.disabled&&browserPicker.value===pilot.value){browserPicker.value='';updateModelHint()}
