@@ -10,7 +10,7 @@ import {setupAttachments,clearAttachments} from './attachments.js';
 import {researchResources} from './research-resources.js';
 import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
-import {researchOptionElement} from './clinician-model-option.js';
+import {researchOptionElement,clinicianModelOption} from './clinician-model-option.js';
 import {llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
 import {notifySafety} from './safety-notification.js';
@@ -73,9 +73,13 @@ let synthesis=null,synthesisController=null,aiRequested=false;
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
 const researchOption=publicConfig?.researchOption;
+const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
+const clinicianLabel=publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3.1 8B Instruct · Clinicians';
+const llamaAccess=clinicianModel?(researchOption?{...researchOption,id:clinicianModel,label:clinicianLabel}:await clinicianModelOption(clinicianModel,undefined,clinicianLabel)):null;
+const clinicianAccess=llamaAccess||researchOption;
 // Automatic can still resolve to the clinician route on the server if the
 // UI's identity lookup failed. Keep its public-topic privacy checks in place.
-const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
+const showImaging=clinicianAccess?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
  [llamaPilotModel]:publicConfig?.buddyModels?.llamaPilot?.label||llamaPilotLabel,
@@ -87,21 +91,21 @@ const modelLabels={
  'openai/gpt-oss-20b':'GPT-OSS 20B'
 };
 for(const id of publicConfig?.browserModels||[]){
+ if(id===clinicianModel)continue;
  browserPicker.add(new Option(modelLabels[id]||id.split('/').pop(),id));
 }
 try{
  const saved=localStorage.getItem(browserModelKey);
  const generalLlama=saved===llamaPilotModel||saved===workersLlamaModel;
- if(saved && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
+ if(saved && saved!=='aaditya/Llama3-OpenBioLLM-8B' && saved!==clinicianModel && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
 }catch{}
 function updateResearchOption(){
- const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
  const clinicianOption=[...browserPicker.options].find(item=>item.value===clinicianModel);
  if(professionalRole(role)&&clinicianModel&&!clinicianOption){
-  browserPicker.add(new Option(publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3 8B Instruct · Clinicians',clinicianModel),1);
+  browserPicker.add(researchOptionElement(llamaAccess),1);
  }else if(!professionalRole(role)&&clinicianOption){
   if(browserPicker.value===clinicianModel)browserPicker.value='';
   clinicianOption.remove();
@@ -110,8 +114,8 @@ function updateResearchOption(){
   pilot.hidden=pilot.disabled=professionalRole(role);
   if(pilot.disabled&&browserPicker.value===pilot.value){browserPicker.value='';updateModelHint()}
  }
- $('clinicianAccessLink').hidden=!researchOption||!professionalRole(role)||researchOption.access==='verified';
- if(!researchOption)return;
+ $('clinicianAccessLink').hidden=!clinicianAccess||!professionalRole(role)||clinicianAccess.access==='verified';
+ if(!researchOption){updateModelHint();return;}
  const option=[...browserPicker.options].find(item=>item.value===researchOption.id);
  if(professionalRole(role)&&!option)browserPicker.add(researchOptionElement(researchOption),1);
  if(!professionalRole(role)&&option){if(browserPicker.value===researchOption.id)browserPicker.value='';option.remove()}
@@ -177,7 +181,7 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
-const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchOption},clinicianValidation:publicConfig?.clinicianValidation===true});
+const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchOption,clinicianAccess,llamaAccess},clinicianValidation:publicConfig?.clinicianValidation===true});
 setupAttachments();
 const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}

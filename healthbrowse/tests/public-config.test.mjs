@@ -98,3 +98,20 @@ test('clinician Llama uses Workers AI without Hugging Face credentials',()=>{
  assert.equal(buddyEndpoint(env,clinicianLlamaModel,'general'),null);
  assert.equal(buddyEndpoint({HEALTHBROWSE_ENV:'staging'},clinicianLlamaChoice,'professional'),null);
 });
+
+test('staging branch preview exposes clinician Llama, not OpenBioLLM, without HF credentials',async()=>{
+ const {build}=await import('esbuild');
+ const {readFileSync}=await import('node:fs');
+ const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)));
+ for(const branch of ['staging','feature/other','main','']){
+  const {outputFiles}=await build({stdin:{resolveDir:process.cwd(),contents:"export {buddyModelNames,browserConfig} from './server/public-config.mjs'; export {buddyEndpoint,browserModelRoutes,clinicianLlamaModel,clinicianLlamaChoice} from './server/model-provider.mjs'"},define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(branch)},bundle:true,format:'esm',write:false});
+  const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+  const env={...config.previews.vars,AI:{run(){}}},eligible=branch==='staging';
+  assert.equal(api.buddyModelNames(env).clinicianLlama?.professional,eligible?api.clinicianLlamaModel:undefined,branch);
+  assert.equal(api.browserModelRoutes(env,'professional').has(api.clinicianLlamaModel),eligible,branch);
+  assert.equal(api.browserModelRoutes(env,'general').has(api.clinicianLlamaModel),false,branch);
+  assert.equal(api.buddyEndpoint(env,api.clinicianLlamaChoice,'professional')?.model,eligible?api.clinicianLlamaModel:undefined,branch);
+  assert.equal(api.buddyEndpoint(env,api.clinicianLlamaChoice,'general'),null,branch);
+  assert.equal(api.browserConfig(env).clinicianResearchModel,undefined,branch);
+ }
+});

@@ -239,3 +239,13 @@ test(`the ${label?'production':'staging'} Llama choice is selectable only in Gen
  layout.setModelRole('General reader');assert.equal(select.value,'llama3.2:3b');
 });
 }
+
+test('verified clinician Llama appears in Buddy only for Clinicians and synchronizes Browser choice',t=>{
+ const {document,form}=fixture(t),id='@cf/meta/llama-3.1-8b-instruct-fast',choice='llama3-8b-instruct-clinician';
+ const browser=Object.assign(document.createElement('select'),{id:'browserModel',value:''});document.append(browser);
+ const names={general:'general',professional:'professional',clinicianLlama:{professional:id},llamaAccess:{id,label:'Llama 3.1 8B Instruct · Clinicians',access:'verified'}};
+ const layout=setupBuddyLayout(names),select=form.querySelector('#buddyModel');
+ assert.ok(!select.children.some(o=>o.value===choice));layout.setModelRole('Medical professional');
+ assert.ok(select.children.some(o=>o.value===choice&&!o.disabled));browser.value=id;browser.dispatchEvent({type:'change'});assert.equal(select.value,choice);
+ layout.setModelRole('General reader');assert.ok(!select.children.some(o=>o.value===choice));assert.notEqual(select.value,choice);
+});

@@ -117,7 +117,7 @@ test('Space credential is bound to the research origin, checkpoint and feature s
   assert.equal(openBioEndpoint({...staging,...change}),null);
 });
 
-test('Wrangler branch Previews expose the research route only on the two staging research branches',async()=>{
+test('Wrangler branch Previews disable OpenBioLLM by default and preserve explicit research route isolation',async()=>{
  const {build}=await import('esbuild');
  const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)));
  const withKey=vars=>({...vars,HB_API_KEY:'fixture-worker-secret'});
@@ -127,8 +127,11 @@ test('Wrangler branch Previews expose the research route only on the two staging
    define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(branch)},bundle:true,format:'esm',write:false});
   const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
   const eligible=branch==='staging'||branch==='feature/openbiollm-clinician-integration';
-  assert.equal(api.openBioEnabled(config.previews.vars),eligible,branch);
-  assert.equal(api.openBioEndpoint(withKey(config.previews.vars))?.model,eligible?openBioModel:undefined,branch);
+  assert.equal(api.openBioEnabled(config.previews.vars),false,branch);
+  assert.equal(api.openBioEndpoint(withKey(config.previews.vars)),null,branch);
+  const explicit={...config.previews.vars,OPENBIOLLM_ENABLED:'true'};
+  assert.equal(api.openBioEnabled(explicit),eligible,branch);
+  assert.equal(api.openBioEndpoint(withKey(explicit))?.model,eligible?openBioModel:undefined,branch);
   assert.equal(api.openBioEndpoint(config.previews.vars),null);
   assert.equal(api.openBioEnabled({...config.previews.vars,OPENBIOLLM_ENABLED:'false'}),false);
   assert.equal(api.openBioEndpoint(withKey(config.vars)).model,openBioModel);
