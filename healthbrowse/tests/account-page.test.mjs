@@ -316,3 +316,12 @@ test('Back during an unfinished interactive sign-in reloads without enabling a s
   await current.nodes.get('authForm').onsubmit({preventDefault(){}});assert.equal(calls,1);
   release(reply(signedIn));await pending;
 });
+
+
+test('a saved session entering the account root keeps the splash up during the desk redirect',async()=>{
+  const current=page({path:''});await flush();
+  assert.deepEqual(current.redirects,['/']);
+  assert.equal(current.document.body.classList.contains('account-loading'),true);
+  assert.equal(current.nodes.get('accountLoading').hidden,false);
+  for(const id of ['authPanel','settingsShell'])assert.equal(current.nodes.get(id).hidden,true,id);
+});
