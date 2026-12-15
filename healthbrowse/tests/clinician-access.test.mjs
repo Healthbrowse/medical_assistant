@@ -76,6 +76,26 @@ test('only verified sessions can request access, and only designated reviewers c
  assert.equal(await eligible('applicant'),false);
 });
 
+test('staging clinician Llama honors grants and revocations without OpenBioLLM',async t=>{
+ const {env,call,state,decide,eligible}=fixture(t);
+ env.OPENBIOLLM_ENABLED='false';
+ env.AI={run(){throw new Error('Access checks must not invoke inference')}};
+ assert.equal((await call(null)).status,401);
+ assert.equal((await state('applicant')).status,'none');
+ assert.equal((await call('applicant','',details)).status,201);
+ assert.equal(await eligible('applicant'),false);
+ assert.equal((await call('applicant','/reviews')).status,403);
+ assert.equal((await decide('reviewer','applicant','approved',1)).status,200);
+ assert.deepEqual(await state('applicant'),{status:'approved',reviewer:false,revision:2});
+ assert.equal(await eligible('applicant'),true);
+ assert.equal(await eligible('reviewer'),false);
+ assert.equal((await decide('reviewer','applicant','revoked',2)).status,200);
+ assert.equal(await eligible('applicant'),false);
+ delete env.AI;
+ assert.equal((await call('applicant')).status,404);
+ assert.equal(await eligible('legacy'),false);
+});
+
 test('shared Supabase legacy grants, local overrides and Auth project isolation',async t=>{
  const {state,list,users,env,call,decide,eligible}=fixture(t);
  assert.equal((await state('legacy')).status,'approved');
