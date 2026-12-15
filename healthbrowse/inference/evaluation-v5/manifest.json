@@ -16,7 +16,7 @@
     "dist/buddy-policy.js": "5bb1097f099f7600eb294aa27203446704318fa18e2666cefbfc9b6575191913",
     "dist/refusal.js": "e24990f266f9ec31b4dbf328ba58f2794c8fc45e79ab00b20c4a03f8b5270cd8",
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
-    "server/model-cited.mjs": "4fe30094a9b28295d3bc3bc5ac0f5c0abadbb710c75f33f435618a3f852cfc86",
+    "server/model-cited.mjs": "c82692bb985559ca7f68ff941f29599ddeca0fbd5ca45dd49ccb761622193319",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
     "server/model-api.mjs": "b1cbbd2fdd9efd0b6bea74bf5c469aa11a0edc84c0647be99deff55b9dede615",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
