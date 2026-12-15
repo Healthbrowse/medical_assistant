@@ -95,9 +95,9 @@ function deepseekEndpoint(env,route){
  return {url:HF_CHAT_URL,key:env.HF_TOKEN,model,protocol:'deepseek-cited-v1',compact:false};
 }
 export function clinicianLlamaEndpoint(env,route){
- // Explicitly selectable only in Clinicians mode. This is the hosted base
- // checkpoint; no QLoRA adapter is claimed or loaded by this route.
- if(route!=='professional'||!configuredKey(env.HF_TOKEN)||isModelDisabled(env,GENERAL_MODEL))return null;
+ // This pilot is staging-only and explicitly selectable only in Clinicians mode.
+ // It is the hosted base checkpoint; no QLoRA adapter is claimed or loaded.
+ if(env.HEALTHBROWSE_ENV!=='staging'||route!=='professional'||!configuredKey(env.HF_TOKEN)||isModelDisabled(env,GENERAL_MODEL))return null;
  return {url:HF_CHAT_URL,key:env.HF_TOKEN.trim(),model:GENERAL_MODEL,protocol:'deepseek-cited-v1',compact:true};
 }
 export function usesRoleModels(env){
