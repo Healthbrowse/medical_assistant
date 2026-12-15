@@ -1,3 +1,5 @@
+import {drugs,drugAliases} from '../dist/clinical-medication-plan.js';
+export {clinicalMedicationPlan} from '../dist/clinical-medication-plan.js';
 // Bounded public-health retrieval, shared by the Browser and Buddy.
 // Inputs are the server's public literature packet, never a user's raw narrative.
 export const adaptiveEnabled=env=>env.ADAPTIVE_MEDICAL_RETRIEVAL==='on';
@@ -10,17 +12,6 @@ const aliases=[
  ['type 2 diabetes','type 2 diabetes mellitus'],['high cholesterol','hyperlipidemia'],
  ['sleep','healthy sleep'],['stress','stress management']
 ];
-// A deliberately bounded first-pass formulary. Never derive a drug name from
-// arbitrary patient prose, and never send dose, demographics or a transcript.
-const drugs=['metformin','atorvastatin','simvastatin','rosuvastatin','amlodipine',
- 'lisinopril','losartan','telmisartan','enalapril','hydrochlorothiazide','ibuprofen',
- 'acetaminophen','paracetamol','naproxen','aspirin','cetirizine','loratadine',
- 'fexofenadine','diphenhydramine','omeprazole','pantoprazole','famotidine',
- 'amoxicillin','azithromycin','doxycycline','cephalexin','levothyroxine',
- 'sertraline','fluoxetine','escitalopram','prednisone','prednisolone',
- 'albuterol','salbutamol','montelukast','permethrin','ivermectin','fluconazole',
- 'clotrimazole','insulin glargine','semaglutide','warfarin','apixaban','clopidogrel'];
-const drugAliases={paracetamol:'acetaminophen',salbutamol:'albuterol'};
 export function publicSearchPlan(args,eligible){
  if(!args||!eligible(args.terms))return {queries:[],drug:null};
  const terms=normalize(args.terms),subject=normalize(args.subject);
@@ -60,7 +51,7 @@ const labelSections=new Map([
  ['34073-7','Drug interactions'],['43685-7','Warnings and precautions'],
  ['34066-1','Boxed warning']
 ]);
-export function parseLabel(xml,label,drug,{plainText,sourcePassages,now=new Date().toISOString()}){
+export function parseLabel(xml,label,drug,{plainText,sourcePassages,now=new Date().toISOString(),clinicalComparison=false}){
  if(typeof xml!=='string'||xml.length>1200000||/<!DOCTYPE|<!ENTITY/i.test(xml)||!uuid.test(label?.setid||''))return [];
  const root=xml.match(/<setId\b[^>]*\broot="([^"]+)"/i)?.[1];
  const header=xml.slice(0,xml.search(/<component\b/i)>0?xml.search(/<component\b/i):5000);
@@ -68,15 +59,19 @@ export function parseLabel(xml,label,drug,{plainText,sourcePassages,now=new Date
  if(!root||root.toLowerCase()!==label.setid.toLowerCase()||!contains(title,drug)||
   !/<code\b[^>]*\bcode="(?:34391-3|34390-5)"/i.test(header))return [];
  const rows=[];
- for(const m of xml.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/gi)){
+ for(const m of xml.matchAll(/<section\b[^>]*>([\s\S]*?)(?=<section\b|<\/section>)/gi)){
   const section=m[1],head=section.split(/<text\b/i)[0];
   // Check the section's own first code, not any nested code.
-  const code=head.match(/<code\b[^>]*\bcode="([^"]+)"/i)?.[1],heading=labelSections.get(code);
+  const code=head.match(/<code\b[^>]*\bcode="([^"]+)"/i)?.[1];
+  const sectionTitle=plainText(head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'');
+  const heading=labelSections.get(code)||(clinicalComparison&&(/^(?:[\d.]+\s+)?(?:renal impairment|hepatic impairment|use in specific populations)$/i.test(sectionTitle))?sectionTitle:null);
   if(!heading)continue;
   const body=section.match(/<text\b[^>]*>([\s\S]*?)<\/text>/i)?.[1];
   if(!body)continue;
   const paragraphs=[...body.matchAll(/<paragraph\b[^>]*>([\s\S]*?)<\/paragraph>/gi)].map(p=>plainText(p[1]));
-  for(const text of paragraphs.filter(p=>p.length>=35&&p.length<=1800).slice(0,3)){
+  const eligible=paragraphs.filter(p=>p.length>=35&&p.length<=1800);
+  if(clinicalComparison)eligible.sort((a,b)=>labelRiskScore(b)-labelRiskScore(a));
+  for(const text of eligible.slice(0,clinicalComparison?6:3)){
    rows.push(...sourcePassages(text,{title:label.title+' · DailyMed (US drug label)',
     url:'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid='+label.setid,
     date:(label.published_date||'Label date unavailable')+'; retrieved '+now,
@@ -84,7 +79,11 @@ export function parseLabel(xml,label,drug,{plainText,sourcePassages,now=new Date
     sourceIdentifier:'DailyMed:'+label.setid,version:String(label.spl_version||''),live:true,retrievedAt:now},{verifiedText:true}));
   }
  }
+ if(clinicalComparison)rows.sort((a,b)=>labelRiskScore(b.text)-labelRiskScore(a.text));
  return rows.slice(0,40);
+}
+function labelRiskScore(text){
+ return ['renal','kidney','heart failure','anticoagulan','bleeding','hemorrhag','adjust','impairment','p-gp','cyp3a4','diuretic'].reduce((n,w)=>n+Number(String(text).toLowerCase().includes(w)),0);
 }
 function bounded(task,signal,fallback){
  if(signal.aborted)return Promise.resolve(fallback);
@@ -99,7 +98,7 @@ function bounded(task,signal,fallback){
 // cannot discard another provider's already-completed result.
 export async function adaptiveSources({plan,signal,request,parseMedline,plainText,sourcePassages,now}){
  const results=[];
- const timeout=AbortSignal.timeout(4500),deadline=signal?AbortSignal.any([signal,timeout]):timeout;
+ const timeout=AbortSignal.timeout(plan.clinicalBrowser?7500:4500),deadline=signal?AbortSignal.any([signal,timeout]):timeout;
  const group=async(name,task)=>{
   const missing={name,status:'unavailable',sources:[]};
   const value=await bounded(async()=>{
@@ -113,13 +112,13 @@ export async function adaptiveSources({plan,signal,request,parseMedline,plainTex
   url.search=new URLSearchParams({db:'healthTopics',term:terms,retmax:'4',rettype:'brief',tool:'HealthBrowse'}).toString();
   return parseMedline(await request('MedlinePlus',url.href,'application/xml',abort),terms,now);
  }));
- if(plan.drug)tasks.push(group('DailyMed',async abort=>{
+ for(const drug of (plan.drugs||[plan.drug]).filter(Boolean).slice(0,3))tasks.push(group('DailyMed',async abort=>{
   const url=new URL('https://dailymed.nlm.nih.gov/dailymed/services/v2/spls.json');
-  url.search=new URLSearchParams({drug_name:plan.drug,pagesize:'5',name_type:'generic'}).toString();
-  const label=selectLabel(JSON.parse(await request('DailyMed',url.href,'application/json',abort)),plan.drug);
+  url.search=new URLSearchParams({drug_name:drug,pagesize:'5',name_type:'generic'}).toString();
+  const label=selectLabel(JSON.parse(await request('DailyMed',url.href,'application/json',abort)),drug);
   if(!label)return [];
   const xml=await request('DailyMed','https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/'+label.setid+'.xml','application/xml',abort,1200000);
-  return parseLabel(xml,label,plan.drug,{plainText,sourcePassages,now});
+  return parseLabel(xml,label,drug,{plainText,sourcePassages,now,clinicalComparison:!!plan.drugs});
  }));
  await Promise.all(tasks);
  const groups=new Map();
@@ -154,3 +153,4 @@ export function adaptiveRanks(question,sources){
  },0)})).sort((a,b)=>b.score-a.score||a.i-b.i);
  return new Map(scores.map((d,i)=>[d.id,1/(60+d.i+1)+(d.score>0?2/(60+i+1):0)]));
 }
+

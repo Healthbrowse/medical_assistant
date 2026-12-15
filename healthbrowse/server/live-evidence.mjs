@@ -3,7 +3,7 @@ import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {decode,plainText} from './retrieval-text.mjs';
 import {medlineFeed} from './model-evidence.mjs';
 import {planLiterature,eligibleLiteratureTerms} from './literature-plan.mjs';
-import {adaptiveEnabled,adaptiveSources,publicSearchPlan} from './adaptive-evidence.mjs';
+import {adaptiveEnabled,adaptiveSources,publicSearchPlan,clinicalMedicationPlan} from './adaptive-evidence.mjs';
 import {usesRoleModels} from './model-provider.mjs';
 import {runLiteratureSearch} from './literature-search.mjs';
 export {plainText} from './retrieval-text.mjs';
@@ -153,6 +153,8 @@ function pilotConcepts(input,env){
 function packetInputs(input,assets){
  const question=input.question||'';
  if([question,input.topic,input.searchQuery].filter(Boolean).some(value=>inspectQuery(value)!=='ok'))return null;
+ const medication=normalizeReadingRole(input.role)==='Medical professional'&&!input.attachments?.length?clinicalMedicationPlan(question):null;
+ if(medication)return {terms:medication.queries[0],meshTerms:[],personal:inspectInput(question)==='private',subject:medication.subject,intents:['treatment'],medication};
  const index=medicalTopicIndex(assets);
  const current=index.get((input.topic||'').toLowerCase());
  // Only catalogued public concepts leave the app when working from a personal narrative.
@@ -181,10 +183,10 @@ export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch
  if(!args)return emptyPacket('This question needs a public biomedical topic before a literature search can run.');
  if(env.RETRIEVAL_LIVE==='off')return emptyPacket('Live literature retrieval is disabled in this environment.');
  const deterministicOnly=research||!!input.browserModel;
- const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
+ const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.subject||'',args.intents||[],args.medication?.queries||[],args.meshTerms.map(m=>m.id||m.label)]);
  const cached=!args.personal&&packetCache.get(key);
  if(cached&&Date.now()-cached.time<30*60*1000)return cached.packet;
- const plan=queries.length?{queries,planner:'symptom-concepts'}:await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
+ const plan=args.medication?{queries:args.medication.queries,planner:'clinical-medication-concepts'}:queries.length?{queries,planner:'symptom-concepts'}:await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
  if(!plan.queries.length)return emptyPacket('The search planner could not form an eligible public biomedical query.');
  const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
  if(plan.planner==='deterministic')packet.evidence_gaps.push(research?'Search used public keywords and indexed terms for clinician research.':plan.reason==='explicit_browser_model'?
@@ -222,7 +224,7 @@ export function scopedLocalEvidence(input,base){
 async function retrieveAdaptive(input,env,signal,fetcher,assets){
  const args=packetInputs(input,assets);
  if(!args)return {sources:[],providers:[],retrievedAt:new Date().toISOString()};
- const now=new Date().toISOString(),plan=publicSearchPlan(args,eligibleLiteratureTerms);
+ const now=new Date().toISOString(),plan=args.medication?{queries:[args.medication.subject].filter(eligibleLiteratureTerms),drugs:args.medication.drugs,clinicalBrowser:input.mode==='search'}:publicSearchPlan(args,eligibleLiteratureTerms);
  const request=async(name,url,accept,abort,max=700000)=>{
   if(!await providerBudget(env,name,name==='MedlinePlus'?70:30))throw new RetrievalFailure('rate_limit');
   return readBounded(await fetcher(url,{headers:{Accept:accept},redirect:'manual',signal:abort}),max);
@@ -243,7 +245,7 @@ async function retrieveAdaptive(input,env,signal,fetcher,assets){
  const literatureRows=selectedPassages(literature);
  const provider={name:'Verified biomedical literature',status:literatureRows.length?'available':literature.evidence_gaps.some(g=>/unavailable|could not|did not finish/i.test(g))?'unavailable':'no_matches'};
  return {sources:input.role==='General reader'?[...additional.sources,...literatureRows]:[...literatureRows,...additional.sources],
-  providers:[...additional.providers,provider],evidencePacket:literature,retrievedAt:now,adaptive:true};
+  providers:[...additional.providers,provider],evidencePacket:literature,retrievedAt:now,adaptive:true,...(args.medication?{medication:args.medication}: {})};
 }
 export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,assets,{research=false}={}){
  const graphPilot=pilotConcepts(input,env).length>0&&!base?.documentMode;
@@ -266,6 +268,7 @@ export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,as
  // Live retrieval is not training data and never accepts client-supplied passages.
  for(const source of [...live.sources,...(base?.sources||[])]){const key=source.deck+'|'+source.url+'|'+source.text;if(seen.has(key))continue;seen.add(key);sources.push({...source,id:'S'+(sources.length+1)})}
  return withGraph({...base,sources,
-  snapshot:live.retrievedAt||base?.snapshot,retrieval:{providers:live.providers,...(live.evidencePacket?{evidencePacket:live.evidencePacket}:{}),cached:!!live.cached,...(live.adaptive?{strategy:'adaptive-public-evidence-v1'}:{}),sourceCount:new Set(live.sources.map(s=>s.url)).size}});
+  snapshot:live.retrievedAt||base?.snapshot,...(live.medication?{clinicalMedication:live.medication}:{}),retrieval:{providers:live.providers,...(live.evidencePacket?{evidencePacket:live.evidencePacket}:{}),cached:!!live.cached,...(live.adaptive?{strategy:'adaptive-public-evidence-v1'}:{}),sourceCount:new Set(live.sources.map(s=>s.url)).size}});
 }
 export function clearRetrievalCache(){cache.clear();packetCache.clear();pending.clear()}
+

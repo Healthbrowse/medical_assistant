@@ -6,6 +6,7 @@ import {isSymptomReport,symptomConcepts} from './symptom-concepts.js';
 import {symptomGuidance} from './symptom-guidance.js';
 import {classifyResponseMode,screenGeneralQuery} from './response-mode.js';
 import {educationalSubject,clarifyQuery,renderClarification,retrievalTerms,studyFollowUp} from './query-understanding.js';
+import {clinicalMedicationPlan,clinicalMedicationTitle} from './clinical-medication-plan.js';
 import {setupAttachments,clearAttachments} from './attachments.js';
 import {researchResources} from './research-resources.js';
 import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
@@ -529,6 +530,10 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   const heartLesson=Object.hasOwn(heartParagraphs,heartIntent(corrected));
   const learningSubject=narrativeTopic||followUpStudy?'':heartLesson?'heart':educationalSubject(corrected);
   if(!code&&!chosenTopic&&learningSubject){exact=learningSubject[0].toUpperCase()+learningSubject.slice(1);choices=[];}
+  // For an explicit clinical medication comparison, keep the actual decision
+  // as the display topic instead of the first keywords from the case history.
+  const medication=professionalRole(role)&&!code&&!chosenTopic?clinicalMedicationPlan(input):null;
+  if(medication){exact=clinicalMedicationTitle(medication);choices=[];}
   // A clear question is eligible even when it has no local disease-title match.
   // Multiple named subjects are preserved as one question for server retrieval.
   if(!code&&(!choices.length&&!exact||choices.length>1)){exact=retrievalTerms(corrected)||corrected.slice(0,160);exact=exact[0].toUpperCase()+exact.slice(1);choices=[];}
@@ -629,3 +634,4 @@ if(!queued && !params.get('chat') && requested){
   await search(requested,null,true);if(Number.isInteger(section)&&section>=1&&section<=7)research.select(section);
 }
 }catch{searchUI.fail()}
+
