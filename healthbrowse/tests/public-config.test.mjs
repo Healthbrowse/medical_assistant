@@ -88,3 +88,13 @@ test('clinician validation is advertised only in the staging workspace',()=>{
  assert.equal(browserConfig({HEALTHBROWSE_ENV:'staging'}).clinicianValidation,true);
  for(const env of [{HEALTHBROWSE_ENV:'production'},{HEALTHBROWSE_ENV:'preview'},{}])assert.equal(browserConfig(env).clinicianValidation,undefined);
 });
+
+test('clinician Llama uses Workers AI without Hugging Face credentials',()=>{
+ const AI={run(){}},env={HEALTHBROWSE_ENV:'staging',AI};
+ const config=buddyEndpoint(env,clinicianLlamaChoice,'professional');
+ assert.equal(config.model,'@cf/meta/llama-3.1-8b-instruct-fast');
+ assert.equal(config.ai,AI);
+ assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
+ assert.equal(buddyEndpoint(env,clinicianLlamaModel,'general'),null);
+ assert.equal(buddyEndpoint({HEALTHBROWSE_ENV:'staging'},clinicianLlamaChoice,'professional'),null);
+});
