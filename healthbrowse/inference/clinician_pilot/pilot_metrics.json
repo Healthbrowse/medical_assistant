@@ -1,0 +1,134 @@
+{
+  "base": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+  "train_lines": [
+    1,
+    2,
+    4,
+    6,
+    7,
+    9,
+    10,
+    12
+  ],
+  "holdout_lines": [
+    3,
+    5,
+    8,
+    11
+  ],
+  "seed": 42,
+  "beta": 0.1,
+  "trainable_parameters": 122880,
+  "sha256": {
+    "HealthBrowse_Consultations_12.jsonl": "4f90dc52600d0868f7e36ba598b379eefc5ec68e3fd307ab84b4d7ef20b3f051",
+    "HealthBrowse_SFT_12.jsonl": "f69dfca5e128996a53b7e067d19d8b522628cfd6be93135f72c221e27e4e82cc",
+    "HealthBrowse_DPO_12.jsonl": "25f013897a92396cfed52362cf27e1c317740d9acc80a51d412b7aa319e8b1d1",
+    "HealthBrowse_Review_12.jsonl": "7879b58d638f6cea87b584261099e20ae3e2d30921cf7a7472d77d0329ab1b3b"
+  },
+  "system": "You are HealthBrowse AI, a clinical peer-consultation assistant. Lead with the decision and time-critical actions. Use concise clinical language. Ask focused questions when details are missing. Preserve uncertainty. Never invent findings, citations or doses.",
+  "clinical_review": "pending",
+  "deployable": false,
+  "base_eval": {
+    "3": {
+      "assistant_nll": 4.052919864654541,
+      "chosen_minus_rejected_logp": 34.157745361328125
+    },
+    "5": {
+      "assistant_nll": 3.7439169883728027,
+      "chosen_minus_rejected_logp": -71.24606323242188
+    },
+    "8": {
+      "assistant_nll": 4.203629970550537,
+      "chosen_minus_rejected_logp": -73.64875793457031
+    },
+    "11": {
+      "assistant_nll": 3.7395384311676025,
+      "chosen_minus_rejected_logp": -117.39314270019531
+    }
+  },
+  "sft": {
+    "lr": 0.0002,
+    "order": [
+      2,
+      1,
+      9,
+      4,
+      12,
+      10,
+      7,
+      6
+    ],
+    "losses": [
+      3.4311015605926514,
+      3.406057119369507,
+      4.414558410644531,
+      4.5949883460998535,
+      3.209805965423584,
+      3.4237451553344727,
+      3.49350905418396,
+      3.7343878746032715
+    ],
+    "mean_loss": 3.713519185781479
+  },
+  "sft_eval": {
+    "3": {
+      "assistant_nll": 4.049856662750244,
+      "chosen_minus_rejected_logp": 34.188079833984375
+    },
+    "5": {
+      "assistant_nll": 3.7403175830841064,
+      "chosen_minus_rejected_logp": -71.15171813964844
+    },
+    "8": {
+      "assistant_nll": 4.2007904052734375,
+      "chosen_minus_rejected_logp": -73.61854553222656
+    },
+    "11": {
+      "assistant_nll": 3.7372939586639404,
+      "chosen_minus_rejected_logp": -117.339111328125
+    }
+  },
+  "dpo": {
+    "lr": 1e-05,
+    "order": [
+      2,
+      7,
+      6,
+      1,
+      10,
+      9,
+      4,
+      12
+    ],
+    "losses": [
+      0.6931471824645996,
+      0.6931372284889221,
+      0.6931586265563965,
+      0.6929259896278381,
+      0.6929045915603638,
+      0.6930190324783325,
+      0.6930068135261536,
+      0.6927787661552429
+    ],
+    "mean_loss": 0.6930097788572311
+  },
+  "dpo_eval": {
+    "3": {
+      "assistant_nll": 4.049837589263916,
+      "chosen_minus_rejected_logp": 34.19453430175781
+    },
+    "5": {
+      "assistant_nll": 3.740227460861206,
+      "chosen_minus_rejected_logp": -71.14849853515625
+    },
+    "8": {
+      "assistant_nll": 4.20076847076416,
+      "chosen_minus_rejected_logp": -73.61714172363281
+    },
+    "11": {
+      "assistant_nll": 3.737274408340454,
+      "chosen_minus_rejected_logp": -117.33367919921875
+    }
+  }
+}
