@@ -1,3 +1,4 @@
+import {isStagingWorkspace} from './staging-schema.mjs';
 import {openBioEnabled,openBioModel} from './openbiollm.mjs';
 import {llamaPilotModel,llamaPilotLabel,llamaProductionLabel,workersLlamaModel} from '../dist/llama-pilot.js';
 import {buddyModelRoutes,medicalBuddyModels} from './model-provider.mjs';
@@ -27,5 +28,5 @@ export function buddyModelNames(env){
 // Reject accidentally supplied secret/service-role keys before returning any browser config.
 export function browserConfig(env){
   const {url,key,authConfig}=resolveAuthConfig(env);
-  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(graphRetrievalEnabled(env)?{evidenceGraph:true,evidenceRanking:evidenceRankingStrategy(env)}:{}),...(accountNotificationsEnabled(env)?{accountNotifications:true}:{}),...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
+  return {supabaseUrl:url,supabaseAnonKey:key,authConfig,...(isStagingWorkspace(env)?{clinicianValidation:true}:{}),...(graphRetrievalEnabled(env)?{evidenceGraph:true,evidenceRanking:evidenceRankingStrategy(env)}:{}),...(accountNotificationsEnabled(env)?{accountNotifications:true}:{}),...(openBioEnabled(env)?{clinicianResearchModel:openBioModel}:{})};
 }

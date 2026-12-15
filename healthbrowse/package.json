@@ -20,7 +20,8 @@
     "staging:check": "node scripts/staging-worker.mjs check",
     "deploy:staging": "node scripts/staging-worker.mjs deploy",
     "db:staging:list": "node scripts/staging-worker.mjs migrations-list",
-    "db:staging:migrate": "node scripts/staging-worker.mjs migrations-apply"
+    "db:staging:migrate": "node scripts/staging-worker.mjs migrations-apply",
+    "qa:clinician-validation": "node scripts/clinician-validation.mjs"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "2.0.0",
