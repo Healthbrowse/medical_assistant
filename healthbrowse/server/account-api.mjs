@@ -1,3 +1,5 @@
+import {project,record,dashboard} from './pilot.mjs';
+import {hasClinicianAccess} from './clinician-access.mjs';
 import {sessionIdFromVerifiedAccessToken} from './auth-session.mjs';
 import {resolveAuthConfig} from './auth-config.mjs';
 import {notificationsAPI} from './account-notifications.mjs';
@@ -113,6 +115,21 @@ export async function accountAPI(request,env,ctx,assets={}){
     if(!auth.ok)reject(auth.status===401||auth.status===403?401:503,'The account session could not be verified.');
     const identity=await auth.json(),user=identity.id;if(!uuid.test(user||''))reject(401,'Invalid account session.');
     await prepareStagingWorkspace(env);
+    if(path==='/api/me/advisory'){
+      if(env.HOSPITAL_PILOT!=='true'||!env.DB)reject(404,'Pilot unavailable.');
+      if(method==='GET'){
+        if(!(env.PILOT_REVIEWERS||'').split(',').map(s=>s.trim()).includes(user))reject(403,'Pilot reviewer access required.');
+        return reply(await dashboard(env.DB));
+      }
+      if(method!=='POST')reject(405,'Please use POST.');
+      const data=project(await jsonBody(request));
+      if(!data)reject(400,'Please use a valid event.');
+      if([2,4].includes(data[2])&&!(await hasClinicianAccess(env,identity)))reject(403,'Clinician approval required.');
+      ctx.waitUntil(record(env.DB,data).catch(()=>console.warn('pilot_counter_failed')));
+      return reply({accepted:true},202);
+    }
+    if(env.HOSPITAL_PILOT==='true'&&/^\/api\/me\/(?:imaging|chats?|history|saved|bookmarks|events|research|workspace|conversations)(?:\/|$)/.test(path))
+      reject(403,'Please use a public topic in this temporary workspace.');
     if(path==='/api/me/imaging'||path.startsWith('/api/me/imaging/'))return await imagingAPI(request,env,identity,assets);
     if(path==='/api/me/desk-agreement')return await deskAgreement(request,env,identity,jsonBody);
     if(path==='/api/me/notifications'||path.startsWith('/api/me/notifications/'))

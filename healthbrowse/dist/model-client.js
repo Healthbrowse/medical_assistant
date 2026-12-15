@@ -1,3 +1,4 @@
+import {sensitive,privacyNotice} from './advisory.js';
 import {evidencePacket} from './evidence-packet.js';
 import {normalizeReadingRole} from './reading-profiles.js';
 import {getAccessToken} from './account-client.js';
@@ -46,6 +47,7 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
   // Retrieval remains available even if the model is temporarily unconfigured.
   const token=await abortable(Promise.resolve().then(tokenProvider),controller.signal);if(!token)return {status:'unavailable',message:'Sign in to use AI synthesis. Source excerpts are available below.'};
   if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+  if(sensitive([question,context.topic,context.query,context.clinicalContext,context.attachments,browserSummary(context,history),history.map(t=>t.question||t)]))return {status:'blocked',answer:{text:privacyNotice,safety:true},decks:[]};
   const response=await abortable(fetcher('/api/ai/answer',{method:'POST',redirect:'error',signal:controller.signal,cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
    body:JSON.stringify({topic:context.topic||'Research question',question,searchQuery:research?question:context.query||context.topic,role:normalizeReadingRole(context.role),mode,deck,history:research?[]:history.slice(-4).map(t=>typeof t==='string'?t:t.question),...(mode==='chat'&&context.attachments?.length?{attachments:context.attachments}:{}),...(mode==='chat'&&normalizeReadingRole(context.role)==='Medical professional'&&!research&&context.clinicalContext?{clinicalContext:context.clinicalContext}:{}),...(mode==='chat'?{buddyModel,browserContext:research?'':browserSummary(context,history)}:context.browserModel?{browserModel:context.browserModel}:{})})}),controller.signal);
   const data=await abortable(response.json(),controller.signal);
@@ -95,6 +97,7 @@ export async function requestLiteratureEvidence(context,{signal,tokenProvider=ge
  const token=await abortable(Promise.resolve().then(tokenProvider),bounded);
  if(!token)throw new Error('Sign in to retrieve the literature evidence.');
  bounded.throwIfAborted();
+ if(sensitive([context.topic,context.query]))throw Error(privacyNotice);
  const res=await fetcher('/api/ai/evidence',{method:'POST',cache:'no-store',redirect:'error',signal:bounded,
   headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
   body:JSON.stringify({topic:context.topic,question:context.query,role:normalizeReadingRole(context.role),mode:'search',deck:0})});

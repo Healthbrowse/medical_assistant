@@ -22,6 +22,11 @@ export function renderAnswer(parent,answer={},renderCheck,onRetry){
    const box=element('section','', 'answer-block');
    if(block.title&&block.title!=='Direct answer')box.append(element('h4',block.title));
    const text=element('p',block.text.replace(/ • /g,'\n• '),'answer-text');
+   if(block.decoded){
+    // Insert glosses as text only, leaving the source excerpt and link targets untouched.
+    const parts=text.textContent.split(/(\([^()]+\))/g);
+    text.replaceChildren(...parts.map((s,i)=>i%2?element('mark',s):document.createTextNode(s)));
+   }
    const refs=block.references?.length?block.references:block.citation?[block.citation]:[];
    const valid=refs.map((ref,j)=>({ref,link:sourceLink(ref,'['+(ref.id||String(i+1)+(refs.length>1?'.'+(j+1):''))+']')})).filter(r=>r.link);
    if(valid.length){const links=element('span','','inline-citations');for(const {ref,link} of valid){link.title=ref.title||'Supporting source';link.setAttribute('aria-label',[ref.id,ref.title||'Supporting passage'].filter(Boolean).join(' · '));if(!isDocumentReference(ref))link.addEventListener('click',event=>{if(event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const request=new CustomEvent('healthbrowse-source',{cancelable:true,detail:ref});if(!document.dispatchEvent(request))event.preventDefault()});links.append(link)}text.append(links)}

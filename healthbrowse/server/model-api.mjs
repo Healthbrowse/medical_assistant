@@ -1,3 +1,5 @@
+import {advised,disrespect} from './advisory-prompts.mjs';
+import {sensitive,privacyNotice} from '../dist/advisory.js';
 import {abortable} from '../dist/request-deadline.js';
 import {resolveAuthConfig} from './auth-config.mjs';
 import {withModelFallback} from './model-failover.mjs';
@@ -162,6 +164,15 @@ async function complete(config,messages,signal,maxTokens=6000,schema){
  return (await checkedCompletion(config,null,messages,signal,maxTokens,schema)).value;
 }
 export async function modelAPI(request,env,assets){
+ const response=await runModel(request,env,assets);
+ if(response.ok&&request.method==='POST'){
+  const result=await response.clone().json();
+  if(!result.answer?.safety&&disrespect([result.answer,result.decks,result.clarification]))
+   return reply({status:'unavailable',message:'I’m sorry, I couldn’t provide a suitable reply. Please try rephrasing your question.'},502);
+ }
+ return response;
+}
+async function runModel(request,env,assets){
  const url=new URL(request.url);
  if(url.pathname==='/api/ai/status'&&request.method==='GET')return reply(modelStatus(env));
  const evidenceOnly=url.pathname==='/api/ai/evidence';
@@ -174,6 +185,7 @@ export async function modelAPI(request,env,assets){
   if(!request.headers.get('content-type')?.startsWith('application/json'))fail(415,'body','Use JSON.');
   let b;try{b=await boundedJSON(request.body,450000)}catch{fail(400,'body','Invalid or oversized question or document.')}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!['topic','question','role','mode','deck','history','searchQuery','browserContext','attachments','buddyModel','browserModel','clinicalContext'].includes(k)))fail(400,'body','Unexpected input.');
+  if(env.HOSPITAL_PILOT==='true'&&b.attachments!==undefined&&inspectQuery(String(b.question||'').slice(0,1600))!=='emergency')fail(422,'private','Please use a public topic without files during the pilot.');
   const requestedResearch=b.buddyModel===openBioModel||b.browserModel===openBioModel;
   const requestedClinicianLlama=b.buddyModel===clinicianLlamaChoice||b.buddyModel===clinicianLlamaModel||b.browserModel===clinicianLlamaModel;
   if(b.buddyModel!==undefined&&(b.mode!=='chat'||(b.buddyModel!==openBioModel&&!supportedBuddyChoices.has(b.buddyModel)&&!buddyEndpoint(env,b.buddyModel,normalizeReadingRole(b.role)==='Medical professional'?'professional':'general'))))
@@ -218,6 +230,7 @@ export async function modelAPI(request,env,assets){
   const flag=securityFlagFor(clinicalDecision?.category||buddyDecision?.category);
   if(flag)console.warn(JSON.stringify({event:'security_flag',...flag,action:'blocked'}));
   if(statuses.includes('emergency'))fail(422,'emergency','If this danger is happening now, contact local emergency services. Do not wait for an AI response.');
+  if(sensitive(b)||expanded.some(text=>sensitive(text)))return reply({status:'blocked',code:'private',answer:{...buddySafetyAnswer('private_input'),text:privacyNotice},decks:[]},422);
   if(statuses.includes('private'))return reply({status:'blocked',code:'private',answer:buddySafetyAnswer('private_input'),decks:[]},422);
   if(category==='out_of_scope')return reply({status:'blocked',code:'out_of_scope',answer:scopeAnswer(),decks:[]},422);
   if(category!=='educational'){
@@ -378,10 +391,10 @@ export async function modelAPI(request,env,assets){
     console.warn(JSON.stringify({event:'ai_model_fallback',...routing.modelFallback}));
    };
    if(medbrowse){attemptedModel=medbrowse.primary.model;routing.medbrowseBriefPilot=true;}
-   const draft=medbrowse?await checkedCompletion(medbrowse.primary,medbrowse.backup,medbrowse.messages,
+   const draft=medbrowse?await checkedCompletion(medbrowse.primary,medbrowse.backup,advised(medbrowse.messages,b),
     AbortSignal.any([generationSignal,AbortSignal.timeout(quickChat?9000:22000)]),
     medbrowse.maxTokens,medbrowse.schema,true,medbrowseFallback,quickChat?4500:12000):
-    await checkedCompletion(primary,backup,draftMessages,generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
+    await checkedCompletion(primary,backup,advised(draftMessages,b),generationSignal,research?640:prepared.maxTokens,prepared.schema,userSelected,recordFallback,primaryWait);
    const generationFinished=Date.now();
    const clinicalBrowser=!research && b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
@@ -444,7 +457,7 @@ export async function modelAPI(request,env,assets){
     if(grounded){
      const prepared=prepareGrounded(b,evidence,reason);
      phase='generation';
-     const raw=await complete(config,prepared.messages,signal,prepared.maxTokens,prepared.schema);
+     const raw=await complete(config,advised(prepared.messages,b),signal,prepared.maxTokens,prepared.schema);
      const draft=decodeGrounded(raw,b,prepared),check=groundedReview(draft,prepared,b);
      phase='support_review';
      const review=await complete(reviewer,check.messages,signal,check.maxTokens,check.schema);
@@ -454,7 +467,7 @@ export async function modelAPI(request,env,assets){
     }
     const prepared=config.compact?compactGeneration(b,evidence,reason):{messages:generationMessages(b,evidence,reason),evidence,maxTokens:6000};
     phase='generation';
-    const raw=await complete(config,prepared.messages,signal,prepared.maxTokens);
+    const raw=await complete(config,advised(prepared.messages,b),signal,prepared.maxTokens);
     const draft=validateDraft(raw,b,prepared.evidence);
     const batches=(config.compact||reviewer.compact)?compactReviews(draft,prepared.evidence,b):[{draft,messages:reviewMessages(draft,prepared.evidence,b),maxTokens:2500}];
     let passed=true;

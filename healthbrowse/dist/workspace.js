@@ -1,3 +1,4 @@
+import {pilot,toolsFor,sheetButton,reviewButton,intercept,track} from './pilot-ui.js';
 import {asksPressureRoutine,pressureDecks,pressureAnswer,pressureSections,pressureTopic,pressureQuestion} from './blood-pressure-routine.js';
 import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
 import {buddyLearningQuestions} from './learning-questions.js';
@@ -30,8 +31,8 @@ export const deckNames=domains.map(d=>d.title);
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 export function guardMessage(status){return status==='unsafe'?safetyAnswer().text:status==='emergency'?'If these symptoms or immediate danger are happening now, contact local emergency services now or ask someone nearby to call. Do not wait for a search response.':'Please remove identifying details, passwords, tokens, contact information, birth dates or record numbers. You can still describe symptoms in your own words. This input was not sent for retrieval.'}
-function save(key,value){try{sessionStorage.setItem(key,JSON.stringify(value))}catch{}}
-export function readSession(key,fallback){try{return JSON.parse(sessionStorage.getItem(key))??fallback}catch{return fallback}}
+function save(key,value){if(pilot())return;try{sessionStorage.setItem(key,JSON.stringify(value))}catch{}}
+export function readSession(key,fallback){if(pilot()&&['hb-context','hb-transcript'].includes(key))return fallback;try{return JSON.parse(sessionStorage.getItem(key))??fallback}catch{return fallback}}
 export function isBrowserAuditQuestion(question){
  return /\b(?:check|audit|verify|fact[- ]?check|trace|compare)\b.{0,36}\b(?:(?:this|that|these|the|your|browser) (?:browser )?(?:claims?|answer|sources?|information|citations?|summary)|the information in (?:it|this))\b/i.test(question)
   || /^(?:explain|check|review|show)(?: (?:me|the|its|their))* (?:methodology|methods)(?: and (?:limitations|validation))?(?: (?:of|in) (?:this|the) (?:answer|study|report))?[.?!]*$/i.test(question.trim());
@@ -109,6 +110,9 @@ export function setupCopilot(browserContext,actions={}){
   $('buddyQuestions').replaceChildren();
   const choices=c.attachments?.length?['Summarize the documents and cite the relevant passages.','Compare the stated controls, supporting evidence and gaps.','Explain the lab results using the units and reference ranges printed in the report.','Explain the written radiology impression in plain language.']:
    !medical&&c.answerSummary?['Check the claims in the browser answer.','Explain the methodology and limitations.']:[];
+  if(!c.attachments?.length)$('buddyQuestions').append(toolsFor(readingProfile(c.role).index===1,prompt=>{
+   $('question').value=prompt+(c.topic||'');$('question').focus();
+  }));
   for(const prompt of choices){const b=node('button',prompt);b.type='button';b.disabled=busy;b.onclick=()=>ask(prompt);$('buddyQuestions').append(b)}
   if(medical)for(const choice of questions(c)){const b=node('button',choice.label);b.type='button';b.disabled=busy;b.onclick=()=>ask(choice.prompt,true,choice.deck);$('buddyQuestions').append(b)}
   $('deckPicker').hidden=!medical;$('buddyResearch').hidden=!medical;
@@ -139,7 +143,12 @@ export function setupCopilot(browserContext,actions={}){
     // Enrichment updates a turn in place while the reader may have a deck open.
     const previous=deckViews.get(t);
     const expanded=previous&&[...previous.querySelectorAll('.buddy-deck')].map(item=>item.open);
-    renderBuddyDecks(response,t.buddyDecks,renderCheck,busy && t === history.at(-1));
+    renderBuddyDecks(response,t.buddyDecks,renderCheck,busy && t === history.at(-1),{
+     clinical:readingProfile(c.role).index===1,
+     review:actions.verified&&pilot()&&!c.attachments?.length&&readingProfile(c.role).index===1?reviewButton:null,
+     handout:actions.verified&&pilot()&&!c.attachments?.length&&readingProfile(c.role).index===1
+      ?deck=>sheetButton(t.topic||c.topic,deck):null
+    });
     if(expanded && (previous.querySelector('.buddy-deck .inline-citations a') || expanded.some((open,i)=>open && i>0) || !expanded.some(Boolean)))response.querySelectorAll('.buddy-deck').forEach((item,i)=>item.open=expanded[i]??false);
     deckViews.set(t,response);
    }
@@ -197,7 +206,7 @@ export function setupCopilot(browserContext,actions={}){
   if(status==='ok'&&(c.private||symptomRepeat||prepared.ephemeral||!canSaveResearchQuestion(q,c.query)))privateConversation=true;
   const healthTask=status==='ok'&&!fileMode&&!guidedDeck&&buddyHealthTask(q);
   if(healthTask){showHealthGuide(healthTask,q);return;}
-  const saveable=status==='ok'&&!privateConversation&&!fileMode&&!audit&&!general&&!(researchActive&&help);
+  const saveable=!pilot()&&status==='ok'&&!privateConversation&&!fileMode&&!audit&&!general&&!(researchActive&&help);
   const run=++sequence,scope=identity;
   const narrativeTopic=status==='ok'&&!routine&&!general&&!audit&&!guidedDeck&&!fileMode&&readingProfile(c.role).index===0?actions.personalTopic?.(q,c.topic):null;
   const missingDeckTopic=intent.explicit&&!intent.topic&&!c.topic?{
@@ -356,6 +365,10 @@ export function setupCopilot(browserContext,actions={}){
  }
  async function ask(q,fromSuggestion=false,guidedDeck=0){
   if(busy||!q.trim())return;
+  const clinical=readingProfile(getContext().role).index===1;
+  const stop=intercept(q,clinical);
+  if(stop){$('scopeQuestion').textContent=stop;return}
+  const started=performance.now();
   const invite=$('thread').lastElementChild?.querySelector('.buddy-invitation');
   const reply=invite&&!guidedDeck&&invitationReply(q);
   if(reply){
@@ -375,7 +388,7 @@ export function setupCopilot(browserContext,actions={}){
    if(!busy||scope!==identity)return;
    const response=respond(q,fromSuggestion,guidedDeck);run=sequence;await response
   }catch{failed=true}
-  finally{if(scope===identity&&run===sequence){busy=false;pendingTurn=null;sync();if(failed&&!modelRequest?.signal.aborted){const error=node('p','Additional evidence could not be loaded. The cited response remains available.');error.setAttribute('role','status');$('thread').append(error)}$('thread').lastElementChild?.scrollIntoView({block:'nearest'})}}
+  finally{track(q,clinical,'lookup',performance.now()-started);if(scope===identity&&run===sequence){busy=false;pendingTurn=null;sync();if(failed&&!modelRequest?.signal.aborted){const error=node('p','Additional evidence could not be loaded. The cited response remains available.');error.setAttribute('role','status');$('thread').append(error)}$('thread').lastElementChild?.scrollIntoView({block:'nearest'})}}
  }
  deckNames.forEach((name,i)=>$('deckSelect').append(new Option((i+1)+' · '+name,String(i+1))));
  $('deckSelect').onchange=()=>{active=Number($('deckSelect').value);sync()};
