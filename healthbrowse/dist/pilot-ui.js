@@ -137,7 +137,7 @@ export function sheetButton(topic,deck){
 export function toolsFor(clinical,ask){
  const box=node('div');box.className='advisory-tools';
  if(clinical){
-  const details=node('details');details.append(node('summary','Ward checks & viva · residents, interns and students'));
+  const details=node('details');details.append(node('summary','Clinicians · Ward checks & viva'));
   for(const name of Object.keys(scores))details.append(button(name,()=>calculator(name)));
   for(const prompt of ['Differential checklist','ICMR or AIIMS guideline check','Drug dosing and renal adjustment','Viva and case presentation'])
    details.append(button(prompt,()=>ask(prompt+' for ')));
