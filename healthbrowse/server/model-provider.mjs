@@ -1,13 +1,13 @@
 import {openBioProtocol} from './openbiollm.mjs';
 import {workersEndpoint,workersModels,workersProtocol,isStagingModelPilot} from './workers-ai.mjs';
-import {llamaPilotModel,workersLlamaModel} from '../dist/llama-pilot.js';
+import {clinicianLlamaKey,llamaPilotModel,workersLlamaModel} from '../dist/llama-pilot.js';
 import {SARVAM_API_BASE,SARVAM_FLASH_MODEL} from './sarvam-client.mjs';
 import {isModelDisabled} from './model-policy.mjs';
 // Credentials are resolved only on the server, never in the browser bundle.
 export const HF_CHAT_URL='https://router.huggingface.co/v1/chat/completions';
 export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
 // Separate catalog key keeps the verified workflow distinct from General on the same checkpoint.
-export const clinicianLlamaChoice='llama-3.3-70b-clinician';
+export const clinicianLlamaChoice=clinicianLlamaKey;
 export const clinicianLlamaModel=clinicianLlamaChoice;
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';

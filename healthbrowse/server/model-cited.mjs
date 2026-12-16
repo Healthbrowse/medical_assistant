@@ -96,8 +96,8 @@ export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=f
  // A brief multi-symptom answer still needs one fitting passage per concept.
  const sourceBudget=briefGeneral?Math.min(9500,Math.max(2400,reserved)):9500;
  const clinicalLookup=clinicianLlama&&clinical&&!evidence.documentMode&&!input.deck&&!input.clinicalContext?.caseQuestion&&!input.history?.length;
- const subject=(briefGeneral||clinicalLookup)&&!graph&&!evidence.learningMode&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
- const directDefinition=subject&&definition&&definition===conceptWords(input.topic).join(' ')&&definition===conceptWords(subject[1]).join(' ');
+ const subject=(clinicalLookup||briefGeneral&&!evidence.learningMode)&&!graph&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
+ const directDefinition=subject&&definition&&(clinicalLookup||definition===conceptWords(input.topic).join(' '))&&definition===conceptWords(subject[1]).join(' ');
  const definitions=directDefinition?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
  const shortDefinition=definitions.length>0;
  if(shortDefinition)definitions.sort((a,b)=>Number(b.sourceType==='patient-education')-Number(a.sourceType==='patient-education'));
@@ -161,7 +161,7 @@ Return JSON matching the schema. Use one independently supported medical point p
  const nutritionRules=evidenceIntents(input.question).includes('nutrition')?
   ' When asked about food with a named condition, distinguish ordinary healthy-eating guidance from disease-specific evidence. A general nutrition page does not prove that a food or supplement treats or cures the condition, nor that avoiding particular foods is required. Do not invent condition-specific dietary restrictions or benefits; state the evidence gap when needed.':'';
  const summaryRules=sources.some(s=>s.summary===true)||deckEvidence.some(deck=>deck.passages.some(s=>s.summary===true))?' Sources marked summary:true are HealthBrowse-authored summaries of linked guidance. They are not verbatim publisher quotations or independently validated clinical guidance. Preserve that provenance and do not describe their wording as an exact quote from the linked publisher.':'';
- return {briefGeneral,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
+ return {briefGeneral,clinicalDefinition,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
 const summaryVerification='HealthBrowse-authored summary of linked guidance; not a publisher quotation or independent clinical validation.';
@@ -219,10 +219,11 @@ export function prepareCitedReview(raw,prepared,input,{sentenceReferences=false}
  }
  const deckClaims=candidatesForDeckReview(raw.deckClaims,prepared,input);
  claims.push(...deckClaims);
- const checkId=prepared.briefGeneral&&claims.length?{type:'string',enum:claims.map(c=>c.id)}:{type:'string'};
- const reviewSourceId=prepared.briefGeneral&&map.size?{type:'string',enum:[...map.keys()]}:{type:'string'};
+ const boundedReview=prepared.briefGeneral||prepared.clinicalDefinition;
+ const checkId=boundedReview&&claims.length?{type:'string',enum:claims.map(c=>c.id)}:{type:'string'};
+ const reviewSourceId=boundedReview&&map.size?{type:'string',enum:[...map.keys()]}:{type:'string'};
  const checks=array(object({id:checkId,verdict:{type:'string',enum:clinical?['supported','unsupported','conflicting']:['supported','unsupported']},sources:array(reviewSourceId),...(clinical?{quotes:array({type:'string'})}:{})}));
- const schema=object({checks:prepared.briefGeneral?{...checks,minItems:claims.length,maxItems:claims.length}:checks});
+ const schema=object({checks:boundedReview?{...checks,minItems:claims.length,maxItems:claims.length}:checks});
  const sentencesBySource=new Map();
  const sources=prepared.sharedPacket?undefined:prepared.evidence.sources.map(({id,text,scopeTerms,title,sourceType,publicationTypes,abstractOnly,date,summary})=>{
   const entry={id,scopeTerms,...(summary===true?{summary:true,sourceType}:{}),...(clinical?{title,sourceType,publicationTypes,abstractOnly,date}:{})};

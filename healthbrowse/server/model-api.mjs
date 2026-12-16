@@ -26,7 +26,7 @@ import {hasClinicianAccess} from './clinician-access.mjs';
 import {openBioEnabled,openBioEndpoint,openBioModel,openBioProtocol,completeOpenBio} from './openbiollm.mjs';
 import {publicResearchInput,researchTopicNotice,researchTimeouts,selectedResearchTimeouts} from '../dist/openbiollm-research.js';
 import {workersEndpoint,workersModels,workersProtocol,runWorkersCompletion,readWorkersResult} from './workers-ai.mjs';
-import {llamaPilotModel,llamaPilotTimeoutMs,workersLlamaModel} from '../dist/llama-pilot.js';
+import {llamaPilotModel,llamaPilotTimeoutMs,workersLlamaModel,clinicianLlamaTiming} from '../dist/llama-pilot.js';
 import {CompletionError,deepseekPayload,readDeepSeekResult as readStructuredResult} from './deepseek-client.mjs';
 import {compactGeneration,compactReviews,ContextLimit} from './model-context.mjs';
 import {documentEvidence} from './document-evidence.mjs';
@@ -299,7 +299,8 @@ async function runModel(request,env,assets){
   const quickChat=b.mode==='chat' && !documentMode;
   const localLlama=config?.protocol===llamaPilotProtocol;
   const briefGeneral=localLlama||(config?.model===workersLlamaModel&&!config.clinicianLlama);
-  const budget=localLlama?llamaPilotTimeoutMs:research?timing.request:quickChat?24000:120000;
+  const clinicianChat=quickChat&&config?.clinicianLlama;
+  const budget=clinicianChat?clinicianLlamaTiming.request:localLlama?llamaPilotTimeoutMs:research?timing.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;
   const local=addSymptomEvidence(b,documentMode?null:grounded?groundedEvidence(assets,b):usesCitedProtocol(config)||!config?citedEvidence(assets,b):evidenceFor(assets,b.topic,b.role,b.question),env);
@@ -382,7 +383,7 @@ async function runModel(request,env,assets){
    // that reserves time for failover. The 24s chat deadline still covers retrieval and review.
    // Reserve a separate review window even if both inference providers stall.
    const generationSignal=research?AbortSignal.any([signal,AbortSignal.timeout(backup?timing.generation:primaryWait)]):workersOnly
-    ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?16000:primaryWait)])
+    ?AbortSignal.any([signal,AbortSignal.timeout(clinicianChat?clinicianLlamaTiming.generation:quickChat?16000:primaryWait)])
     :signal;
    const draftMessages=research?[{...prepared.messages[0],content:prepared.messages[0].content+' For this public research request, write at most two short directly supported claims. Leave deckClaims empty when present.'},prepared.messages[1]]:prepared.messages;
    const generationStarted=Date.now();
@@ -410,7 +411,7 @@ async function runModel(request,env,assets){
     attemptedModel=reviewAt.model;
     // The review has its own ceiling and still respects the overall deadline.
     const reviewSignal=research?AbortSignal.any([signal,AbortSignal.timeout(timing.review)]):clinicalBrowser||workersOnly
-     ?AbortSignal.any([signal,AbortSignal.timeout(quickChat?8000:20000)])
+     ?AbortSignal.any([signal,AbortSignal.timeout(config.clinicianLlama?clinicianLlamaTiming.review:quickChat?8000:20000)])
      :signal;
     const attemptMs=clinicalBrowser?8000:quickChat?Math.max(1,Math.min(primaryWait,budget-(Date.now()-started)-3500)):primaryWait;
     const onReviewFallback=research?detail=>{
@@ -534,7 +535,7 @@ async function runModel(request,env,assets){
   if(error.code==='provider_busy')console.warn(JSON.stringify({event:'ai_provider_limited',phase,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})}));
   if(!(error instanceof Failure))console.error(JSON.stringify({event:'ai_request_failed',phase,kind:['TypeError','SyntaxError','TimeoutError','AbortError'].includes(error?.name)?error.name:'Error'}));
   if(fallbackEvidence?.sources.length&&fallbackInput&&(fallbackEvidence.symptomPilot||routing.researchOnly||isBuddyOverview(fallbackInput)||fallbackEvidence.documentMode||usesRoleModels(env)||env.RETRIEVAL_LIVE!=='off')){
-   const prepared=prepareCited(fallbackInput,fallbackEvidence);const result=presentCited({answer:[]},prepared,fallbackInput,'');
+   const prepared=prepareCited(fallbackInput,fallbackEvidence,{clinicianLlama:attemptedModel===workersLlamaModel});const result=presentCited({answer:[]},prepared,fallbackInput,'');
    const message=error instanceof Failure?error.message:'AI synthesis could not finish. Retrieved source excerpts remain available.';
    return reply(presentSymptomResult({...result,protocol:'source-excerpts-v1',decks:buddyOverviewDecks(fallbackInput,fallbackEvidence),status:'sourced',code:error instanceof Failure?error.code:'model_unavailable',message,retrieval:fallbackEvidence.retrieval,...routing,...(error.retryAfterSeconds!==undefined?{retryAfterSeconds:error.retryAfterSeconds}:{})},fallbackInput,fallbackEvidence));
   }
