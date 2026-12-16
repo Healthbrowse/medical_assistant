@@ -8,7 +8,7 @@ export function roleIndex(role){return typeof role==='number'?[1,2,3,4].includes
 export const readingLabel=role=>['General','Clinicians'][roleIndex(role)];
 const profiles=[
  {label:'General',style:'Plain-language answer',summary:1,detail:2,card:1,guide:'A clear explanation, key facts and original sources.',extraTitle:'Key point'},
- {label:'Clinicians',style:'Ward checks and exam preparation',summary:3,detail:5,card:2,guide:'For interns, junior and senior residents, and MBBS or PG students. Verify ward questions and prepare for viva with original sources.',extraTitle:'Clinical interpretation'}
+ {label:'Clinicians',style:'Ward checks and exam preparation',summary:3,detail:5,card:2,guide:'For clinicians. Check clinical guidance, review evidence and prepare for ward rounds.',extraTitle:'Clinical interpretation'}
 ];
 export const readingProfile=role=>({...profiles[roleIndex(role)],index:roleIndex(role)});
 const clinicalTasks=[

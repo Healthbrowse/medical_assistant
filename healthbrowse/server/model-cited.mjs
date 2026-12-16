@@ -63,7 +63,7 @@ const facetPatterns={
  symptoms:/\b(?:symptoms?|signs?|manifestations?)\b/i
 };
 const matchesFacet=(source,facet)=>facetPatterns[facet]?.test((source.heading||'')+' '+(source.title||'')+' '+(source.text||''));
-export function prepareCited(input,evidence,{briefGeneral=false}={}){
+export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=false}={}){
  const clinical=clinicalMode(input,evidence);
  // A compact provider is not a reading persona. Clinician claims must retain
  // the clinical schema, protocol and depth even on a shared small model.
@@ -95,7 +95,8 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
  // A single, direct definition can usually be answered from a patient-facing passage.
  // A brief multi-symptom answer still needs one fitting passage per concept.
  const sourceBudget=briefGeneral?Math.min(9500,Math.max(2400,reserved)):9500;
- const subject=briefGeneral&&!graph&&!evidence.learningMode&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
+ const clinicalLookup=clinicianLlama&&clinical&&!evidence.documentMode&&!input.deck&&!input.clinicalContext?.caseQuestion&&!input.history?.length;
+ const subject=(briefGeneral||clinicalLookup)&&!graph&&!evidence.learningMode&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
  const directDefinition=subject&&definition&&definition===conceptWords(input.topic).join(' ')&&definition===conceptWords(subject[1]).join(' ');
  const definitions=directDefinition?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
  const shortDefinition=definitions.length>0;
@@ -110,13 +111,14 @@ export function prepareCited(input,evidence,{briefGeneral=false}={}){
   if(required.delete(s))reserved-=size;
   seen.add(key);budget-=size;sources.push(s);if(sources.length===(shortDefinition?2:16))break;
  }
- const sourceId=briefGeneral&&sources.length?{type:'string',enum:sources.map(s=>s.id)}:{type:'string'};
- const claimSources=briefGeneral?{...array(sourceId),minItems:1,maxItems:3}:array(sourceId);
- const claim=object({text:{type:'string'},sources:claimSources,...(clinical?{section:{type:'string',enum:clinicalSections}}:{})});
+ const clinicalDefinition=clinicalLookup&&shortDefinition;
+ const sourceId=(briefGeneral||clinicalDefinition)&&sources.length?{type:'string',enum:sources.map(s=>s.id)}:{type:'string'};
+ const claimSources=briefGeneral||clinicalDefinition?{...array(sourceId),minItems:1,maxItems:3}:array(sourceId);
+ const claim=object({text:{type:'string'},sources:claimSources,...(clinical?{section:{type:'string',enum:clinicalDefinition?['synthesis']:clinicalSections}}:{})});
  const overviewDecks=evidence.dailyPressure?[]:buddyOverviewDecks(input,evidence);
  // Symptom decks are fixed, source-linked guidance, retained for presentation.
  // Only the direct answer needs model generation and support review.
- const deckEvidence=briefGeneral||evidence.symptomPilot?[]:overviewDecks.map(({deck,title,blocks})=>({
+ const deckEvidence=briefGeneral||clinicalDefinition||evidence.symptomPilot?[]:overviewDecks.map(({deck,title,blocks})=>({
   deck,title,passages:blocks.flatMap(block=>block.references.map(ref=>({
    id:ref.id,text:ref.quote||ref.text,title:ref.title,scopeTerms:ref.scopeTerms,sourceType:ref.sourceType,abstractOnly:ref.abstractOnly,...(ref.summary===true?{summary:true}:{})
   })))
@@ -150,8 +152,8 @@ Return JSON matching the schema. Use one independently supported medical point p
   ...(clinical?{clinicalContext:input.clinicalContext||{}}:{}),...(graph?{symptomEvidence:{concepts:graph.concepts,uncovered:graph.uncovered}}:{}),evidence:sources.map(sourceContext),...(deckEvidence.length?{deckEvidence}:{})};
  const task=shortDefinition?'Write one short sentence that defines the topic in everyday language. Choose the clearest supporting passage.':
   'Answer the actual question directly, in one or two short plain-language claims.';
- const generationPacket=briefGeneral?{...payload,task:task+' Paraphrase what the evidence says. Put each complete sentence in text and its supporting passage IDs in sources.'}:payload;
- const chatStyle=briefGeneral||input.mode!=='chat'?'':clinical
+ const generationPacket=clinicalDefinition?{...payload,task:'Give one concise clinical definition in the synthesis section using only the supplied passage IDs. Return an empty answer if unsupported.'}:briefGeneral?{...payload,task:task+' Paraphrase what the evidence says. Put each complete sentence in text and its supporting passage IDs in sources.'}:payload;
+ const chatStyle=clinicalDefinition||briefGeneral||input.mode!=='chat'?'':clinical
   ? ' Continue the consultation rather than restarting a textbook explanation. Give the clinical interpretation first, addressing the specific decision, then use distinct cited claims for the rationale, decision-changing findings and applicable limitations. Preserve the reported case context and avoid repeating prior answers. Distinguish mechanism, differential, evidence strength and population as applicable. Expand ambiguous abbreviations.'
   : ' Start with the answer in everyday words. Explain any necessary medical term in parentheses on first use. When the question calls for detail, use separate points to explain what it means, how or why it happens, and what someone could discuss with their clinician. Use 3–6 distinct cited points for broad explanations when the sources cover them. Cover each part of a multi-part question. Respect requests for a brief answer and preserve uncertainty.';
  const deckRules=deckEvidence.length?' For this Buddy overview, lead with a direct answer and add up to two distinct, useful details in answer when sources support them. In deckClaims write at most one concise, audience-appropriate summary for each supported deck, using exclusively the cited passages provided under that numbered deck. For General, explain the idea in ordinary language. For Clinicians, retain clinically meaningful qualifications. Omit sections lacking evidence. Preserve study limitations, uncertainty, and the exact population. Do not repeat the same point across sections.':'';

@@ -47,7 +47,9 @@ export function clinicalSections(answer = {}) {
       : block.kind === 'care-advice' ? 'limitations' : groups.synthesis.blocks.length ? 'evidence' : 'synthesis';
     groups[key].blocks.push({...block, text, references, citation: references[0]});
   }
-  if (!groups.synthesis.blocks.length) groups.synthesis.notes.push('The retrieved passages do not establish a direct answer to this question.');
+  if (!groups.synthesis.blocks.length) groups.synthesis.notes.push(groups.evidence.blocks.length
+    ? 'No verified synthesis is available. See the cited passages under Evidence Breakdown.'
+    : 'The retrieved passages do not establish a direct answer to this question.');
   if (!groups.evidence.blocks.length) groups.evidence.notes.push(groups.synthesis.blocks.length ? 'No additional source-supported detail was available beyond the synthesis.' : 'No additional claim could be linked to an identified source.');
   for (const gap of answer.gaps || []) {
     if (typeof gap === 'string' && gap.trim() && !groups.limitations.notes.includes(gap.trim())) groups.limitations.notes.push(gap.trim());

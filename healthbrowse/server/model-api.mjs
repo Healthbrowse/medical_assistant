@@ -365,7 +365,7 @@ async function runModel(request,env,assets){
     console.warn(JSON.stringify({event:'ai_model_fallback',...routing.modelFallback}));
    };
    phase='preparation';
-   const prepared=prepareCited(b,evidence,{briefGeneral});
+   const prepared=prepareCited(b,evidence,{briefGeneral,clinicianLlama:config.clinicianLlama});
    prepared.messages=advised(prepared.messages,b);
    // Opt-in public direct-answer pilot; the normal deck, model-selection,
    // retrieval and protected clinical/document paths remain unchanged.
@@ -399,7 +399,7 @@ async function runModel(request,env,assets){
    const generationFinished=Date.now();
    const clinicalBrowser=!research && b.mode==='search' && route==='professional' && primary?.model===workersModels.professional;
    phase='review_preparation';
-   const check=prepareCitedReview(draft.value,reviewPrepared,b,{sentenceReferences:clinicalBrowser||Boolean(research&&(backup||alternativeReviewer))});
+   const check=prepareCitedReview(draft.value,reviewPrepared,b,{sentenceReferences:clinicalBrowser||Boolean(config.clinicianLlama&&!documentMode)||Boolean(research&&(backup||alternativeReviewer))});
    phase='support_review';
    // Once the backup has taken over, review there too. A reviewer-only outage
    // retries the review of the same draft and evidence without regenerating it.
@@ -438,7 +438,7 @@ async function runModel(request,env,assets){
      withheldCount:result.validation.withheldClaims,
      rejectionCounts:result.validation.rejectionCounts}));
    }
-   if((research||briefGeneral||prepared.adaptive||medbrowse)&&!result.answer.generation){
+   if((research||config.clinicianLlama||briefGeneral||prepared.adaptive||medbrowse)&&!result.answer.generation){
     return reply(presentSymptomResult({...result,status:'sourced',protocol:'source-excerpts-v1',model:null,draftModel,
      reviewModel,...routing,...measured,retrieval:evidence.retrieval,
      code:result.answer.blocks.length?'partial_source_evidence':'no_supported_claims',message:result.answer.blocks.length?'No generated claim passed the source checks. Showing the cited evidence.':'The retrieved sources did not establish an answer to this question.'},b,evidence));
