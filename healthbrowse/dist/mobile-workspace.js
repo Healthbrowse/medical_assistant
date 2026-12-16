@@ -1,3 +1,4 @@
+import {languagePicker} from './language.js';
 import {setupClinicianValidation} from './clinician-validation.js';
 import {citationURL} from './mobile-model.js';
 import {normalizeReadingRole} from './reading-profiles.js';
@@ -46,6 +47,7 @@ export function setupMobileWorkspace({buddy,verify,buddyModels,clinicianValidati
  }
  // Mobile and desktop share chat data, with a dedicated responsive conversation layout.
  const {composer,voiceTools,consent,safety,greeting,more,showChat,setModelRole}=setupBuddyLayout(buddyModels);
+ more.prepend(languagePicker());
  const validation=setupClinicianValidation(more,{enabled:clinicianValidation,approved:(buddyModels?.clinicianAccess||buddyModels?.researchOption)?.access==='verified',modelNames:buddyModels});
  let voiceApproved=false;
  const dictation=createDictation({Recognition:window.SpeechRecognition||window.webkitSpeechRecognition,onText:text=>{const input=$('question');input.value=(input.value?input.value+' ':'')+text;input.value=input.value.slice(0,input.maxLength);input.dispatchEvent(new Event('input',{bubbles:true}));},onStatus:text=>voiceStatus.textContent=text,onState:listening=>{voiceButton.setAttribute('aria-pressed',String(listening));voiceButton.title=listening?'Stop dictation':'Dictate a question';voiceButton.setAttribute('aria-label',voiceButton.title)}});

@@ -1,3 +1,4 @@
+import {translateAnswer} from './translation.mjs';
 import {project,record,dashboard} from './pilot.mjs';
 import {hasClinicianAccess} from './clinician-access.mjs';
 import {sessionIdFromVerifiedAccessToken} from './auth-session.mjs';
@@ -114,6 +115,12 @@ export async function accountAPI(request,env,ctx,assets={}){
     const auth=await freshFetch(base+'/auth/v1/user',{headers});
     if(!auth.ok)reject(auth.status===401||auth.status===403?401:503,'The account session could not be verified.');
     const identity=await auth.json(),user=identity.id;if(!uuid.test(user||''))reject(401,'Invalid account session.');
+    if(path==='/api/me/translate'){
+      if(method!=='POST')reject(405,'Please use POST.');
+      if(env.HOSPITAL_PILOT==='true')reject(403,'Translation unavailable in pilot mode.');
+      const result=await translateAnswer(env.AI,await jsonBody(request));
+      return reply(result.body,result.status);
+    }
     await prepareStagingWorkspace(env);
     if(path==='/api/me/advisory'){
       if(env.HOSPITAL_PILOT!=='true'||!env.DB)reject(404,'Pilot unavailable.');
