@@ -77,3 +77,7 @@ button.primary{background:var(--action);color:var(--on-action)}button:disabled{o
 .account-loading #accountLoading:not([hidden]){display:block;max-width:640px;margin-inline:auto}
 .account-loading main>.label,.account-loading #pageTitle,.account-loading #intro{visibility:hidden}
 .account-loading #accountLoading .account-placeholder{min-height:200px}
+
+/* Do not paint authenticated navigation while the initial session is unresolved. */
+.account-loading .site-header,.account-loading main>.label,.account-loading #pageTitle,.account-loading #intro{visibility:hidden!important}
+.account-loading #settingsShell{display:none!important}

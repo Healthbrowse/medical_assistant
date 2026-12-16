@@ -248,9 +248,9 @@ function showRestoration(error){
   document.body.classList.add('account-loading');
   settingsUI.activate(false);show('authPanel',false);show('accountLoading',!error);
   $('accountSignOut').disabled=true;
-  $('pageTitle').textContent='Account settings';
-  document.title='Account settings · HealthBrowse AI';
-  $('intro').textContent='Your profile, preferences and research. All in one place.';
+  $('pageTitle').textContent='HealthBrowse AI';
+  document.title='HealthBrowse AI · Connecting';
+  $('intro').textContent='Securely connecting to your account.';
   status('accountStartupStatus',error?authErrorMessage(error):'');
   show('accountStartupNotice',Boolean(error));
   show('authRetry',Boolean(error));$('authRetry').disabled=!error;

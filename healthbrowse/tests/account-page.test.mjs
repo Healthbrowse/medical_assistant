@@ -144,12 +144,13 @@ test('late bulk deletion success or failure cannot change a replacement account'
  }
 });
 
-test('Profile and History start in the account layout without a restoration page or sign-in flash',async()=>{
+test('Profile and History show neutral startup branding before restored account settings',async()=>{
   for(const section of ['#profile','#chats']){
     let resolve;const current=page({path:section,getSession:()=>new Promise(done=>{resolve=done})});
-    await flush();assert.equal(current.document.title,'Account settings · HealthBrowse AI');
+    await flush();assert.equal(current.document.title,'HealthBrowse AI · Connecting');
     assert.equal(current.document.body.classList.contains('auth-entry'),false);
-    assert.equal(current.nodes.get('pageTitle').textContent,'Account settings');
+    assert.equal(current.document.body.classList.contains('account-loading'),true);
+    assert.equal(current.nodes.get('pageTitle').textContent,'HealthBrowse AI');
     assert.equal(current.nodes.get('accountLoading').hidden,false);
     assert.equal(current.nodes.get('accountSignOut').disabled,true);
     for(const id of ['authPanel','authForm','socialOptions','authLinks','settingsShell','accountStartupNotice'])assert.equal(current.nodes.get(id).hidden,true,id);
