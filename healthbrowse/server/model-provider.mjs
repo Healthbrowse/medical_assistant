@@ -6,8 +6,9 @@ import {isModelDisabled} from './model-policy.mjs';
 // Credentials are resolved only on the server, never in the browser bundle.
 export const HF_CHAT_URL='https://router.huggingface.co/v1/chat/completions';
 export const GENERAL_MODEL='meta-llama/Meta-Llama-3-8B-Instruct:featherless-ai';
-export const clinicianLlamaChoice='llama3-8b-instruct-clinician';
-export const clinicianLlamaModel='@cf/meta/llama-3.1-8b-instruct-fp8';
+// Separate catalog key keeps the verified workflow distinct from General on the same checkpoint.
+export const clinicianLlamaChoice='llama-3.3-70b-clinician';
+export const clinicianLlamaModel=clinicianLlamaChoice;
 export const GROQ_CHAT_URL='https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_MODEL='openai/gpt-oss-120b';
 const configuredKey=value=>typeof value==='string'&&!!value.trim();
@@ -97,8 +98,8 @@ function deepseekEndpoint(env,route){
 export function clinicianLlamaEndpoint(env,route){
  // This pilot is staging-only and explicitly selectable only in Clinicians mode.
  // It is the hosted base checkpoint; no QLoRA adapter is claimed or loaded.
- if(!isStagingModelPilot(env)||route!=='professional'||typeof env.AI?.run!=='function'||isModelDisabled(env,clinicianLlamaModel))return null;
- return {model:clinicianLlamaModel,ai:env.AI,clinicianLlama:true,protocol:workersProtocol,compact:true};
+ if(!isStagingModelPilot(env)||route!=='professional'||typeof env.AI?.run!=='function'||isModelDisabled(env,workersLlamaModel)||isModelDisabled(env,clinicianLlamaChoice))return null;
+ return {model:workersLlamaModel,jsonMode:true,ai:env.AI,clinicianLlama:true,protocol:workersProtocol,compact:true};
 }
 export function usesRoleModels(env){
  return ['deepseek','workers-ai','sarvam'].includes(env.MODEL_PROVIDER);
@@ -142,7 +143,7 @@ export function browserModelRoutes(env,role){
   for(const routes of roles)endpoints.push(routes.get(choice));
  if(role!=='professional')endpoints.push(roles[0].get(llamaPilotModel),roles[0].get(workersLlamaModel));
  if(role!=='general')endpoints.push(roles[1].get(clinicianLlamaChoice));
- return new Map(endpoints.filter(Boolean).map(config=>[config.model,config]));
+ return new Map(endpoints.filter(Boolean).map(config=>[config.clinicianLlama?clinicianLlamaChoice:config.model,config]));
 }
 export function usesCitedProtocol(config){
  return config?.protocol===openBioProtocol||config?.protocol===medicalProtocol||config?.protocol===llamaPilotProtocol||config?.protocol==='groq-cited-v1'||config?.protocol==='deepseek-cited-v1'||config?.protocol===workersProtocol||config?.protocol===sarvamProtocol;

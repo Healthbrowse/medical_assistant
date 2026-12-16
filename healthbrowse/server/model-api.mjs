@@ -153,7 +153,7 @@ async function checkedCompletion(primary,backup,messages,signal,maxTokens,schema
   if(res.status===401||res.status===403)fail(503,'provider_access','The AI provider rejected access. The site owner must check the token and model access.');
   if(res.status===402)fail(503,'provider_credits','AI provider credits are unavailable. Showing source excerpts instead.');
   if(res.status===429)fail(503,'provider_busy','The AI service has reached a usage limit. '+(config.protocol==='groq-cited-v1'?'The reading modes share this provider quota. ':'')+'Cited source excerpts remain available.',retryDelay(res.headers.get('retry-after')));
-  if(res.status===400||res.status===404||res.status===422)fail(503,'provider_configuration','The AI provider could not accept this model request. Showing source excerpts instead.');
+  if(res.status===400||res.status===404||res.status===410||res.status===422)fail(503,'provider_configuration','The AI provider could not accept this model request. Showing source excerpts instead.');
   const error=new Failure(503,'provider_unavailable','The AI provider is temporarily unavailable. Showing source excerpts instead.');
   if(result.failureStage)error.failureStage=result.failureStage;
   throw error;
@@ -256,7 +256,7 @@ async function runModel(request,env,assets){
   if(requestedResearch&&!researchEnabled)fail(503,'model_not_configured','The clinician research Space is unavailable.');
   if(requestedResearch&&!research)fail(403,'clinician_required','OpenBioLLM research requires a verified clinician account in clinician mode.');
   if(requestedClinicianLlama&&(route!=='professional'||!clinicianVerified))
-   fail(403,'clinician_required','Llama 3 8B Instruct is available only to verified clinicians.');
+   fail(403,'clinician_required','Llama 3.3 70B Instruct is available only to verified clinicians.');
   const clinicianQuestion=evidenceOnly?null:clinicalClarification(b);
   if(clinicianQuestion&&!research)return reply({status:'clarification',clarification:clinicianQuestion,decks:[]});
   const help=b.mode==='chat'&&!documentMode?buddyHelpAnswer(b.question):null;
@@ -298,7 +298,7 @@ async function runModel(request,env,assets){
   }
   const quickChat=b.mode==='chat' && !documentMode;
   const localLlama=config?.protocol===llamaPilotProtocol;
-  const briefGeneral=localLlama||config?.model===workersLlamaModel;
+  const briefGeneral=localLlama||(config?.model===workersLlamaModel&&!config.clinicianLlama);
   const budget=localLlama?llamaPilotTimeoutMs:research?timing.request:quickChat?24000:120000;
   const started=Date.now();
   const requestDeadline=quickChat||research?AbortSignal.timeout(budget):null;

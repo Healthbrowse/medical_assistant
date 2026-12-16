@@ -2,8 +2,8 @@ import {faqQuestions} from './faq-spec.js';
 // Stable stored IDs preserve existing accounts. Reading styles do not grant clinical access.
 export const readingRoles=['General reader','Medical professional'];
 const legacyRoles=['Patient','Advanced professional','Medical student'];
-export const isReadingRole=role=>typeof role==='string'&&[...readingRoles,...legacyRoles,'General','Clinicians','Student','Medical education'].includes(role);
-export function normalizeReadingRole(role){return ['Medical professional','Advanced professional','Clinicians','Medical student','Student','Medical education'].includes(role)?readingRoles[1]:readingRoles[0]}
+export const isReadingRole=role=>typeof role==='string'&&[...readingRoles,...legacyRoles,'General','Clinicians','Residents & Students','Student','Medical education'].includes(role);
+export function normalizeReadingRole(role){return ['Medical professional','Advanced professional','Clinicians','Residents & Students','Medical student','Student','Medical education'].includes(role)?readingRoles[1]:readingRoles[0]}
 export function roleIndex(role){return typeof role==='number'?[1,2,3,4].includes(role)?1:0:readingRoles.indexOf(normalizeReadingRole(role))}
 export const readingLabel=role=>['General','Clinicians'][roleIndex(role)];
 const profiles=[

@@ -67,11 +67,12 @@ export function setupBuddyLayout(modelNames){
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
  const researchOption=modelNames?.researchOption;
  const clinicianAccess=modelNames?.clinicianAccess||researchOption;
- const clinicianChoice='llama3-8b-instruct-clinician';
+ const clinicianChoice='llama-3.3-70b-clinician';
  const llamaAccess=modelNames?.llamaAccess;
  const accessLink=el('a','Manage clinician access');accessLink.href='/account.html#profile';accessLink.hidden=true;
  let options=[], pinned='', previousRole='';
  try{pinned=localStorage.getItem('hb-buddy-model')||''}catch{}
+ if(pinned==='llama3-8b-instruct-clinician')pinned=clinicianChoice;
  function showSelection(){
   shown.textContent=options.find(option=>option.value===model.value)?.textContent||'No model configured';
   model.title=shown.textContent;

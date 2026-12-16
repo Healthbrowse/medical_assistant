@@ -17,7 +17,7 @@ export function buddyModelNames(env){
     ...(choices.includes('groq')?{groq:general.get('groq')?.model||professional.get('groq').model}:{}),
     ...(choices.includes('workers-ai')?{workers:names('workers-ai')}:{}),
     ...(choices.includes('sarvam')?{sarvam:names('sarvam')}:{}),
-    ...(choices.includes(clinicianLlamaChoice)?{clinicianLlama:{...names(clinicianLlamaChoice),label:'Llama 3 8B Instruct · Clinicians (base model)'}}:{}),
+    ...(choices.includes(clinicianLlamaChoice)?{clinicianLlama:{general:null,professional:clinicianLlamaChoice,label:'Llama 3.3 70B Instruct · Clinicians (base model)'}}:{}),
     ...(general.has(llamaPilotModel)?{llamaPilot:{...names(llamaPilotModel),
       label:env.HEALTHBROWSE_ENV==='production'?llamaProductionLabel:llamaPilotLabel}}:{}),
     ...(general.has(workersLlamaModel)?{workersLlama:names(workersLlamaModel)}:{}),
