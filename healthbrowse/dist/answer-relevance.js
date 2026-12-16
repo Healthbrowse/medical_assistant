@@ -16,7 +16,14 @@ function definitionInfo(source,question,topic){
  const sentences=String(source.text||'').split(/(?<=[.!?])\s+(?=[A-Z“"‘])/u);
  const phrase=subject.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const predicate=new RegExp('^(?:(?:a|an|the|your) )?'+phrase+' (?:is|are|refer|mean|consist|produce|convert|control|regulate|secrete|contain|help|provide|function)(?: |$)');
- const index=sentences.findIndex(s=>predicate.test(normalized(s.replace(/\([^)]*\)/g,' '))));
+ // Some textbooks introduce the concept before naming it. Match only an
+ // affirmative naming clause ending at the requested term, never a subtype.
+ const naming=new RegExp('^.+ (?:is|are) (?:known (?:clinically )?as|called) '+phrase+'$');
+ const index=sentences.findIndex(s=>{
+  if(predicate.test(normalized(s.replace(/\([^)]*\)/g,' '))))return true;
+  const clause=s.split(/,\s+(?:and|but)\s+/i,1)[0];
+  return !/\b(?:not|never|no|incorrectly|mistakenly|misleadingly|if|whether)\b|\?/i.test(s)&&naming.test(normalized(clause));
+ });
  const heading=normalized(source.heading)===subject;
  return {subject,sentences,index,score:index<0?0:80+(heading?30:0)+(index===0?10:0)};
 }

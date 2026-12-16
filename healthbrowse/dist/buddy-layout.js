@@ -1,6 +1,6 @@
 // Presentation only: existing chat, source verification and account handlers retain ownership.
 import {researchOptionElement} from './clinician-model-option.js';
-import {llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
+import {clinicianLlamaKey,llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const $=id=>document.getElementById(id);
 const paths = {
@@ -67,7 +67,7 @@ export function setupBuddyLayout(modelNames){
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
  const researchOption=modelNames?.researchOption;
  const clinicianAccess=modelNames?.clinicianAccess||researchOption;
- const clinicianChoice='llama-3.3-70b-clinician';
+ const clinicianChoice=clinicianLlamaKey;
  const llamaAccess=modelNames?.llamaAccess;
  const accessLink=el('a','Manage clinician access');accessLink.href='/account.html#profile';accessLink.hidden=true;
  let options=[], pinned='', previousRole='';

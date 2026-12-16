@@ -44,3 +44,34 @@ for(const mode of ['search','chat'])test(mode+' clinician Llama grounds a simple
  assert.equal(evidence.blocks[0].text,source.text);
  assert.match(clinicalSections({})[0].notes[0],/do not establish/);
 });
+
+import {definitionScore} from '../dist/answer-relevance.js';
+import {applyCitedReview} from '../server/model-cited.mjs';
+import {clinicianLlamaTiming} from '../dist/llama-pilot.js';
+
+test('textbook naming clauses survive clinical generation, review and timeout fallback',()=>{
+ const question='What is hypertension?',topic='Hypertension';
+ const source={id:'S1',heading:'Homeostasis',title:'Homeostasis',text:'Chronically elevated blood pressure is known clinically as hypertension.',url:'https://example.org/source',sourceType:'foundational medical education'};
+ for(const text of ['This is not known clinically as hypertension.','This is called hypertension risk.','A treatment for hypertension.','Is this known clinically as hypertension?']){
+  assert.equal(definitionScore({text},question,topic),0);
+ }
+ for(const mode of ['chat','search']){
+  const input={role:'Medical professional',mode,topic,question,deck:0};
+  const prepared=prepareCited(input,{sources:[source],learningMode:true},{clinicianLlama:true});
+  assert.equal(prepared.clinicalDefinition,true);
+  const draft={answer:[{text:'Hypertension is persistently elevated blood pressure.',sources:['S1'],section:'synthesis'}]};
+  const check=prepareCitedReview(draft,prepared,input,{sentenceReferences:true});
+  assert.deepEqual(check.schema.properties.checks.items.properties.id.enum,['C1']);
+  const review=quote=>applyCitedReview({checks:[{id:'C1',verdict:'supported',sources:['S1'],quotes:[quote]}]},check,prepared,input);
+  assert.equal(review('@S1:2').answer.length,0);
+  assert.ok(presentCited(review('@S1:1'),prepared,input,'test').answer.generation);
+  const fallback=presentCited({answer:[]},prepared,input,'').answer;
+  assert.ok(!fallback.generation);
+  assert.equal(fallback.blocks[0].text,source.text);
+ }
+});
+test('clinician chat reserves time for both passes before client cancellation',()=>{
+ const {generation,review,request,client}=clinicianLlamaTiming;
+ assert.ok(generation+review+7000<request);
+ assert.ok(request<client);
+});
