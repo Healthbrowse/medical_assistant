@@ -52,3 +52,13 @@
  .advisory-panel[open]{position:static;max-height:none;width:auto;border:0;overflow:visible}
  .advisory-panel::backdrop{display:none}
 }
+
+.advisory-panel output:not(:empty){
+ display:block;
+ margin-top:.75rem;
+ padding:.75rem;
+ border-inline-start:3px solid #278574;
+ text-align:start;
+ font-weight:400;
+}
+.advisory-panel output span{display:block;margin-top:.35rem}
