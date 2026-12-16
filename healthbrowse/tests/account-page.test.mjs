@@ -326,3 +326,12 @@ test('a saved session entering the account root keeps the splash up during the d
   assert.equal(current.nodes.get('accountLoading').hidden,false);
   for(const id of ['authPanel','settingsShell'])assert.equal(current.nodes.get(id).hidden,true,id);
 });
+
+
+test('first paint shows neutral brand loader and never exposes the account connection notice',()=>{
+ assert.match(html,/<section id="accountStartupNotice"[^>]*\bhidden>/);
+ assert.match(html,/<div id="accountLoading"[^>]*aria-busy="true"[^>]*>/);
+ assert.doesNotMatch(html,/<div id="accountLoading"[^>]*\bhidden>/);
+ const notice=html.match(/<section id="accountStartupNotice"[\s\S]*?<\/section>/)[0];
+ assert.doesNotMatch(notice,/Connecting to your account/);
+});
