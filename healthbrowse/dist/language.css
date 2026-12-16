@@ -1,0 +1,23 @@
+.hb-language {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:.6rem;
+  margin:.4rem 0 .65rem;
+  font-size:.875rem;
+  flex-wrap:wrap;
+}
+.hb-language select {
+  color:inherit;
+  background:transparent;
+  border:1px solid currentColor;
+  border-radius:.65rem;
+  font:inherit;
+  width:auto;
+  min-height:40px;
+  padding:.35rem .6rem;
+  cursor:pointer;
+}
+.hb-language option {color:CanvasText;background:Canvas}
+.hb-translation {display:block;font-size:.875rem;line-height:1.6;margin:.5rem 0}
+.hb-hindi {line-height:1.75;overflow-wrap:anywhere}
