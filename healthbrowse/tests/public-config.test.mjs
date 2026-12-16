@@ -16,7 +16,7 @@ test('public model names contain only configured role endpoints and no credentia
  const names=buddyModelNames(env);
  assert.deepEqual(names,{general:DEEPSEEK_MODELS.general,professional:DEEPSEEK_MODELS.professional,groq:'openai/gpt-oss-120b',
   workers:{general:workersModels.general,professional:workersModels.professional},sarvam:{general:sarvam,professional:sarvam},
-  clinicianLlama:{general:null,professional:clinicianLlamaModel,label:'Llama 3 8B Instruct · Clinicians (base model)'},
+  clinicianLlama:{general:null,professional:clinicianLlamaModel,label:'Llama 3.3 70B Instruct · Clinicians (base model)'},
   workersLlama:{general:workersLlamaModel,professional:null},preferred:'sarvam'});
  assert.doesNotMatch(JSON.stringify(names),/private-|key|token|api\.sarvam|https:/);
  for(const role of ['general','professional']){
@@ -26,7 +26,7 @@ test('public model names contain only configured role endpoints and no credentia
   assert.deepEqual([...routes.keys()], expectedChoices);
   for(const [choice,config] of routes){
    assert.equal(buddyEndpoint(env,choice,role).model,config.model);
-   if(role==='professional')assert.ok(browserModelRoutes(env,'professional').has(config.model));
+   if(role==='professional')assert.ok(browserModelRoutes(env,'professional').has(config.clinicianLlama?clinicianLlamaChoice:config.model));
    else assert.ok(browserModelRoutes(env,'general').has(config.model));
   }
   assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
@@ -92,7 +92,10 @@ test('clinician validation is advertised only in the staging workspace',()=>{
 test('clinician Llama uses Workers AI without Hugging Face credentials',()=>{
  const AI={run(){}},env={HEALTHBROWSE_ENV:'staging',AI};
  const config=buddyEndpoint(env,clinicianLlamaChoice,'professional');
- assert.equal(config.model,'@cf/meta/llama-3.1-8b-instruct-fp8');
+ assert.equal(config.model,'@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+ assert.equal(buddyEndpoint(env,workersLlamaModel,'professional'),null);
+ assert.equal(browserModelRoutes(env,'professional').has(workersLlamaModel),false);
+ assert.equal(buddyEndpoint({...env,MODEL_DISABLED_MODELS:workersLlamaModel},clinicianLlamaChoice,'professional'),null);
  assert.equal(config.ai,AI);
  assert.equal(buddyEndpoint(env,clinicianLlamaChoice,'general'),null);
  assert.equal(buddyEndpoint(env,clinicianLlamaModel,'general'),null);
@@ -110,7 +113,7 @@ test('staging branch preview exposes clinician Llama, not OpenBioLLM, without HF
   assert.equal(api.buddyModelNames(env).clinicianLlama?.professional,eligible?api.clinicianLlamaModel:undefined,branch);
   assert.equal(api.browserModelRoutes(env,'professional').has(api.clinicianLlamaModel),eligible,branch);
   assert.equal(api.browserModelRoutes(env,'general').has(api.clinicianLlamaModel),false,branch);
-  assert.equal(api.buddyEndpoint(env,api.clinicianLlamaChoice,'professional')?.model,eligible?api.clinicianLlamaModel:undefined,branch);
+  assert.equal(api.buddyEndpoint(env,api.clinicianLlamaChoice,'professional')?.model,eligible?workersLlamaModel:undefined,branch);
   assert.equal(api.buddyEndpoint(env,api.clinicianLlamaChoice,'general'),null,branch);
   assert.equal(api.browserConfig(env).clinicianResearchModel,undefined,branch);
  }
@@ -123,10 +126,12 @@ test('clinician Browser and Buddy send the same native Llama schema without mode
  for(const route of [buddyEndpoint(env,clinicianLlamaChoice,'professional'),browserModelRoutes(env,'professional').get(clinicianLlamaModel)]){
   await runWorkersCompletion(route,[{role:'system',content:'Review'}],1200,schema);
   const [id,input]=calls.at(-1);
-  assert.equal(id,clinicianLlamaModel);
+  assert.equal(id,workersLlamaModel);
+  assert.equal(route.jsonMode,true);
+  assert.equal(route.clinicianLlama,true);
   assert.equal(input.max_tokens,1200);
   assert.deepEqual(input.response_format.json_schema,schema);
  }
- assert.deepEqual(readWorkersResult({response:{ok:'yes'}},clinicianLlamaModel,schema).value,{ok:'yes'});
- assert.throws(()=>readWorkersResult({model:'another',response:{ok:'yes'}},clinicianLlamaModel,schema),/provider_model_mismatch/);
+ assert.deepEqual(readWorkersResult({model:'@cf/meta/llama-3.3-70b-json',response:{ok:'yes'}},workersLlamaModel,schema,true).value,{ok:'yes'});
+ assert.throws(()=>readWorkersResult({model:'another',response:{ok:'yes'}},workersLlamaModel,schema,true),/provider_model_mismatch/);
 });

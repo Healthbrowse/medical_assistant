@@ -75,7 +75,7 @@ const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
 const researchOption=publicConfig?.researchOption;
 const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
-const clinicianLabel=publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3.1 8B Instruct · Clinicians';
+const clinicianLabel=publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3.3 70B Instruct · Clinicians';
 const llamaAccess=clinicianModel?(researchOption?{...researchOption,id:clinicianModel,label:clinicianLabel}:await clinicianModelOption(clinicianModel,undefined,clinicianLabel)):null;
 const clinicianAccess=llamaAccess||researchOption||(pilot()?await clinicianModelOption("pilot"):null);
 // Automatic can still resolve to the clinician route on the server if the
@@ -98,7 +98,7 @@ for(const id of publicConfig?.browserModels||[]){
 let restoreClinician=false;
 try{
  const saved=localStorage.getItem(browserModelKey);
- restoreClinician=Boolean(clinicianModel&&(saved===clinicianModel||saved==='@cf/meta/llama-3.1-8b-instruct-fast'));
+ restoreClinician=Boolean(clinicianModel&&(saved===clinicianModel||saved==='@cf/meta/llama-3.1-8b-instruct-fast'||saved==='@cf/meta/llama-3.1-8b-instruct-fp8'));
  const generalLlama=saved===llamaPilotModel||saved===workersLlamaModel;
  if(saved && !restoreClinician && saved!=='aaditya/Llama3-OpenBioLLM-8B' && saved!==clinicianModel && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
