@@ -2,7 +2,7 @@ import {accountRequest,publicConfig} from './account-client.js';
 import {classify,sensitive,privacyNotice,guidelineQuery,gloss} from './advisory.js';
 import {requestSynthesis} from './model-client.js';
 import {inspectQuery} from './clinical-engine.js';
-import {scores,total} from './scores.js';
+import {scores,explainScore} from './scores.js';
 
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(node('button',text),{type:'button',className:'act',onclick});
@@ -43,6 +43,7 @@ function calculator(name){
  Object.assign(link,{href:url,target:'_blank',rel:'noopener noreferrer'});
  p.append(node('p','Training only. Use the linked criteria for each component. Please leave unknowns blank. Never delay urgent care for a score.'),link);
  const out=node('output');
+ out.setAttribute('aria-atomic','true');
  const selects=fields.map(([label,values])=>{
   const l=node('label',label+' '),select=node('select');
   select.add(new Option('Unknown',''));
@@ -50,9 +51,16 @@ function calculator(name){
   select.onchange=()=>{out.textContent=''};l.append(select);p.append(l);return select;
  });
  p.append(button('Calculate',()=>{
-  const value=total(name,selects.map(x=>x.value));
-  out.textContent=value===null?' Please check all components.':' Total · '+value+' points';
-  if(value!==null)track(name,true,'score');
+  const result=explainScore(name,selects.map(x=>x.value));
+  if(!result){
+   out.textContent='A total requires all components. Leave unknowns blank until verified.';
+   return;
+  }
+  out.replaceChildren(node('strong',name+' · '+result.points+(result.points===1?' point':' points')),
+   node('span',result.meaning),
+   node('span',result.contributors.length?'Points from '+result.contributors.join(', ')+'.':'All components scored zero.'));
+  out.scrollIntoView({block:'nearest'});
+  track(name,true,'score');
  }),out);
 }
 
