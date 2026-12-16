@@ -328,10 +328,10 @@ test('a saved session entering the account root keeps the splash up during the d
 });
 
 
-test('first paint shows neutral brand loader and never exposes the account connection notice',()=>{
+test('first paint hides account connection notice until auth startup begins',()=>{
  assert.match(html,/<section id="accountStartupNotice"[^>]*\bhidden>/);
  assert.match(html,/<div id="accountLoading"[^>]*aria-busy="true"[^>]*>/);
- assert.doesNotMatch(html,/<div id="accountLoading"[^>]*\bhidden>/);
+ assert.match(html,/<div id="accountLoading"[^>]*\bhidden>/);
  const notice=html.match(/<section id="accountStartupNotice"[\s\S]*?<\/section>/)[0];
  assert.doesNotMatch(notice,/Connecting to your account/);
 });
