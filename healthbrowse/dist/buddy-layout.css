@@ -41,7 +41,7 @@
  border-radius: 12px; color: var(--ink); background: var(--elevated); box-shadow: 0 5px 18px #0002;
  font: 400 14px/1.55 system-ui;
 }
-@container buddy (max-width: 539px) {
+@container buddy (max-width: 645px) {
  #buddyDialog #copilot .copilot-head {
   grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: "avatar identity window" "tools tools tools";
   row-gap: 6px; padding: max(8px,env(safe-area-inset-top)) 12px 8px;
@@ -208,3 +208,18 @@
 }
 .health-question-examples > div { display: grid; gap: .5rem; padding-block: .75rem; }
 .health-question-examples button { white-space: normal; text-align: start; }
+
+#buddyDialog .buddy-toolbar #buddyAgents { width:auto; padding-inline:10px; font:650 13px/1.3 system-ui; color:var(--link); }
+#buddyDialog .agent-list { display:grid; gap:12px; margin-top:18px; grid-template-columns:minmax(0,1fr); }
+#buddyDialog .agent-list .agent-entry {
+ display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center; gap:12px;
+ margin:0; width:100%; padding:16px; text-align:start; text-decoration:none;
+ background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:16px;
+ font:600 15px/1.4 system-ui; cursor:pointer;
+}
+#buddyDialog .agent-entry svg { width:24px; height:24px; color:var(--link); fill:none; stroke:currentColor; stroke-width:1.7; }
+#buddyDialog .agent-entry small { display:block; margin-top:4px; font:400 14px/1.45 system-ui; color:var(--dim); }
+#buddyDialog .agent-entry:disabled { cursor:default; color:var(--dim); }
+#buddyDialog .agent-entry:is(:enabled,[href])::after { content:'›'; font-size:22px; color:var(--link); }
+#buddyDialog .agent-entry:is(:enabled,[href]):is(:hover,:focus-visible) { background:var(--hover); border-color:var(--link); }
+#buddyDialog .agent-list .report-summary { max-height:none; overflow:visible; }

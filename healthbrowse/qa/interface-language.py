@@ -17,6 +17,8 @@ def check(browser, width):
     context = browser.new_context(viewport={"width": width, "height": 820}, service_workers="block")
     errors = []
     requests = []
+    reviewer = False
+    preview = True
 
     def route(r):
         url = urlsplit(r.request.url)
@@ -28,7 +30,7 @@ def check(browser, width):
         if path.startswith("/api/"):
             requests.append(path)
             return r.fulfill(json={
-                "clinicianValidation": True, "supabaseUrl": "https://fixture.example.test", "supabaseAnonKey": "fixture",
+                "reviewer": reviewer, "clinicianValidation": preview, "supabaseUrl": "https://fixture.example.test", "supabaseAnonKey": "fixture",
                 "settings": {"readingMode": "General reader", "theme": "system", "timezone": "UTC"},
                 "items": [], "profile": {"firstName": "Search", "lastName": "Test"},
                 "version": "research-v1", "accepted": True,
@@ -72,6 +74,15 @@ def check(browser, width):
     for page in [account, desk]:
         expect(page.locator("html")).to_have_attribute("lang", "hi")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(desk.locator("#agentsLauncher")).to_have_text("एआई एजेंट")
+    desk.locator("#agentsLauncher").click(timeout=4000)
+    expect(desk.locator("#buddyToolTitle")).to_have_text("एआई एजेंट")
+    expect(desk.locator(".agent-entry").first).to_contain_text("मेडिकल रिपोर्ट एजेंट")
+    expect(desk.locator(".agent-entry").last).to_be_disabled()
+    assert desk.locator("#copilot").evaluate("e => e.scrollWidth <= e.clientWidth+1")
+    desk.keyboard.press("Escape")
+    expect(desk.locator("#question")).to_be_visible()
+    desk.locator("#buddyClose").click()
     page = context.new_page()
     for file in sorted(DIST.glob("*.html")):
         if file.name not in ("account.html", "index.html"):
@@ -126,6 +137,27 @@ def check(browser, width):
     assert not any(x.startswith("/api/ai/answer") for x in requests)
     desk.evaluate("document.dispatchEvent(new Event('healthbrowse-session-cleared'))")
     expect(panel).to_have_count(0)
+    # Production configuration, with manual review through the menu.
+    reviewer = True
+    preview = False
+    desk.reload()
+    desk.locator("#agentsLauncher").click(timeout=5000)
+    expect(desk.locator(".agent-entry[href]")).to_have_attribute("href", "/account.html#clinician-review")
+    with desk.expect_file_chooser() as chooser:
+        desk.locator(".agent-entry").first.click()
+    chooser.value.set_files(reports[0])
+    expect(desk.locator(".agent-list blockquote")).to_have_count(0)
+    desk.locator(".attachment-primary").click()
+    expect(panel).to_contain_text("3.2 cm right hilar mass")
+    desk.locator(".buddy-back").click()
+    expect(panel).to_have_count(0)
+    desk.locator("#buddyAgents").click()
+    desk.get_by_text("Clinical Findings Agent", exact=True).click()
+    expect(panel).to_contain_text("CT head is negative")
+    panel.locator("button").last.click()
+    expect(composer).to_be_visible()
+    assert composer.input_value()
+    assert not any(x.startswith("/api/ai/answer") for x in requests)
     assert "/api/me/translate" not in requests
     assert not errors, errors
     context.close()

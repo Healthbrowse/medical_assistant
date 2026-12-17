@@ -2,7 +2,7 @@ import {labels,reviewReports,reportQuestions,planReview} from './report-review.j
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text});
 
 // A local review never submits a prompt, starts a network request or writes a transcript.
-export function reportPanel(files,composer){
+export function reportPanel(files,composer,onDraft=()=>{}){
  let reports;
  try{reports=reviewReports(files)}catch{return null}
  if(!reports.length)return null;
@@ -35,7 +35,7 @@ export function reportPanel(files,composer){
    feedback.textContent='Keep or clear your current question before selecting a draft.';return;
   }
   draft=question;composer.value=question;feedback.textContent='';
-  composer.dispatchEvent(new Event('input',{bubbles:true}));composer.focus();
+  onDraft();composer.dispatchEvent(new Event('input',{bubbles:true}));composer.focus();
  }
  const prepare=el('button','Draft a combined question');prepare.type='button';
  prepare.onclick=async()=>{
