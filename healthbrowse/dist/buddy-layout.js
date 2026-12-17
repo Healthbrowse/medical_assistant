@@ -33,7 +33,7 @@ function shouldSendBuddyKey(event){
  return event.key==='Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229;
 }
 export function resizeBuddyInput(input){input.style.height='auto';input.style.height=Math.max(48,Math.min(144,input.scrollHeight||48))+'px';input.style.overflowY=input.scrollHeight>144?'auto':'hidden'}
-export function setupBuddyLayout(modelNames){
+export function setupBuddyLayout(modelNames,renderAgents){
  const dialog=$('buddyDialog'),panel=$('copilot'),inner=panel.querySelector('.copilot-inner'),head=panel.querySelector('.copilot-head');
  const avatar=Object.assign(el('img','','buddy-header-avatar'),{src:'/buddy-avatar.svg',alt:'',width:42,height:42});
  const identity=el('div','','buddy-identity');identity.append(head.querySelector('.eyebrow'),$('copilot-heading'),$('copilotScope'));head.prepend(avatar,identity);$('copilot-heading').textContent='Buddy';
@@ -47,7 +47,7 @@ export function setupBuddyLayout(modelNames){
  const aux=el('section','','buddy-tool-view');aux.hidden=true;aux.id='buddyTools';aux.setAttribute('aria-labelledby','buddyToolTitle');inner.after(aux);
  const back=el('button','','buddy-back');back.type='button';setBuddyIcon(back,'back','Back to chat');const title=el('h3');title.id='buddyToolTitle';title.tabIndex=-1;aux.append(back,title);
  const newChat=$('newChat');
- const panes={explore:el('div'),history:el('div'),more:el('div')};Object.values(panes).forEach(p=>{p.hidden=true;aux.append(p)});
+ const panes={agents:el('div'),explore:el('div'),history:el('div'),more:el('div')};Object.values(panes).forEach(p=>{p.hidden=true;aux.append(p)});
  panes.explore.append($('buddyWelcome'),$('buddyQuestions'));
  panes.history.append($('chatTitle'),$('chatHistoryPanel'),$('chatSaveStatus'));$('chatHistoryPanel').open=true;
  panes.more.append($('buddyResearch'),panel.querySelector('.copilot-actions'));
@@ -148,12 +148,16 @@ export function setupBuddyLayout(modelNames){
  footer.append(accessLink);composer.append(consent,progress,form,footer);panel.append(composer);
  const greeting=el('section','','buddy-empty');const greetingTitle=el('h3','A little clarity, one question at a time.');greeting.append(Object.assign(el('img'),{src:'/buddy-avatar.svg',alt:'',width:64,height:64}),greetingTitle);
  const greetingText=el('p');greeting.append(greetingText);inner.prepend(greeting);
- let active='',opener;
+ let active='',opener,disposeAgents;
+ function resetAgents(){disposeAgents?.();disposeAgents=undefined}
  const buttons={};
- function showChat({focus=true}={}){const previous=opener;active='';aux.hidden=true;inner.hidden=false;composer.hidden=false;for(const button of Object.values(buttons))button.setAttribute('aria-expanded','false');resizeBuddyInput(input);if(focus&&dialog.open)previous?.focus({preventScroll:true})}
- function showTool(name,button){notice.open=false;if(active===name){showChat();return}active=name;opener=button;inner.hidden=true;composer.hidden=true;aux.hidden=false;for(const [key,pane] of Object.entries(panes))pane.hidden=key!==name;for(const [key,item] of Object.entries(buttons))item.setAttribute('aria-expanded',String(key===name));title.textContent={explore:'Explore this topic',history:'Your conversations',more:'Research & chat tools'}[name];if(name==='history'){$('chatHistoryPanel').open=false;$('chatHistoryPanel').open=true}title.focus({preventScroll:true});aux.scrollTop=0;}
+ function showChat({focus=true}={}){resetAgents();const previous=opener;active='';aux.hidden=true;inner.hidden=false;composer.hidden=false;for(const button of Object.values(buttons))button.setAttribute('aria-expanded','false');resizeBuddyInput(input);if(focus&&dialog.open)previous?.focus({preventScroll:true})}
+ function showTool(name,button){notice.open=false;if(active===name){showChat();return}resetAgents();active=name;opener=button;inner.hidden=true;composer.hidden=true;aux.hidden=false;for(const [key,pane] of Object.entries(panes))pane.hidden=key!==name;for(const [key,item] of Object.entries(buttons))item.setAttribute('aria-expanded',String(key===name));if(name==='agents')disposeAgents=renderAgents(panes.agents,showChat);title.textContent={agents:'AI Agents',explore:'Explore this topic',history:'Your conversations',more:'Research & chat tools'}[name];if(name==='history'){$('chatHistoryPanel').open=false;$('chatHistoryPanel').open=true}title.focus({preventScroll:true});aux.scrollTop=0;}
  for(const [name,label] of [['explore','Explore'],['history','History'],['more','More']]){const button=el('button');button.type='button';setBuddyIcon(button,name,label);button.setAttribute('aria-controls',aux.id);button.setAttribute('aria-expanded','false');button.onclick=()=>showTool(name,button);buttons[name]=button;toolbar.append(button)}
  setBuddyIcon(newChat,'compose','New chat');toolbar.insertBefore(newChat,buttons.more);newChat.addEventListener('click',()=>{showChat({focus:false});input.focus()});
+ const agents=el('button','AI Agents');agents.id='buddyAgents';agents.type='button';
+ agents.setAttribute('aria-controls',aux.id);agents.setAttribute('aria-expanded','false');
+ agents.onclick=()=>showTool('agents',agents);buttons.agents=agents;toolbar.append(agents);
  const explore=el('button','Explore this topic','buddy-empty-action');explore.type='button';explore.onclick=()=>showTool('explore',buttons.explore);greeting.append(explore);
  back.onclick=()=>showChat();panes.explore.addEventListener('click',event=>{if(event.target.closest('#buddyQuestions button')){showChat({focus:false});$('copilot-heading').focus({preventScroll:true})}},true);
  document.addEventListener('healthbrowse-chat-restored',()=>showChat());

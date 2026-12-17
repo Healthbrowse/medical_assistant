@@ -1,3 +1,4 @@
+import {renderAgents} from './agents-menu.js';
 import {setupClinicianValidation} from './clinician-validation.js';
 import {citationURL} from './mobile-model.js';
 import {normalizeReadingRole} from './reading-profiles.js';
@@ -45,7 +46,10 @@ export function setupMobileWorkspace({buddy,verify,buddyModels,clinicianValidati
   source.dialog.showModal();
  }
  // Mobile and desktop share chat data, with a dedicated responsive conversation layout.
- const {composer,voiceTools,consent,safety,greeting,more,showChat,setModelRole}=setupBuddyLayout(buddyModels);
+ const {composer,voiceTools,consent,safety,greeting,more,showChat,setModelRole}=setupBuddyLayout(buddyModels,renderAgents);
+ const agentsLauncher=$('agentsLauncher');
+ agentsLauncher.onclick=()=>{if(buddy.show(agentsLauncher))$('buddyAgents').click()};
+ agentsLauncher.hidden=false;
 
  const validation=setupClinicianValidation(more,{enabled:clinicianValidation,approved:(buddyModels?.clinicianAccess||buddyModels?.researchOption)?.access==='verified',modelNames:buddyModels});
  let voiceApproved=false;
