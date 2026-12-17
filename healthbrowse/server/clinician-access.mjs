@@ -1,3 +1,4 @@
+import {verifyCredential,needsReview} from './credential-check.mjs';
 import {readApplication,scanLicense,documentWrites,reviewerDocument} from './clinician-license.mjs';
 // Professional registration details belong only to the applicant and designated reviewers.
 import {resolveAuthConfig} from './auth-config.mjs';
@@ -15,7 +16,7 @@ const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const base='/api/me/clinician-access';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const problem=(status,error)=>reply({error},status);
-const ownStatus='SELECT status,revision,registration,authority FROM hb_clinician_access WHERE issuer=? AND user_id=?';
+const ownStatus='SELECT status,revision,registration,authority,reviewer_id FROM hb_clinician_access WHERE issuer=? AND user_id=?';
 
 function store(env,ctx){
  const db=env.DB?.withSession?.('first-primary')??env.DB;
@@ -35,7 +36,16 @@ function store(env,ctx){
   }
   return result;
  }
- return {database:db,issuer,query,transition,read:userId=>query(ownStatus,[userId],'first')};
+ async function read(userId){
+  const row=await query(ownStatus,[userId],'first');
+  if(!needsReview(env,row))return row;
+  const recipients=[[userId,'access_pending'],...clinicianReviewers(env).filter(x=>x!==userId).map(id=>[id,'review_requested'])];
+  await transition(`UPDATE hb_clinician_access SET status='pending',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+    WHERE issuer=? AND user_id=? AND revision=? AND status='approved' AND reviewer_id=?`,
+    [userId,row.revision,row.reviewer_id],userId,row.revision+1,'pending',recipients);
+  return query(ownStatus,[userId],'first');
+ }
+ return {database:db,issuer,query,transition,read};
 }
 
 function effectiveStatus(row,user){
@@ -88,24 +98,44 @@ async function apply(db,user,request,env,reviewer,reviewers){
   status='pending',revision=revision+1,reviewer_id=NULL,updated_at=CURRENT_TIMESTAMP
   WHERE status IN ('denied','revoked','legacy') AND revision=?`,
   [user.id,user.email,body.fullName.trim(),body.authority.trim(),body.registration.trim(),body.revision],user.id,body.revision+1,'pending',recipients,document);
- if(result.meta.changes)return reply({status:'pending',reviewer},201);
+ if(result.meta.changes){
+  // The application, encrypted scan and pending notifications are durable first.
+  // Only new, non-reviewer applications qualify. Never undo a manual decision.
+  if(!reviewer&&!row){
+   const verified=await verifyCredential(env,db.issuer,user,application);
+   if(verified){
+    const outcome=await recordDecision(db,verified.actor,user.id,{decision:verified.decision,revision:1},true);
+    if(outcome.ok)return reply({status:verified.decision,reviewer},201);
+    return reply({status:effectiveStatus(await db.read(user.id),user),reviewer},201);
+   }
+  }
+  return reply({status:'pending',reviewer},201);
+ }
  const latest=effectiveStatus(await db.read(user.id),user);
  return ['pending','approved'].includes(latest)?reply({status:latest,reviewer}):problem(409,'Your access status changed. Reload the page.');
 }
+
+// Flag possible overlap without disclosing any other applicant's details.
+// Use the same guard in the decision UPDATE to cover concurrent requests.
+const duplicate=alias=>`EXISTS(SELECT 1 FROM hb_clinician_access other
+ WHERE other.issuer=${alias}.issuer AND other.user_id<>${alias}.user_id
+ AND lower(trim(other.authority))=lower(trim(${alias}.authority))
+ AND lower(trim(other.registration))=lower(trim(${alias}.registration)))`;
 
 async function listReviews(db,params){
  const status=params.get('status')||'pending';
  const after=params.get('after')||'';
  if(!['pending','approved'].includes(status)||(after&&!uuid.test(after)))return problem(400,'Invalid review filter.');
  const {results}=await db.query(`SELECT user_id AS id,email,full_name AS fullName,authority,registration,status,revision,
-  EXISTS(SELECT 1 FROM hb_license_chunks c WHERE c.issuer=a.issuer AND c.user_id=a.user_id) AS hasLicense
+  EXISTS(SELECT 1 FROM hb_license_chunks c WHERE c.issuer=a.issuer AND c.user_id=a.user_id) AS hasLicense,
+  ${duplicate('a')} AS duplicateRegistration
   FROM hb_clinician_access a WHERE issuer=? AND status IN (?,?) AND user_id>? ORDER BY user_id LIMIT 26`,
   [status,status==='approved'?'legacy':status,after],'all');
  const items=results.slice(0,25);
  return reply({items,next:results.length>25?items.at(-1).id:null});
 }
 
-async function recordDecision(db,reviewer,target,body){
+async function recordDecision(db,reviewer,target,body,automated=false){
  if(!uuid.test(target))return problem(400,'Invalid applicant.');
  if(target.toLowerCase()===reviewer.toLowerCase())return problem(403,'Another reviewer must decide your own access.');
  const {decision,revision}=body;
@@ -113,7 +143,7 @@ async function recordDecision(db,reviewer,target,body){
     !Number.isSafeInteger(revision)||revision<1)return problem(400,'Invalid review decision.');
  const prior=decision==='revoked'?['approved','legacy']:['pending','pending'];
  const result=await db.transition(`UPDATE hb_clinician_access SET status=?2,reviewer_id=?3,revision=revision+1,updated_at=CURRENT_TIMESTAMP
-  WHERE issuer=?1 AND user_id=?4 AND revision=?5 AND status IN (?6,?7)`,
+  WHERE issuer=?1 AND user_id=?4 AND revision=?5 AND status IN (?6,?7) ${automated?"AND NOT "+duplicate("hb_clinician_access"):""}`,
   [decision,reviewer,target.toLowerCase(),revision,...prior],target.toLowerCase(),revision+1,decision,[[target.toLowerCase(),'access_'+decision]]);
  if(!result.meta.changes)return problem(409,'This request has changed. Refresh the list before reviewing it.');
  return reply({status:decision});
