@@ -16,7 +16,7 @@
     "dist/buddy-policy.js": "5bb1097f099f7600eb294aa27203446704318fa18e2666cefbfc9b6575191913",
     "dist/refusal.js": "e24990f266f9ec31b4dbf328ba58f2794c8fc45e79ab00b20c4a03f8b5270cd8",
     "dist/medical-contract.js": "4cd74f37cfab3c6aec37f57806e33f02a90ac232e426d744b98c9e8bb3bbf8f4",
-    "server/model-cited.mjs": "ab796c6b68533b6f5679fcf8c444dacc9d8c12a34ef06d3223d6ffd7527a6166",
+    "server/model-cited.mjs": "3e2ac70313ddc55eea280f7f6e2205f7da42c0e09c192322cc78e67ec9b17725",
     "server/model-grounded.mjs": "9d190943674c4bce64ab1f8ed07603d6adf847de074dfd142d57c3e377477356",
     "server/model-api.mjs": "5b80e647b0c3eae1f325dad3e753983767223a1d296e17cc9cb185691fca7ba0",
     "dist/request-deadline.js": "f54a2ef4f7ceca93b37e80bed9826f8c9889f21e6542b076cc4efd8171f3491a",
@@ -60,7 +60,7 @@
     "server/advisory-prompts.mjs": "999a38824facbfa365e7211e946e39c0fe4b1558f576ae5ae95ed8a0c82e0a66",
     "server/credential-check.mjs": "6ccbd02ba032efc182781f2c43fd30d78f0bf169a6cc93943de0e7c38a591bb7",
     "dist/licensing-authorities.js": "fe083d773d68e439b59ad3fb0645590b02ae316ce301128c833f7a255b8fb274",
-    "server/radiomics-evidence.mjs": "62ceb9414dca4bf8d48bc981f10d33a83c4d5c41a4ecbb2076f3a09df5e1e6ce"
+    "server/radiomics-evidence.mjs": "8bc1ca88e96ce8bf98ee64840d5008016a8afa878f4ea6cb21fda9097c1c7e0b"
   },
   "clinical_release_approved": false,
   "scope": "Development regression cases using actual gateway v2. Not a final test set or clinical validation.",
