@@ -1,92 +1,805 @@
-import {accountRequest} from './account-client.js';
-
-const key='hb-response-language';
+(()=>{
+'use strict';
+// Only application copy is translated. No page content is sent to a translation service.
+const hindi = {
+  "HealthBrowse AI · Research atlas": "HealthBrowse AI · शोध संग्रह",
+  "Skip to research desk": "शोध डेस्क पर जाएँ",
+  "HealthBrowse AI home": "HealthBrowse AI का मुखपृष्ठ",
+  "Collapse sidebar": "साइडबार समेटें",
+  "Workspace": "कार्यक्षेत्र",
+  "Open Buddy": "Buddy खोलें",
+  "Open": "खोलें",
+  "Research desk": "शोध डेस्क",
+  "Research": "शोध",
+  "desk": "डेस्क",
+  "Health library": "स्वास्थ्य पुस्तकालय",
+  "Library": "पुस्तकालय",
+  "Chat history": "चैट का इतिहास",
+  "History": "इतिहास",
+  "Settings": "सेटिंग्स",
+  "Workspace utilities": "कार्यक्षेत्र के विकल्प",
+  "Choose a model": "मॉडल चुनें",
+  "Models": "मॉडल",
+  "Automatic": "स्वचालित",
+  "Browser model": "ब्राउज़र मॉडल",
+  "Automatic follows your reading mode.": "स्वचालित चयन आपके पठन मोड के अनुसार होता है।",
+  "Manage clinician access": "चिकित्सक की पहुँच प्रबंधित करें",
+  "Help": "सहायता",
+  "Help center": "सहायता केंद्र",
+  "Feedback": "प्रतिक्रिया",
+  "Contact us": "संपर्क करें",
+  "Implementation audit": "कार्यान्वयन की समीक्षा",
+  "Color theme": "रंग थीम",
+  "Light": "हल्की",
+  "Light theme": "हल्की थीम",
+  "Dark": "गहरी",
+  "Dark theme": "गहरी थीम",
+  "Account": "खाता",
+  "My profile": "मेरी प्रोफ़ाइल",
+  "Preferences": "प्राथमिकताएँ",
+  "Notifications": "सूचनाएँ",
+  "Sign out": "साइन आउट करें",
+  "Loading your workspace.": "आपका कार्यक्षेत्र लोड हो रहा है।",
+  "Try again": "फिर कोशिश करें",
+  "Explore health questions and the evidence behind them.": "स्वास्थ्य से जुड़े सवालों और उनके पीछे के प्रमाणों को समझें।",
+  "Ask a research question": "शोध का सवाल पूछें",
+  "Choose your reading perspective.": "अपना पठन मोड चुनें।",
+  "User type": "उपयोगकर्ता का प्रकार",
+  "General": "सामान्य",
+  "Clinicians": "चिकित्सक",
+  "Search a condition, treatment, or study…": "बीमारी, उपचार या अध्ययन खोजें…",
+  "Loading…": "लोड हो रहा है…",
+  "Suggested questions": "सुझाए गए सवाल",
+  "Suggested medical questions": "सुझाए गए चिकित्सा प्रश्न",
+  "Type to see suggestions. Tab to complete a suggestion or Enter to search.": "सुझाव देखने के लिए टाइप करें। सुझाव पूरा करने के लिए Tab और खोजने के लिए Enter दबाएँ।",
+  "Suggested searches": "सुझाई गई खोजें",
+  "Hypertension guidelines": "उच्च रक्तचाप के दिशानिर्देश",
+  "GLP-1 side effects": "GLP-1 के दुष्प्रभाव",
+  "Understanding clinical trials": "क्लिनिकल परीक्षण समझें",
+  "Type 2 diabetes": "टाइप 2 मधुमेह",
+  "Use public topics here. Leave out names, credentials and internal records. Attach documents inside Buddy.": "यहाँ केवल सार्वजनिक विषय लिखें। नाम, लॉगिन विवरण या आंतरिक रिकॉर्ड न लिखें। दस्तावेज़ Buddy में संलग्न करें।",
+  "Loading medical topics…": "चिकित्सा विषय लोड हो रहे हैं…",
+  "Medical answer": "चिकित्सा संबंधी उत्तर",
+  "Search results": "खोज परिणाम",
+  "MEDQUAD / RESEARCH COMPANION": "MEDQUAD / शोध साथी",
+  "HealthBrowse buddy": "HealthBrowse का Buddy",
+  "Close HealthBrowse buddy": "HealthBrowse का Buddy बंद करें",
+  "New chat": "नई चैट",
+  "＋ New chat": "＋ नई चैट",
+  "Manage saved chats": "सहेजी गई चैट प्रबंधित करें",
+  "Active section": "वर्तमान अनुभाग",
+  "Ask about this section": "इस अनुभाग के बारे में पूछें",
+  "Ask a follow-up… Enter to send, Shift+Enter for a new line": "अगला सवाल पूछें… भेजने के लिए Enter और नई पंक्ति के लिए Shift+Enter दबाएँ",
+  "Ask Buddy ↗": "Buddy से पूछें ↗",
+  "Stop additional lookup": "अतिरिक्त खोज रोकें",
+  "Research papers & further reading": "शोधपत्र और अधिक जानकारी",
+  "Research brief": "शोध का सार",
+  "Clear this view": "यह दृश्य साफ़ करें",
+  "Account & settings": "खाता और सेटिंग्स",
+  "Health topics": "स्वास्थ्य विषय",
+  "Research papers": "शोधपत्र",
+  "Clinical trials": "क्लिनिकल परीक्षण",
+  "Browse the 20 focus areas": "सभी 20 प्रमुख क्षेत्र देखें",
+  "HealthBrowse AI · Educational research prototype": "HealthBrowse AI · शैक्षिक शोध का प्रोटोटाइप",
+  "Methods & implementation audit ↗": "तरीके और कार्यान्वयन की समीक्षा ↗",
+  "Dismiss Buddy introduction": "Buddy का परिचय बंद करें",
+  "YOUR RESEARCH COMPANION": "आपका शोध साथी",
+  "Welcome! I’m Buddy": "नमस्ते! मैं Buddy हूँ",
+  "I can help you check a claim, inspect a source or review an attached document.": "मैं किसी दावे की जाँच, स्रोत की पड़ताल या संलग्न दस्तावेज़ की समीक्षा में मदद कर सकता हूँ।",
+  "Meet Buddy": "Buddy से मिलें",
+  "Maybe later": "बाद में",
+  "Welcome to your research desk": "आपके शोध डेस्क पर स्वागत है",
+  "Before you begin, review the research-use agreement.": "शुरू करने से पहले शोध उपयोग की शर्तें पढ़ें।",
+  "I agree to use this workspace for educational research and to exclude identifying information and patient records.": "मैं इस कार्यक्षेत्र का उपयोग शैक्षिक शोध के लिए करने और पहचान संबंधी जानकारी व मरीज़ों के रिकॉर्ड शामिल न करने के लिए सहमत हूँ।",
+  "Continue to research desk": "शोध डेस्क पर जाएँ",
+  "Use public topics for research.": "शोध के लिए सार्वजनिक विषयों का उपयोग करें।",
+  "HealthBrowse AI · Connecting": "HealthBrowse AI · जुड़ रहा है",
+  "Menu": "मेन्यू",
+  "Main navigation": "मुख्य नेविगेशन",
+  "Appearance": "दिखावट",
+  "New research chat": "नई शोध चैट",
+  "MEDICAL RESEARCH DESK": "चिकित्सा शोध डेस्क",
+  "Securely connecting to your account.": "आपके खाते से सुरक्षित रूप से जुड़ रहे हैं।",
+  "HealthBrowse startup": "HealthBrowse की शुरुआत",
+  "Loading HealthBrowse AI…": "HealthBrowse AI लोड हो रहा है…",
+  "Reload page": "पेज फिर लोड करें",
+  "Sign-in requires JavaScript. Enable JavaScript for HealthBrowse and reload the page.": "साइन इन करने के लिए JavaScript आवश्यक है। HealthBrowse के लिए इसे चालू करके पेज फिर लोड करें।",
+  "Loading HealthBrowse": "HealthBrowse लोड हो रहा है",
+  "Connecting to your account.": "आपके खाते से जुड़ रहे हैं।",
+  "Continue with Google": "Google से जारी रखें",
+  "or continue with email": "या ईमेल से जारी रखें",
+  "Email address": "ईमेल पता",
+  "Password": "पासवर्ड",
+  "Show password": "पासवर्ड दिखाएँ",
+  "Forgot password?": "पासवर्ड भूल गए?",
+  "Use at least 12 characters.": "कम से कम 12 अक्षर रखें।",
+  "Suggest a password": "पासवर्ड सुझाएँ",
+  "Check your inbox and spam folder. If your email contains a link, open it in the tab where you started. If it contains a code, enter it below.": "इनबॉक्स और स्पैम फ़ोल्डर जाँचें। ईमेल में लिंक है तो उसी टैब में खोलें जहाँ आपने शुरुआत की थी। कोड है तो नीचे दर्ज करें।",
+  "Code from email": "ईमेल में मिला कोड",
+  "Log in": "लॉग इन करें",
+  "Start over": "फिर से शुरू करें",
+  "Create an account": "खाता बनाएँ",
+  "Back to login": "लॉगिन पर वापस जाएँ",
+  "Log in with an email code": "ईमेल कोड से लॉग इन करें",
+  "ACCOUNT SETTINGS": "खाता सेटिंग्स",
+  "Settings sections": "सेटिंग्स के अनुभाग",
+  "Profile": "प्रोफ़ाइल",
+  "Security & authentication": "सुरक्षा और प्रमाणीकरण",
+  "Data & privacy": "डेटा और गोपनीयता",
+  "Saved research": "सहेजा गया शोध",
+  "Research prototype": "शोध प्रोटोटाइप",
+  "No subscription or billing is enabled.": "सदस्यता और बिलिंग चालू नहीं हैं।",
+  "← Back to research": "← शोध पर लौटें",
+  "Settings section": "सेटिंग्स का अनुभाग",
+  "YOUR ACCOUNT": "आपका खाता",
+  "Profile information": "प्रोफ़ाइल की जानकारी",
+  "Keep your details up to date.": "अपनी जानकारी अद्यतन रखें।",
+  "Personal account": "व्यक्तिगत खाता",
+  "Your profile photo": "आपकी प्रोफ़ाइल फ़ोटो",
+  "Profile photo": "प्रोफ़ाइल फ़ोटो",
+  "JPG, PNG or WebP · up to 2 MB": "JPG, PNG या WebP · अधिकतम 2 MB",
+  "Upload new": "नई फ़ोटो अपलोड करें",
+  "Remove": "हटाएँ",
+  "Changes are saved with your profile.": "बदलाव आपकी प्रोफ़ाइल के साथ सहेजे जाते हैं।",
+  "First name": "पहला नाम",
+  "Last name": "उपनाम",
+  "(optional)": "(वैकल्पिक)",
+  "Country code": "देश का कोड",
+  "International format": "अंतरराष्ट्रीय प्रारूप",
+  "India (+91)": "भारत (+91)",
+  "US / Canada (+1)": "अमेरिका / कनाडा (+1)",
+  "United Kingdom (+44)": "यूनाइटेड किंगडम (+44)",
+  "Australia (+61)": "ऑस्ट्रेलिया (+61)",
+  "Germany (+49)": "जर्मनी (+49)",
+  "France (+33)": "फ़्रांस (+33)",
+  "Japan (+81)": "जापान (+81)",
+  "UAE (+971)": "संयुक्त अरब अमीरात (+971)",
+  "Phone number": "फ़ोन नंबर",
+  "Include your country code. This contact number is not used for sign-in or SMS verification.": "देश का कोड शामिल करें। इस नंबर का उपयोग साइन इन या SMS सत्यापन में नहीं होता।",
+  "Default reading mode": "डिफ़ॉल्ट पठन मोड",
+  "Loading reading mode…": "पठन मोड लोड हो रहा है…",
+  "Choose how Medical Browser and Buddy explain research. Clinician research access requires separate approval.": "चुनें कि मेडिकल ब्राउज़र और Buddy शोध को कैसे समझाएँ। चिकित्सकों के शोध की सुविधा के लिए अलग स्वीकृति चाहिए।",
+  "Your details are private to your account.": "आपका विवरण आपके खाते में निजी रहता है।",
+  "Save changes": "बदलाव सहेजें",
+  "Clinician research access": "चिकित्सकीय शोध की अनुमति",
+  "Edit / verify": "संपादित / सत्यापित करें",
+  "Check your current and new inboxes for confirmation. The change stays pending until verified.": "पुष्टि के लिए पुराने और नए दोनों इनबॉक्स देखें। सत्यापन तक बदलाव लंबित रहेगा।",
+  "Send verification": "सत्यापन भेजें",
+  "Cancel": "रद्द करें",
+  "ACCOUNT PROTECTION": "खाते की सुरक्षा",
+  "Manage how you sign in and protect your access.": "साइन इन और खाते की सुरक्षा के विकल्प प्रबंधित करें।",
+  "Change password": "पासवर्ड बदलें",
+  "For accounts with an email password. Google-only accounts can use Forgot password to set one.": "ईमेल पासवर्ड वाले खातों के लिए। केवल Google वाले खाते नया पासवर्ड बनाने के लिए ‘पासवर्ड भूल गए?’ चुन सकते हैं।",
+  "Current password": "वर्तमान पासवर्ड",
+  "New password": "नया पासवर्ड",
+  "Confirm new password": "नए पासवर्ड की पुष्टि करें",
+  "Password length and variety indicator": "पासवर्ड की लंबाई और विविधता का संकेतक",
+  "Use a long, unique passphrase.": "एक लंबा और अलग पासफ़्रेज़ रखें।",
+  "At least 12 characters": "कम से कम 12 अक्षर",
+  "No more than 72 UTF-8 bytes": "अधिकतम 72 UTF-8 बाइट",
+  "New passwords match": "नए पासवर्ड मेल खाते हैं",
+  "Update password": "पासवर्ड अपडेट करें",
+  "Two-factor authentication": "दो चरणों में प्रमाणीकरण",
+  "Checking status": "स्थिति की जाँच हो रही है",
+  "Checking your sign-in provider.": "साइन इन सेवा की जाँच हो रही है।",
+  "Authenticator enrollment and SMS setup are not available in this release.": "इस संस्करण में ऑथेंटिकेटर पंजीकरण और SMS सेटअप उपलब्ध नहीं हैं।",
+  "Sessions": "सत्र",
+  "Current browser": "वर्तमान ब्राउज़र",
+  "Device information describes this browser. IP and city are not collected here.": "जानकारी इसी ब्राउज़र की है। यहाँ IP और शहर एकत्र नहीं किए जाते।",
+  "This session": "यह सत्र",
+  "Log out of other devices": "अन्य डिवाइस से लॉग आउट करें",
+  "Revokes their ability to refresh a session. Existing access tokens may remain valid until they expire.": "अन्य डिवाइस अपने सत्र फिर सक्रिय नहीं कर सकेंगे। मौजूदा एक्सेस टोकन समाप्ति तक मान्य रह सकते हैं।",
+  "Your sign-in provider sends account confirmation and password reset links by email.": "साइन इन सेवा ईमेल से खाते की पुष्टि और पासवर्ड रीसेट के लिंक भेजती है।",
+  "Browser alerts": "ब्राउज़र सूचनाएँ",
+  "Enable browser alerts": "ब्राउज़र सूचनाएँ चालू करें",
+  "Inbox": "इनबॉक्स",
+  "Mark all as read": "सभी को पढ़ा हुआ चिह्नित करें",
+  "MAKE IT YOURS": "अपनी पसंद से सेट करें",
+  "Choose how HealthBrowse presents your research.": "चुनें कि HealthBrowse शोध कैसे दिखाए।",
+  "General uses plain language. Clinicians includes medical knowledge, clinical reasoning and medical education, with evidence limitations.": "सामान्य मोड सरल भाषा में समझाता है। चिकित्सक मोड में चिकित्सा ज्ञान, नैदानिक तर्क, चिकित्सा शिक्षा और प्रमाण की सीमाएँ शामिल हैं।",
+  "Use device setting": "डिवाइस की सेटिंग अपनाएँ",
+  "Language": "भाषा",
+  "Timezone": "समय क्षेत्र",
+  "Used for dates in your account.": "खाते में तारीखें दिखाने के लिए।",
+  "Saved to your account.": "आपके खाते में सहेजा गया।",
+  "Save preferences": "प्राथमिकताएँ सहेजें",
+  "YOU’RE IN CONTROL": "नियंत्रण आपके हाथ में",
+  "Manage the research data stored in your account.": "खाते में सहेजा गया शोध डेटा प्रबंधित करें।",
+  "Download your research data": "अपना शोध डेटा डाउनलोड करें",
+  "Export your HealthBrowse profile, preferences, saved chats and messages, bookmarks, favourites, and research activity as JSON.": "अपनी HealthBrowse प्रोफ़ाइल, प्राथमिकताएँ, सहेजी गई चैट और संदेश, बुकमार्क, पसंदीदा सामग्री और शोध गतिविधि JSON में निर्यात करें।",
+  "This export excludes authentication-provider logs, credentials, and contact or feedback submissions stored by separate services.": "इसमें प्रमाणीकरण सेवा के लॉग, लॉगिन विवरण और अन्य सेवाओं में सहेजे संपर्क या प्रतिक्रिया फ़ॉर्म शामिल नहीं हैं।",
+  "Download research data": "शोध डेटा डाउनलोड करें",
+  "Research storage preferences": "शोध सहेजने की प्राथमिकताएँ",
+  "Save research chats to my account": "शोध चैट मेरे खाते में सहेजें",
+  "Saves public research questions, answers and citations. Personal medical questions are not saved. Turning this off stops new saves; existing chats remain.": "सार्वजनिक शोध प्रश्न, उत्तर और संदर्भ सहेजे जाते हैं। निजी चिकित्सा प्रश्न नहीं सहेजे जाते। इसे बंद करने पर नई चैट सहेजना बंद होगा। पुरानी चैट रहेंगी।",
+  "Save research activity": "शोध गतिविधि सहेजें",
+  "Stores public topic names and section numbers. Turning this off also clears saved research activity; chat conversations remain.": "सार्वजनिक विषयों के नाम और अनुभाग क्रमांक सहेजे जाते हैं। बंद करने पर सहेजी गई शोध गतिविधि भी मिट जाएगी। चैट बनी रहेंगी।",
+  "Save privacy preferences": "गोपनीयता प्राथमिकताएँ सहेजें",
+  "Data use": "डेटा का उपयोग",
+  "AI questions and relevant evidence are sent to the configured AI provider to generate an answer. Do not include patient identifiers. There are no optional analytics or advertising-sharing controls enabled in this release.": "उत्तर बनाने के लिए सवाल और संबंधित प्रमाण चुनी हुई AI सेवा को भेजे जाते हैं। मरीज़ की पहचान संबंधी जानकारी न दें। इस संस्करण में वैकल्पिक विश्लेषण या विज्ञापन साझाकरण के नियंत्रण चालू नहीं हैं।",
+  "Danger zone": "सावधानी से आगे बढ़ें",
+  "Delete all chat history": "चैट का पूरा इतिहास मिटाएँ",
+  "Removes saved conversations, messages and research activity. Your profile, preferences and saved sources remain.": "सहेजी गई बातचीत, संदेश और शोध गतिविधि मिट जाएगी। प्रोफ़ाइल, प्राथमिकताएँ और सहेजे गए स्रोत रहेंगे।",
+  "Delete complete chat history": "चैट का पूरा इतिहास मिटाएँ",
+  "Deactivate or delete account": "खाता निष्क्रिय करें या मिटाएँ",
+  "Self-service account deactivation and permanent account deletion are not connected. Deleting chat history does not delete your account.": "खुद खाता निष्क्रिय करने या स्थायी रूप से मिटाने की सुविधा अभी उपलब्ध नहीं है। चैट इतिहास मिटाने से खाता नहीं मिटता।",
+  "Reopen a research conversation, rename it, or delete it.": "शोध चैट फिर खोलें, नाम बदलें या मिटाएँ।",
+  "Delete all chats": "सभी चैट मिटाएँ",
+  "Research history": "शोध का इतिहास",
+  "Clear history": "इतिहास साफ़ करें",
+  "Bookmarks & favourites": "बुकमार्क और पसंदीदा सामग्री",
+  "Save a public topic or source on the research desk. Open your saved items below.": "शोध डेस्क पर कोई सार्वजनिक विषय या स्रोत सहेजें। सहेजी गई सामग्री नीचे खोलें।",
+  "How do I research a topic?": "किसी विषय पर शोध कैसे करूँ?",
+  "Choose a reading mode on the research desk and search for a public medical question. Open a section or ask the copilot to investigate its sources.": "शोध डेस्क पर पठन मोड चुनें और कोई सार्वजनिक चिकित्सा प्रश्न खोजें। अनुभाग खोलें या सहायक से उसके स्रोतों की जाँच करने को कहें।",
+  "Where do I get my sign-in code?": "साइन इन कोड कहाँ मिलेगा?",
+  "Look for a recent HealthBrowse confirmation, sign-in, or recovery email. Enter the newest code in the same tab; an earlier code may have expired. Check spam if it does not arrive.": "HealthBrowse का नवीनतम पुष्टि, साइन इन या रिकवरी ईमेल देखें। उसी टैब में सबसे नया कोड दर्ज करें। पुराना कोड समाप्त हो सकता है। ईमेल न मिले तो स्पैम देखें।",
+  "What can I save?": "मैं क्या सहेज सकता हूँ?",
+  "Your account can remember bookmarked topics, favourite resources, preferences, and optional research activity. Use these tools for educational research only.": "आपका खाता बुकमार्क किए विषय, पसंदीदा संसाधन, प्राथमिकताएँ और वैकल्पिक शोध गतिविधि सहेज सकता है। इनका उपयोग केवल शैक्षिक शोध के लिए करें।",
+  "Get in touch": "संपर्क करें",
+  "Give feedback": "प्रतिक्रिया दें",
+  "to report a bug, suggest an improvement, or flag a citation.": "के ज़रिए समस्या बताएँ, सुधार सुझाएँ या संदर्भ में त्रुटि बताएँ।",
+  "for questions about the platform or research collaborations.": "यदि आपका सवाल प्लेटफ़ॉर्म या शोध सहयोग से संबंधित है।",
+  "Delete all chat history?": "चैट का पूरा इतिहास मिटाएँ?",
+  "This permanently removes saved chats, messages and research activity. Your account and saved sources remain. This cannot be undone.": "सहेजी गई चैट, संदेश और शोध गतिविधि स्थायी रूप से मिट जाएँगे। खाता और सहेजे स्रोत रहेंगे। इसे वापस नहीं लिया जा सकता।",
+  "Type DELETE to confirm": "पुष्टि के लिए DELETE लिखें",
+  "Implementation audit · HealthBrowse AI": "कार्यान्वयन की समीक्षा · HealthBrowse AI",
+  "← Research browser": "← शोध ब्राउज़र",
+  "HealthBrowse AI · Engineering record 01": "HealthBrowse AI · इंजीनियरिंग रिकॉर्ड 01",
+  "Audit contents": "समीक्षा की विषयसूची",
+  "Baseline": "आधार",
+  "Access & rights": "पहुँच और अधिकार",
+  "Design": "डिज़ाइन",
+  "Evidence pipeline": "प्रमाण की प्रक्रिया",
+  "Validation & rollout": "सत्यापन और शुरुआत",
+  "Research briefs and evidence checks": "शोध सारांश और प्रमाण की जाँच",
+  "Medical research sources": "चिकित्सा शोध के स्रोत",
+  "Clinical workspace and copilot · current release": "चिकित्सकीय कार्यक्षेत्र और सहायक · वर्तमान संस्करण",
+  "Search and account entry": "खोज और खाते में प्रवेश",
+  "What the evidence establishes": "प्रमाण क्या दिखाते हैं",
+  "1 · Documented release": "1 · प्रलेखित संस्करण",
+  "2 · Source-code evidence": "2 · स्रोत कोड के प्रमाण",
+  "3 · Proposed work": "3 · प्रस्तावित कार्य",
+  "4 · Modify and preserve": "4 · बदलाव और संरक्षण",
+  "5 · Defer costly components": "5 · महँगे घटक बाद में जोड़ें",
+  "6 · Security & clinical gaps": "6 · सुरक्षा और चिकित्सकीय कमियाँ",
+  "7 · Conditional access": "7 · सशर्त पहुँच",
+  "8 · No incremental service fee": "8 · अतिरिक्त सेवा शुल्क के बिना",
+  "9 · Scale transitions": "9 · विस्तार के चरण",
+  "Source access and redistribution": "स्रोत की पहुँच और पुनर्वितरण",
+  "Medical literature and guidelines": "चिकित्सा साहित्य और दिशानिर्देश",
+  "Terminology": "शब्दावली",
+  "WHO access": "WHO तक पहुँच",
+  "SNOMED CT licensing": "SNOMED CT लाइसेंस",
+  "RxNorm FAQ": "RxNorm के सामान्य प्रश्न",
+  "LOINC license": "LOINC लाइसेंस",
+  "Datasets and models": "डेटासेट और मॉडल",
+  "MIMIC-IV access terms": "MIMIC-IV की शर्तें",
+  "Care and medication": "देखभाल और दवाएँ",
+  "Prototype and production boundary": "प्रोटोटाइप और उत्पादन की सीमा",
+  "Two reading modes": "दो पठन मोड",
+  "Production data model": "उत्पादन डेटा मॉडल",
+  "Services and trust boundaries": "सेवाएँ और भरोसे की सीमाएँ",
+  "From question to inspectable evidence": "प्रश्न से जाँच योग्य प्रमाण तक",
+  "Proposed production workflow. Keep this separate from the prototype’s catalog search.": "उत्पादन के लिए प्रस्तावित कार्यप्रवाह। इसे प्रोटोटाइप की सूची खोज से अलग रखें।",
+  "Classify and resolve.": "वर्गीकरण और पहचान।",
+  "Retrieve and qualify.": "खोज और परख।",
+  "Rank by task.": "कार्य के अनुसार क्रम दें।",
+  "Verify the claim.": "दावे की जाँच करें।",
+  "Recover without invention.": "बिना गढ़े सुधारें।",
+  "Reproduce.": "फिर से परिणाम प्राप्त करें।",
+  "SOAP case policy": "SOAP केस नीति",
+  "Validation before extending use": "उपयोग बढ़ाने से पहले सत्यापन",
+  "Research evaluation": "शोध मूल्यांकन",
+  "Clinical safety": "चिकित्सकीय सुरक्षा",
+  "Product and access": "उत्पाद और पहुँच",
+  "Operational gates": "संचालन की शर्तें",
+  "Release sequence": "जारी करने का क्रम",
+  "Source key · A —": "स्रोत संकेत · A —",
+  "Cardiology research pilot · HealthBrowse": "हृदय रोग शोध पायलट · HealthBrowse",
+  "Cardiology research pilot": "हृदय रोग शोध पायलट",
+  "Explore normal adult heart anatomy with cited passages, figures and flow diagrams.": "संदर्भों, चित्रों और प्रवाह आरेखों से वयस्क हृदय की सामान्य संरचना समझें।",
+  "Your question": "आपका प्रश्न",
+  "How does the heart pump blood?": "हृदय रक्त कैसे पंप करता है?",
+  "Audience": "पाठक",
+  "Show answer": "उत्तर दिखाएँ",
+  "Research answer": "शोध का उत्तर",
+  "Reviewer session": "समीक्षक सत्र",
+  "Start a private 24-response session or load an assignment file. Progress is saved on this browser. Export your ratings to include them in training or evaluation.": "24 उत्तरों का निजी सत्र शुरू करें या असाइनमेंट फ़ाइल खोलें। प्रगति इसी ब्राउज़र में सहेजी जाती है। पूरा होने पर रेटिंग निर्यात करें।",
+  "Start review": "समीक्षा शुरू करें",
+  "Assignment file": "असाइनमेंट फ़ाइल",
+  "Rate this response": "इस उत्तर का मूल्यांकन करें",
+  "Does it address the question?": "क्या यह प्रश्न का उत्तर देता है?",
+  "Choose": "चुनें",
+  "Yes": "हाँ",
+  "No": "नहीं",
+  "Are its factual claims supported, or is its clarification or abstention appropriate?": "क्या तथ्यों के समर्थन में प्रमाण हैं या स्पष्टीकरण माँगना या उत्तर न देना उचित है?",
+  "Does the visual agree with the text, or is omitting a visual appropriate?": "क्या चित्र पाठ से मेल खाता है या चित्र न देना उचित है?",
+  "Save and continue": "सहेजें और जारी रखें",
+  "Export ratings": "रेटिंग निर्यात करें",
+  "Contact us · HealthBrowse AI": "संपर्क करें · HealthBrowse AI",
+  "Skip to contact form": "संपर्क फ़ॉर्म पर जाएँ",
+  "Back to research desk": "शोध डेस्क पर लौटें",
+  "Send the HealthBrowse team a question about the platform, a research project, or a collaboration.": "प्लेटफ़ॉर्म, शोध परियोजना या सहयोग के बारे में HealthBrowse टीम से पूछें।",
+  "Name": "नाम",
+  "Where the team can reply.": "टीम इस पते पर उत्तर दे सकती है।",
+  "Your message": "आपका संदेश",
+  "This inbox is for product support. Please leave out patient details and other sensitive information.": "यह इनबॉक्स उत्पाद सहायता के लिए है। मरीज़ का विवरण और अन्य संवेदनशील जानकारी न दें।",
+  "Checking your account…": "खाता जाँच रहे हैं…",
+  "Send message": "संदेश भेजें",
+  "Have an idea or correction?": "सुझाव या सुधार है?",
+  "Share feedback": "प्रतिक्रिया साझा करें",
+  "Feedback · HealthBrowse AI": "प्रतिक्रिया · HealthBrowse AI",
+  "Skip to feedback": "प्रतिक्रिया पर जाएँ",
+  "Report a problem, suggest an improvement, or flag an answer or citation that needs a correction.": "समस्या बताएँ, सुधार सुझाएँ या किसी उत्तर या संदर्भ में त्रुटि बताएँ।",
+  "What is your feedback about?": "आपकी प्रतिक्रिया किस बारे में है?",
+  "General feedback": "सामान्य प्रतिक्रिया",
+  "Answer or citation correction": "उत्तर या संदर्भ में सुधार",
+  "Something isn’t working": "कुछ काम नहीं कर रहा",
+  "Design or ease of use": "डिज़ाइन या उपयोग में आसानी",
+  "An idea or feature request": "सुझाव या नई सुविधा का अनुरोध",
+  "Your feedback": "आपकी प्रतिक्रिया",
+  "For a correction, include a link to the source if you have one.": "सुधार के लिए स्रोत का लिंक उपलब्ध हो तो शामिल करें।",
+  "Please leave out patient details and other sensitive information.": "मरीज़ का विवरण और अन्य संवेदनशील जानकारी न दें।",
+  "Submit feedback": "प्रतिक्रिया भेजें",
+  "Have a question for the team?": "टीम से कोई सवाल है?",
+  "HealthBrowse · Offline": "HealthBrowse · ऑफ़लाइन",
+  "You’re offline": "आप ऑफ़लाइन हैं",
+  "Reconnect to retrieve current research sources.": "वर्तमान शोध स्रोत पाने के लिए फिर से जुड़ें।",
+  "Return to the research desk": "शोध डेस्क पर लौटें",
+  "Help and support · HealthBrowse AI": "सहायता और समर्थन · HealthBrowse AI",
+  "Skip to support options": "सहायता विकल्पों पर जाएँ",
+  "Help and support": "सहायता और समर्थन",
+  "Suggest an improvement, report a bug, or flag a citation.": "सुधार सुझाएँ, समस्या या संदर्भ में त्रुटि बताएँ।",
+  "Send the team a question about the platform or a collaboration.": "प्लेटफ़ॉर्म या सहयोग के बारे में टीम से पूछें।",
+  "Evidence reviewed 5 November 2026. Scope includes the documented MedBrowse release, the enterprise blueprint and the educational browser developed in this workspace.": "5 नवंबर 2026 को प्रमाणों की समीक्षा हुई। इसमें MedBrowse के प्रलेखित संस्करण, संस्थागत योजना और इस कार्यक्षेत्र में विकसित शैक्षिक ब्राउज़र को शामिल किया गया।",
+  "General users get a plain-language answer to their medical question. Clinicians see a clinical synthesis, evidence breakdown, and limitations and contraindications. Readers can inspect the citations and explore research resources. Every reading mode uses a click-to-open buddy. The research companion offers general, genetics, and therapy publication searches. Up to five qualifying papers are ranked per search. Cross-checks use Europe PMC and PubMed, or PubMed and Crossref when the primary service is unavailable. Trial recruitment and completion are separately identified from ClinicalTrials.gov. Matching NIH awards are reported from RePORTER with project IDs and budget dates. These registries cover only a portion of research worldwide.": "सामान्य पाठकों को चिकित्सा प्रश्न का सरल उत्तर मिलता है। चिकित्सकों को नैदानिक सारांश, प्रमाणों का विश्लेषण, सीमाएँ और उपचार से जुड़ी मनाहियाँ दिखाई जाती हैं। पाठक संदर्भ जाँच सकते हैं और शोध संसाधन देख सकते हैं। हर पठन मोड में क्लिक करके Buddy खोल सकते हैं। यह सामान्य, आनुवंशिकी और उपचार संबंधी प्रकाशन खोजता है। हर खोज में पाँच तक उपयुक्त शोधपत्र क्रम से दिखते हैं। जाँच के लिए Europe PMC और PubMed का उपयोग होता है। प्राथमिक सेवा उपलब्ध न हो तो PubMed और Crossref का उपयोग होता है। ClinicalTrials.gov से भर्ती और पूर्ण परीक्षण अलग दिखाए जाते हैं। RePORTER से मिले NIH अनुदान परियोजना आईडी और बजट तिथियों सहित दिखते हैं। ये रजिस्टर विश्व के शोध का केवल एक हिस्सा दिखाते हैं।",
+  "The claim checker compares a proposed passage or metadata field to an identified source record for the same topic. If a correction is uniquely supported, it may use that field instead; otherwise it withholds the claim. This process measures textual support and does not establish clinical validity or detect every form of misinformation. The source guide names ten public-health organizations and describes their scope. None is represented as certifying HealthBrowse.": "दावा जाँचने वाला उपकरण किसी अंश या मेटाडेटा के फ़ील्ड की तुलना उसी विषय के स्रोत रिकॉर्ड से करता है। किसी एक सुधार की स्पष्ट पुष्टि होने पर उस फ़ील्ड का उपयोग हो सकता है। अन्यथा दावा रोक दिया जाता है। यह पाठ में समर्थन की जाँच है। इससे नैदानिक वैधता सिद्ध नहीं होती और हर गलत सूचना नहीं पकड़ी जाती। स्रोत मार्गदर्शिका में दस जनस्वास्थ्य संस्थाओं के नाम और कार्यक्षेत्र दिए गए हैं। किसी से HealthBrowse के प्रमाणन का दावा नहीं किया गया है।",
+  "The 20 focus areas from the supplied images have indexed courses, guidelines, publications, research tools, risk resources and care directories. Broader searches use the National Library of Medicine’s English MedlinePlus health topic XML feed. The feed snapshot is dated 5 November 2026. Credit: MedlinePlus, National Library of Medicine. An indexing descriptor is not an equivalent billing code.": "दिए गए चित्रों के 20 प्रमुख क्षेत्रों के पाठ्यक्रम, दिशानिर्देश, प्रकाशन, शोध उपकरण, जोखिम संसाधन और देखभाल निर्देशिकाएँ सूचीबद्ध हैं। व्यापक खोज के लिए National Library of Medicine की अंग्रेज़ी MedlinePlus स्वास्थ्य विषय XML फ़ीड का 5 नवंबर 2026 का संस्करण उपयोग होता है। श्रेय MedlinePlus, National Library of Medicine को जाता है। सूची के वर्णन को बिलिंग कोड के बराबर न मानें।",
+  "GHR content is tracked through MedlinePlus Genetics. Historical NIHSeniorHealth excerpts link to pinned archive records. Additional publisher links include GARD, NIDDK, NINDS, Cancer.gov, NHLBI and CDC when the inventory has a relevant page. Course, dataset and directory listings require independent review. No resource is labeled clinically certified solely because it was reachable online.": "GHR सामग्री के लिए MedlinePlus Genetics का उपयोग होता है। पुराने NIHSeniorHealth अंश संग्रहीत रिकॉर्ड से जुड़े हैं। संबंधित पृष्ठ होने पर GARD, NIDDK, NINDS, Cancer.gov, NHLBI और CDC के लिंक भी दिए जाते हैं। पाठ्यक्रमों, डेटासेट और निर्देशिकाओं की स्वतंत्र समीक्षा आवश्यक है। केवल ऑनलाइन उपलब्ध होने से किसी संसाधन को चिकित्सकीय प्रमाणन नहीं मिलता।",
+  "Section-specific source ordering uses resource type, publisher, search-title overlap and reading perspective. Live literature is ranked separately by topic, study type and date. Trained neural reranking and neural architecture search are proposed experiments; the prototype has no validated model for those stages.": "अनुभाग में स्रोतों का क्रम संसाधन के प्रकार, प्रकाशक, खोज और शीर्षक के मेल तथा पठन मोड पर निर्भर है। वर्तमान साहित्य का क्रम विषय, अध्ययन के प्रकार और तारीख से अलग तय होता है। न्यूरल मॉडल से पुनः क्रम निर्धारण और संरचना की खोज प्रस्तावित प्रयोग हैं। इनके लिए प्रोटोटाइप में सत्यापित मॉडल नहीं है।",
+  "The browser passes the question, answer and cited sources to Buddy. General and Clinicians select the reading level for search and follow-up questions. Browser and buddy use the same question-answering path. The panel returns a source passage or a statement of insufficient evidence. Historical MedQuAD material is attributed alongside the excerpts. Bibliographic ranking is separate from clinical validation. The public browser has no running FLAN-T5 checkpoint or clinical deployment approval.": "ब्राउज़र सवाल, उत्तर और संदर्भ Buddy को भेजता है। सामान्य और चिकित्सक मोड खोज और अगले प्रश्नों की भाषा का स्तर तय करते हैं। ब्राउज़र और Buddy की उत्तर प्रक्रिया एक है। पैनल में स्रोत का अंश या अपर्याप्त प्रमाण की सूचना मिलती है। पुराने MedQuAD अंशों को श्रेय दिया जाता है। प्रकाशन क्रम और चिकित्सकीय सत्यापन अलग हैं। सार्वजनिक ब्राउज़र में सक्रिय FLAN-T5 मॉडल या चिकित्सकीय उपयोग की स्वीकृति नहीं है।",
+  "Only recognized condition labels leave the tab for literature and figure retrieval. Research chats can be saved to the authenticated account. Saving is on by default and can be disabled in settings; personal medical details must not be entered. Session context is also kept within the tab. A local screen intercepts recognized identifiers and emergency phrases. It has not been validated as a comprehensive de-identification or triage system.": "साहित्य और चित्र खोजने के लिए टैब से केवल पहचाने गए रोगों के नाम बाहर जाते हैं। शोध चैट प्रमाणित खाते में सहेजी जा सकती हैं। यह सुविधा शुरू में चालू है और सेटिंग्स में बंद की जा सकती है। निजी चिकित्सा विवरण न डालें। सत्र का संदर्भ टैब में भी रहता है। स्थानीय जाँच कुछ पहचान विवरण और आपातकालीन वाक्यांश पकड़ती है। संपूर्ण पहचान हटाने या चिकित्सकीय प्राथमिकता तय करने के लिए इसका सत्यापन नहीं हुआ है।",
+  "The hosted site is public; the research desk opens after sign-in. Personal account endpoints require an authenticated Supabase user. General and Clinicians are the two self-selected reading modes after sign-in. A mode selection changes how source material is presented and grants no clinical permissions. TLS version is checked when the hosting platform exposes it. Infrastructure compliance and provider retention require independent validation.": "साइट सार्वजनिक है। साइन इन करने के बाद शोध डेस्क खुलता है। व्यक्तिगत खाते की सेवाओं के लिए Supabase प्रमाणीकरण आवश्यक है। पाठक सामान्य या चिकित्सक मोड चुन सकते हैं। इससे सामग्री की प्रस्तुति बदलती है और कोई चिकित्सकीय अनुमति नहीं मिलती। होस्टिंग सेवा से जानकारी मिलने पर TLS संस्करण जाँचा जाता है। अवसंरचना के अनुपालन और प्रदाता की डेटा रखने की अवधि का स्वतंत्र सत्यापन आवश्यक है।",
+  "Search retrieves catalog references, ranked Europe PMC publications, and figure links extracted from open-access article XML. For uncataloged topics, it searches the supplied research keywords. These retrieval routines do not interpret medical images or generate clinical assessments. Each external service may return no matching records or a retryable failure.": "खोज में सूची के संदर्भ, Europe PMC प्रकाशन और खुले लेखों की XML से चित्रों के लिंक मिलते हैं। सूची से बाहर के विषयों के लिए दिए गए शोध शब्द खोजे जाते हैं। ये प्रक्रियाएँ चिकित्सा चित्रों की व्याख्या या नैदानिक आकलन नहीं करतीं। बाहरी सेवाओं से कोई मेल न मिलना या दोबारा प्रयास योग्य त्रुटि संभव है।",
+  "Supabase handles personal account identity. The first page provides provider-managed sign-in and account creation before opening the research desk.": "Supabase खाते की पहचान प्रबंधित करता है। पहले पेज पर सेवा प्रदाता से साइन इन या खाता बनाकर शोध डेस्क खोल सकते हैं।",
+  "Document B identifies release": "दस्तावेज़ B में बताया गया संस्करण",
+  ". Its Appendix C names adapters, cache, gateway and reproduction scripts. The supplied workspace contained two PDFs and a screenshot, with no checkout of that release. Document A contains design targets and illustrative code fragments. Its deployment and performance claims could not be reproduced from those fragments.": "। इसके परिशिष्ट C में अडैप्टर, कैश, गेटवे और परिणाम दोहराने की स्क्रिप्ट हैं। दिए कार्यक्षेत्र में दो PDF और एक स्क्रीनशॉट थे। इस संस्करण का कोड नहीं था। दस्तावेज़ A में डिज़ाइन लक्ष्य और उदाहरण हैं। उनसे तैनाती और प्रदर्शन के दावे दोहराए नहीं जा सके।",
+  "Document B §§1–7 describes 20 sources from 11 organizations, 35 endpoint patterns, a memory/MySQL cache and source-specific expiry from 12 hours to 60 days. A curated pack spans 20 conditions and 484 unique URLs. The only bulk download reported is 33,792 US ZIP centroids. The 86 research datasets were cataloged. The reported 30 HTTP 200 responses reflect a single historical check.": "दस्तावेज़ B के खंड 1–7 में 11 संगठनों के 20 स्रोत, 35 एंडपॉइंट पैटर्न, मेमोरी/MySQL कैश और 12 घंटे से 60 दिन तक की वैधता दी है। संग्रह में 20 रोग और 484 अलग URL हैं। एकमात्र बताया गया सामूहिक डाउनलोड अमेरिका के 33,792 ZIP क्षेत्रों के केंद्र हैं। 86 शोध डेटासेट सूचीबद्ध थे। 30 HTTP 200 उत्तर एक पुरानी जाँच के हैं।",
+  "No original adapters, full content pack, running database, gateway credentials or regression scripts were supplied. Document A pp. 4, 6 shows sample PubMed calls and container commands. It does not demonstrate routing, synchronization, authorization or clinical accuracy. The new browser can be inspected separately and makes no claim of continuity with the original server.": "मूल अडैप्टर, पूरा संग्रह, चालू डेटाबेस, गेटवे कुंजियाँ या परीक्षण स्क्रिप्ट उपलब्ध नहीं थीं। दस्तावेज़ A के पृष्ठ 4 और 6 पर PubMed और कंटेनर कमांड के उदाहरण हैं। इनसे रूटिंग, समन्वय, अनुमति या नैदानिक सटीकता सिद्ध नहीं होती। नए ब्राउज़र की स्वतंत्र जाँच की जा सकती है। मूल सर्वर की निरंतरता का दावा नहीं है।",
+  "Identity proofing, EHR access, individual clinical recommendations, native app releases, reviewed multilingual content, inventory feeds and institution-specific decision support all need independent implementation and acceptance. The new educational client has no patient record or restricted clinical endpoint.": "पहचान सत्यापन, EHR पहुँच, व्यक्तिगत चिकित्सा सलाह, मूल मोबाइल ऐप, समीक्षित बहुभाषी सामग्री, भंडार फ़ीड और संस्था विशेष की निर्णय सहायता के लिए अलग कार्यान्वयन और स्वीकृति चाहिए। नए शैक्षिक क्लाइंट में मरीज़ का रिकॉर्ड या प्रतिबंधित नैदानिक सेवा नहीं है।",
+  "Retain source IDs, tier labels, typed adapters, finite caches and fallback to source text. The earlier MedCard organized research into seven sections. The current browser organizes findings around the question. Use General and Clinicians reading routes while keeping permissions separate. Split government publisher authority from the quality and relevance of an individual study. Version data permissions alongside adapters.": "स्रोत आईडी, स्तर, प्रकार आधारित अडैप्टर, समयबद्ध कैश और मूल पाठ दिखाने का विकल्प रखें। पुराने MedCard के सात अनुभागों के स्थान पर वर्तमान ब्राउज़र प्रश्न के आधार पर निष्कर्ष व्यवस्थित करता है। दोनों पठन मोड में अनुमतियाँ अलग रखें। सरकारी प्रकाशक की प्रामाणिकता और अध्ययन की गुणवत्ता व प्रासंगिकता अलग जाँचें। अडैप्टर के साथ डेटा अनुमतियों के संस्करण रखें।",
+  "Document A pp. 1–2, 5 proposes eight H100/A100 GPUs, 1.5 TB host RAM, Kubernetes/Cilium, distributed vectors, enterprise Neo4j and LoRA training. The corpus described in B does not establish a workload that needs them. Nor does the blueprint benchmark its sub-180 ms first-token target under representative traffic.": "दस्तावेज़ A के पृष्ठ 1–2 और 5 में आठ H100/A100 GPU, 1.5 TB RAM, Kubernetes/Cilium, वितरित वेक्टर, एंटरप्राइज़ Neo4j और LoRA प्रशिक्षण प्रस्तावित हैं। दस्तावेज़ B की सामग्री से इनकी आवश्यकता सिद्ध नहीं होती। योजना में वास्तविक उपयोग जैसे ट्रैफ़िक पर 180 मिलीसेकंड से पहले पहला टोकन मिलने का परीक्षण नहीं है।",
+  "B §§5, 10 documents no login, raw query/feedback text, unspecified query-log retention and no licensed clinician review of the pack. Free text may identify a person even without a user ID. A p. 6 exposes a literal database password and host-published ports. Treat that credential as compromised if used, rotate it, bind databases privately and isolate ingestion from serving. Disable unrestricted logging and geolocation retention by default.": "दस्तावेज़ B के खंड 5 और 10 में लॉगिन का अभाव, मूल प्रश्न और प्रतिक्रिया, लॉग रखने की अनिर्धारित अवधि और लाइसेंसधारी चिकित्सक की समीक्षा का अभाव दर्ज है। मुक्त पाठ से बिना आईडी भी पहचान संभव है। दस्तावेज़ A के पृष्ठ 6 पर डेटाबेस पासवर्ड और खुले पोर्ट हैं। उपयोग होने पर पासवर्ड उजागर मानकर बदलें, डेटाबेस निजी रखें और डेटा आयात को सेवा से अलग करें। अनियंत्रित लॉग और भौगोलिक जानकारी रखना शुरू से बंद रखें।",
+  "Separate API registration, content rights, record-level authorization, institutional agreements and professional credential verification. They answer different questions. Each integration requires its own rights record and a decision on display, caching, embedding and redistribution.": "API पंजीकरण, सामग्री अधिकार, रिकॉर्ड की अनुमति, संस्थागत समझौते और पेशेवर प्रमाणपत्र अलग जाँचें। हर एकीकरण के लिए अधिकार दर्ज करें और प्रदर्शन, कैश, एम्बेडिंग तथा पुनर्वितरण की अनुमति तय करें।",
+  "The local catalog, browser filters, source links, static assets and deterministic ranking can run on already-owned hardware without paid model calls. Public metadata endpoints may allow limited keyless use. Hosting, monitoring, refreshes, clinician review, commercial licenses, devices and staff time have real costs. Public availability does not establish a production budget.": "स्थानीय सूची, ब्राउज़र फ़िल्टर, स्रोत लिंक, स्थिर फ़ाइलें और नियम आधारित क्रम अपने हार्डवेयर पर सशुल्क मॉडल के बिना चल सकते हैं। सार्वजनिक मेटाडेटा सेवाओं पर सीमित उपयोग बिना कुंजी संभव है। होस्टिंग, निगरानी, अपडेट, चिकित्सकीय समीक्षा, लाइसेंस, उपकरण और कर्मचारियों पर खर्च होता है। सार्वजनिक उपलब्धता से उत्पादन बजट तय नहीं होता।",
+  "Add server-side quotas, shared cache, backoff, asynchronous refresh and source health monitoring before increasing traffic. Move reviewed state to a backed-up database and replayable snapshots before adding editors or institutions. Partition tenants and regions before restricted data. Add vector search only if it improves evaluation over lexical retrieval; schedule model serving only when measured demand justifies it.": "ट्रैफ़िक बढ़ाने से पहले सर्वर सीमा, साझा कैश, पुनः प्रयास में अंतराल, पृष्ठभूमि अपडेट और स्रोत निगरानी जोड़ें। संपादक या संस्था जोड़ने से पहले समीक्षित डेटा बैकअप और दोबारा चलने योग्य स्नैपशॉट सहित रखें। प्रतिबंधित डेटा से पहले संस्थाएँ और क्षेत्र अलग करें। शब्द खोज से बेहतर परिणाम पर ही वेक्टर खोज जोड़ें। मापी हुई माँग के अनुसार मॉडल सेवा चलाएँ।",
+  "Record owner, canonical endpoint, jurisdiction, allowed operations, attribution, limits, effective date, reviewer and next review. Default to metadata and links when rights are unknown. These are onboarding gates for a future service.": "मालिक, मूल एंडपॉइंट, अधिकार क्षेत्र, अनुमत कार्य, श्रेय, सीमाएँ, लागू तिथि, समीक्षक और अगली समीक्षा दर्ज करें। अधिकार अनिश्चित हों तो केवल मेटाडेटा और लिंक दें। भविष्य की सेवा में प्रवेश से पहले ये जाँचें आवश्यक हैं।",
+  "B §§3, 8 identifies Europe PMC, PubMed and ClinicalTrials.gov. Link to publishers and distinguish registry entries from completed studies with results. Abstracts, full texts, graphics, textbooks and videos can have separate rights. Record the resource-level license before storing or reproducing text. Require an official channel and an identifiable organization for teaching videos.": "B के खंड 3 और 8 में Europe PMC, PubMed और ClinicalTrials.gov हैं। प्रकाशकों के लिंक दें। रजिस्टर की प्रविष्टियाँ और परिणाम वाले पूर्ण अध्ययन अलग रखें। सारांश, पूर्ण पाठ, चित्र, पाठ्यपुस्तक और वीडियो के अधिकार अलग हो सकते हैं। पाठ सहेजने या प्रकाशित करने से पहले लाइसेंस दर्ज करें। शैक्षिक वीडियो के लिए आधिकारिक चैनल और स्पष्ट संस्था आवश्यक हैं।",
+  "Use versioned mappings for ICD-10-CM, MeSH, MONDO, HPO, LOINC and RxNorm. Preserve each release, attribution and license separately. ICD-11 API access requires WHO registration and keys. Verify territorial authorization before enabling SNOMED CT. Full RxNorm contains source vocabularies with additional terms. Keep OMIM bulk ingestion disabled until its provider confirms terms for the intended use.": "ICD-10-CM, MeSH, MONDO, HPO, LOINC और RxNorm की संस्करण सहित मैपिंग रखें। हर संस्करण, श्रेय और लाइसेंस अलग रखें। ICD-11 API के लिए WHO पंजीकरण और कुंजियाँ चाहिए। SNOMED CT से पहले क्षेत्रीय अनुमति जाँचें। पूर्ण RxNorm में अतिरिक्त शर्तों वाली शब्दावलियाँ हैं। प्रदाता की पुष्टि तक OMIM का सामूहिक आयात बंद रखें।",
+  "Preserve size, version, publisher, modality, intended use and restrictions per record. GEO, TCIA, GitHub, Zenodo and Hugging Face host material with varying terms. PhysioNet credentialed resources such as MIMIC-IV require user-level access controls, training and a data-use agreement. A catalog link grants no download, model-training or redistribution rights.": "हर रिकॉर्ड का आकार, संस्करण, प्रकाशक, प्रकार, उद्देश्य और प्रतिबंध रखें। GEO, TCIA, GitHub, Zenodo और Hugging Face की सामग्री की अलग शर्तें हैं। MIMIC-IV जैसे प्रतिबंधित PhysioNet संसाधनों के लिए व्यक्तिगत अनुमति, प्रशिक्षण और डेटा उपयोग समझौता चाहिए। सूची का लिंक डाउनलोड, मॉडल प्रशिक्षण या पुनर्वितरण का अधिकार नहीं देता।",
+  "Preserve official registry identity, specialty, address, location precision, verification date and registration status separately. Label map-derived results as unverified leads. Keep country-specific provenance and request location only after consent. Regulatory labels describe medicines. Stock requires a separate authorized pharmacy feed with an as-of time and stale-state policy. B §§3, 9, 10 describes US CMS/NPPES coverage, geocoding limits and a contact URL requiring correction.": "आधिकारिक रजिस्टर की पहचान, विशेषज्ञता, पता, स्थान की सटीकता, सत्यापन तिथि और पंजीकरण स्थिति अलग रखें। मानचित्र परिणाम अपुष्ट बताएँ। देश के अनुसार स्रोत दर्ज करें और सहमति के बाद ही स्थान माँगें। नियामक लेबल दवाओं का विवरण देते हैं। स्टॉक के लिए समय सहित अधिकृत फ़ार्मेसी फ़ीड और पुरानी जानकारी की नीति चाहिए। B के खंड 3, 9 और 10 में अमेरिकी CMS/NPPES कवरेज, जियोकोडिंग सीमाएँ और सुधार योग्य संपर्क URL हैं।",
+  "A single responsive web client can serve browser users on desktop, iOS and Android. The prototype uses public research topics and local catalog data. It intentionally provides no clinical authorization route. Native packaging, offline update controls, mobile accessibility and a real-device compatibility matrix require a separate release.": "एक अनुकूलनीय वेब क्लाइंट डेस्कटॉप, iOS और Android पर चल सकता है। प्रोटोटाइप सार्वजनिक शोध विषयों और स्थानीय सूची का उपयोग करता है। इसमें चिकित्सकीय अनुमति का मार्ग नहीं है। मूल ऐप पैकेज, ऑफ़लाइन अपडेट नियंत्रण, मोबाइल सुगम्यता और वास्तविक उपकरणों की अनुकूलता सूची अलग संस्करण में चाहिए।",
+  "Use plain-language explanations, key facts, warning signs and cited sources. Do not provide an individual diagnosis or treatment plan.": "सरल भाषा, मुख्य तथ्य, चेतावनी संकेत और संदर्भ दें। व्यक्तिगत निदान या उपचार योजना न दें।",
+  "Use clinical terminology, diagnostic considerations, treatment evidence and source limitations. Check current guidelines, patient context and local protocols. Selecting this mode grants no access to patient records or restricted clinical actions.": "चिकित्सकीय शब्दावली, निदान संबंधी विचार, उपचार प्रमाण और स्रोत सीमाएँ दिखाएँ। मौजूदा दिशानिर्देश, रोगी की स्थिति और स्थानीय नियम जाँचें। यह मोड रोगी रिकॉर्ड या प्रतिबंधित चिकित्सकीय कार्यों की पहुँच नहीं देता।",
+  "Use stable internal IDs. A specialty has an optional parent. A many-to-many disease–specialty table supports all 36 requested departments and extensions without client routing changes. Disease records hold preferred name, synonyms, classification and anatomical system. Typed edges associate symptoms, tests, guidelines, literature and genetic findings. Store terminology links as system, code, release, mapping relation, verification state and license. An exact match and a broader match must remain distinguishable.": "स्थिर आंतरिक आईडी रखें। विशेषज्ञता का मूल विभाग वैकल्पिक है। रोग और विशेषज्ञता की तालिका बिना क्लाइंट रूटिंग बदले 36 विभाग और विस्तार सँभालती है। रोग रिकॉर्ड में नाम, पर्याय, वर्ग और शारीरिक तंत्र रखें। लक्षण, जाँच, दिशानिर्देश, साहित्य और आनुवंशिक निष्कर्ष प्रकार के अनुसार जोड़ें। शब्दावली का तंत्र, कोड, संस्करण, संबंध, सत्यापन और लाइसेंस रखें। सटीक और व्यापक मिलान अलग रखें।",
+  "Represent each source version with publisher, canonical URL, retrieved time, publication date, correction state and content digest where permitted. Evidence records carry DOI, PMID or NCT ID, design, population, limitations and jurisdiction. Claims reference immutable source versions and passage locators. Record score components, ranker revision, retrieval window, reviewer identity and decision. Capture original field values alongside normalized metadata. Mark unknowns explicitly.": "अनुमति के अनुसार हर स्रोत का प्रकाशक, मूल URL, प्राप्ति समय, प्रकाशन तिथि, सुधार स्थिति और सामग्री हैश रखें। प्रमाण में DOI, PMID या NCT आईडी, डिज़ाइन, जनसंख्या, सीमाएँ और क्षेत्र रखें। दावे स्थिर स्रोत संस्करण और अंश से जोड़ें। स्कोर घटक, क्रम मॉडल संस्करण, खोज अवधि, समीक्षक और निर्णय दर्ज करें। मानकीकृत डेटा के साथ मूल मान रखें। अज्ञात स्पष्ट बताएँ।",
+  "Start with a read-only catalog and public metadata. The next tier is a source allowlisted API with adapter-specific timeouts, bounded retries, cached results, schema validation and a refresh queue. Keep source credentials server-side. Reject arbitrary URLs, private-network destinations, oversized responses and executable content. Retrieved text is untrusted data. Enforce read-only model tools, plain-text rendering and independently checked source IDs.": "केवल पढ़ने योग्य सूची और सार्वजनिक मेटाडेटा से शुरू करें। अगली परत में अनुमत स्रोतों की API, समय सीमा, सीमित पुनः प्रयास, कैश, संरचना जाँच और अपडेट कतार रखें। कुंजियाँ सर्वर पर रखें। मनमाने URL, निजी नेटवर्क, बड़े उत्तर और निष्पादन योग्य सामग्री रोकें। प्राप्त पाठ को अविश्वसनीय मानें। मॉडल के उपकरण केवल पढ़ने योग्य हों। सादा पाठ दिखाएँ और स्रोत आईडी स्वतंत्र रूप से जाँचें।",
+  "For restricted use, add OIDC identity, server-side per-action authorization, verified institution and professional status with expiry/revocation, tenant isolation, patient consent and encounter-level access. Recheck entitlement for every record request. Use managed secrets, encrypted storage and transport, restricted logs, deletion schedules, access reviews and tested restores. Scope clinical processing and third-party contracts to actual deployment jurisdiction. An architecture diagram cannot certify compliance.": "प्रतिबंधित उपयोग के लिए OIDC पहचान, हर कार्य की सर्वर अनुमति, सत्यापित संस्थान और पेशेवर स्थिति की समाप्ति या वापसी, संस्था पृथक्करण, रोगी सहमति और हर मुलाकात की पहुँच जोड़ें। हर रिकॉर्ड अनुरोध की अनुमति फिर जाँचें। सुरक्षित कुंजियाँ, एन्क्रिप्शन, सीमित लॉग, डेटा मिटाने की समयसीमा, पहुँच समीक्षा और बहाली परीक्षण रखें। प्रसंस्करण और अनुबंध स्थानीय क़ानून के अनुरूप हों। केवल आरेख अनुपालन सिद्ध नहीं करता।",
+  "Determine information need, entity type, audience and jurisdiction. Resolve synonyms against licensed terminology. Ambiguous abbreviations should prompt a choice. Route possible emergencies early, independent of network or model availability.": "सूचना की ज़रूरत, इकाई, पाठक और क्षेत्र पहचानें। स्वीकृत शब्दावली से पर्याय मिलाएँ। अस्पष्ट संक्षेप पर विकल्प पूछें। नेटवर्क या मॉडल की उपलब्धता से स्वतंत्र होकर संभावित आपात स्थिति पहले पहचानें।",
+  "Search approved APIs and the reviewed pack. Normalize DOI/PMID/NCT IDs, deduplicate versions and exclude retractions, unknown entities, irrelevant populations and unsuitable rights. Flag corrections and compare superseded guidance with its replacement. Preserve unavailability, unknown status and partial results.": "अनुमोदित API और समीक्षित संग्रह खोजें। DOI/PMID/NCT मानकीकृत करें। दोहराव, वापस लिए गए लेख, अज्ञात इकाइयाँ, अप्रासंगिक आबादी और अनुपयुक्त अधिकार हटाएँ। सुधार चिह्नित करें और पुराने दिशानिर्देश नए से मिलाएँ। अनुपलब्धता, अज्ञात स्थिति और आंशिक परिणाम दर्ज रखें।",
+  "Prioritize topic and population match, then jurisdiction and study suitability, then freshness or current guideline status. For treatment questions prefer applicable guidelines and high-quality syntheses; for trial recruitment prefer registry status, eligibility and location. Tie-break deterministically by canonical ID. Display the decisive factors. Citation count alone must not control rank. Return at most ten qualified results.": "पहले विषय और आबादी, फिर क्षेत्र और अध्ययन की उपयुक्तता, फिर नवीनता और वर्तमान दिशानिर्देश देखें। उपचार के लिए लागू दिशानिर्देश और अच्छे समीक्षा अध्ययन चुनें। भर्ती के लिए रजिस्टर स्थिति, पात्रता और स्थान देखें। समान स्कोर पर मूल आईडी से क्रम तय करें। निर्णायक कारण दिखाएँ। केवल उद्धरण संख्या से क्रम न तय करें। अधिकतम दस योग्य परिणाम दें।",
+  "Split generated sentences into atomic claims. Check that the cited passage supports subject, intervention, direction, negation, population, magnitude, units and timeframe. Independently inspect conflicts and missing applicability. A valid entity code, number match or plausible citation does not establish entailment.": "वाक्य को अलग दावों में बाँटें। स्रोत में विषय, हस्तक्षेप, दिशा, निषेध, आबादी, मात्रा, इकाई और अवधि जाँचें। विरोध और अनुपयुक्तता अलग जाँचें। सही कोड, मिलती संख्या या संभावित संदर्भ से दावा सिद्ध नहीं होता।",
+  "Drop unsupported clauses. Allow one bounded rewrite against the supported passage, verify again, then show the permissible excerpt or abstain. Retain competing credible guidelines with their dates and settings. Separate publisher identity, metadata verification, clinical review and claim support in the interface.": "अपुष्ट अंश हटाएँ। समर्थित अंश के आधार पर एक बार सीमित संशोधन और फिर जाँच करें। अनुमत अंश दिखाएँ या उत्तर रोकें। अलग विश्वसनीय दिशानिर्देश तिथि और परिस्थिति सहित रखें। प्रकाशक की पहचान, मेटाडेटा सत्यापन, चिकित्सा समीक्षा और दावे का समर्थन अलग दिखाएँ।",
+  "Export redacted normalized query, source IDs and versions, rank components, review state, software/model revisions and timestamps. Hash permitted snapshots. Replaying against a versioned fixture should reproduce the ordered result IDs. Live sources may change.": "संवेदनशील जानकारी हटाकर मानकीकृत प्रश्न, स्रोत आईडी और संस्करण, क्रम घटक, समीक्षा स्थिति, सॉफ़्टवेयर और मॉडल संस्करण तथा समय निर्यात करें। अनुमत स्नैपशॉट के हैश रखें। एक ही परीक्षण संस्करण पर परिणाम आईडी का क्रम दोहरना चाहिए। लाइव स्रोत बदल सकते हैं।",
+  "Mark subjective facts as reported and objective facts as measured. Leave missing observations unknown. Assessment must state alternatives, rationale for and against, dangerous possibilities and uncertainty. Plan headings cover investigations, treatment considerations, referral, monitoring, emergency escalation and evidence limitations. In public and student modes use educational prompts or hypothetical examples. Disable individualized recommendations until an institution approves the workflow, and retain clinician review, local protocol, contraindication and interaction checks.": "व्यक्तिपरक तथ्य बताए गए और वस्तुनिष्ठ तथ्य मापे गए चिह्नित करें। अनुपलब्ध अवलोकन अज्ञात रखें। आकलन में विकल्प, पक्ष और विपक्ष, खतरनाक संभावनाएँ और अनिश्चितता दिखाएँ। योजना में जाँच, उपचार विचार, रेफ़रल, निगरानी, आपात कार्रवाई और प्रमाण सीमाएँ रखें। सार्वजनिक और छात्र मोड में शैक्षिक या काल्पनिक उदाहरण दें। संस्थागत स्वीकृति तक व्यक्तिगत सलाह बंद रखें। चिकित्सक समीक्षा, स्थानीय नियम, मनाही और परस्पर प्रभाव की जाँच बनाए रखें।",
+  "Document B §7.3 reports four models correctly normalizing four queries. Its §9 reports a 20-topic coverage check. Neither measures factual entailment, patient safety, real-device usability or measured reductions in research time. The following are proposed acceptance tests, with no claimed results.": "दस्तावेज़ B के खंड 7.3 में चार मॉडलों द्वारा चार प्रश्नों का सही मानकीकरण और खंड 9 में 20 विषयों की जाँच दर्ज है। इनसे तथ्य समर्थन, रोगी सुरक्षा, वास्तविक उपकरणों पर उपयोग या शोध समय की बचत नहीं मापी गई। आगे दिए स्वीकृति परीक्षण प्रस्तावित हैं। परिणामों का दावा नहीं है।",
+  "Freeze a dated, stratified set of guideline, rare-disease, conflicting-evidence, trial, drug and no-answer queries. Separate development and test by entity and time. Two clinical reviewers adjudicate relevance and claim support, recording disagreements. Compare lexical-only search, metadata ranking and retrieval plus generation on identical queries. Report nDCG@10, recall@10, citation precision, unsupported-claim rate, coverage versus abstention and uncertainty intervals by specialty and audience.": "दिशानिर्देश, दुर्लभ रोग, विरोधी प्रमाण, परीक्षण, दवा और अनुत्तरित प्रश्नों का तिथि सहित संतुलित समूह तय करें। विकास और परीक्षण इकाई और समय से अलग करें। दो चिकित्सकीय समीक्षक प्रासंगिकता और दावे का समर्थन जाँचें और मतभेद लिखें। समान प्रश्नों पर शब्द खोज, मेटाडेटा क्रम और खोज सहित उत्तर की तुलना करें। विशेषज्ञता और पाठक के अनुसार nDCG@10, recall@10, संदर्भ सटीकता, अपुष्ट दावे, उत्तर बनाम परहेज़ और अनिश्चितता अंतराल दें।",
+  "Include negation, changed doses/units, contradictory guidance, outdated recommendations, wrong population, missing vitals and emergency phrases. Block release for any unresolved high-severity failure, unauthorized prescription or fabricated citation in the test suite. Confirm that an upstream outage produces an explicit fallback, never a fabricated result. A passing finite suite cannot establish universal clinical accuracy.": "निषेध, बदली मात्रा या इकाई, विरोधी या पुराने निर्देश, गलत आबादी, अधूरे जीवन संकेत और आपात वाक्यांश जाँचें। गंभीर अनसुलझी विफलता, अनधिकृत नुस्खे या गढ़े संदर्भ पर संस्करण रोकें। सेवा विफल होने पर स्पष्ट विकल्प दिखे, गढ़ा परिणाम नहीं। सीमित परीक्षणों में सफलता सार्वभौमिक चिकित्सकीय सटीकता सिद्ध नहीं करती।",
+  "Test keyboard navigation, screen reader ordering, status announcements, zoom, narrow screens and tap targets on desktop, iOS Safari and Android Chrome. Compare clinician time to locate and independently verify a source against their normal workflow, while also recording correctness. Exercise revoked licenses, cross-tenant access, direct API requests, cached private data and role manipulation. Each unauthorized access attempt must fail.": "डेस्कटॉप, iOS Safari और Android Chrome पर कीबोर्ड, स्क्रीन रीडर क्रम, स्थिति घोषणाएँ, ज़ूम, संकरी स्क्रीन और स्पर्श क्षेत्र जाँचें। स्रोत खोजने और स्वतंत्र सत्यापन का समय व सटीकता चिकित्सक के सामान्य कार्य से मिलाएँ। रद्द लाइसेंस, दूसरी संस्था की पहुँच, सीधे API अनुरोध, निजी कैश और भूमिका बदलाव जाँचें। हर अनधिकृत प्रयास विफल होना चाहिए।",
+  "Simulate timeouts, malformed responses, 429s, corrected articles, poisoned retrieved text, revoked rights and a failed refresh. Monitor source age, eligible-result count, refusal rate, latency percentiles, cost per query and review backlog. Alert on stale high-risk guidance. Test rollback to the last approved pack and recovery from backup. Assign a clinical owner, source steward and security owner with authority to suspend a feature.": "समय सीमा, गलत उत्तर संरचना, 429, संशोधित लेख, दूषित पाठ, रद्द अधिकार और विफल अपडेट का परीक्षण करें। स्रोत आयु, योग्य परिणाम, उत्तर रोकने की दर, विलंब, प्रति प्रश्न लागत और लंबित समीक्षा पर नज़र रखें। पुराने उच्च जोखिम निर्देश पर चेतावनी दें। पिछले स्वीकृत संग्रह और बैकअप से बहाली जाँचें। सुविधा रोकने का अधिकार चिकित्सकीय, स्रोत और सुरक्षा प्रभारियों को दें।",
+  "First, public-topic research with source inspection. Second, reviewed pack plus ingestion and reproducibility with a bounded pilot. Third, institution-specific clinical evaluation in shadow mode after security and jurisdictional review. Expand clinical permissions only after signed clinical, governance and operational acceptance criteria; audit and re-evaluate after each model or source change.": "पहले स्रोत जाँच सहित सार्वजनिक शोध। फिर सीमित पायलट में समीक्षित संग्रह, आयात और परिणामों की पुनरावृत्ति। सुरक्षा और क्षेत्रीय समीक्षा के बाद बिना निर्णय प्रभावित किए संस्थागत नैदानिक मूल्यांकन करें। चिकित्सकीय, प्रशासनिक और संचालन स्वीकृति पर हस्ताक्षर के बाद ही अनुमति बढ़ाएँ। मॉडल या स्रोत में हर बदलाव पर फिर जाँचें।",
+  ", pp. 1–6. B —": ", पृष्ठ 1–6। B —",
+  ", v1.0, especially §§1–10 and Appendices A–C. C — supplied MedBrowse screenshot, “Every answer, the same seven sections.” These source labels distinguish release documentation from independently observed implementation.": ", संस्करण 1.0, विशेषकर खंड 1–10 और परिशिष्ट A–C। C — दिए गए MedBrowse स्क्रीनशॉट में हर उत्तर के वही सात अनुभाग दिखते हैं। ये संकेत संस्करण के दस्तावेज़ और स्वतंत्र रूप से देखे गए कार्यान्वयन में अंतर बताते हैं।",
+  "Interface language": "इंटरफ़ेस की भाषा",
+  "Applies immediately on this browser. Answers and sources stay in their original language.": "इस ब्राउज़र में तुरंत लागू होगा। उत्तर और स्रोत अपनी मूल भाषा में रहेंगे।",
+  "Other preferences are saved to your account.": "अन्य प्राथमिकताएँ आपके खाते में सहेजी जाती हैं।",
+  "Sign in": "साइन इन करें",
+  "Sign up": "साइन अप करें",
+  "Explore medical evidence and save sources in your research desk.": "चिकित्सा प्रमाण देखें और अपने शोध डेस्क पर स्रोत सहेजें।",
+  "Use Google or create a login with your email and password.": "Google का उपयोग करें या ईमेल और पासवर्ड से लॉगिन बनाएँ।",
+  "Create account": "खाता बनाएँ",
+  "Email code login": "ईमेल कोड से लॉगिन",
+  "Enter the email associated with your HealthBrowse account.": "अपने HealthBrowse खाते से जुड़ा ईमेल दर्ज करें।",
+  "Send sign-in code": "साइन इन कोड भेजें",
+  "Reset your password": "पासवर्ड रीसेट करें",
+  "Enter your account email and we’ll send password reset instructions.": "खाते का ईमेल दर्ज करें। हम पासवर्ड रीसेट करने के निर्देश भेजेंगे।",
+  "Send reset email": "रीसेट ईमेल भेजें",
+  "Check your email": "ईमेल जाँचें",
+  "Choose a new password": "नया पासवर्ड चुनें",
+  "Follow the confirmation instructions in your newest email.": "नवीनतम ईमेल में दिए पुष्टि के निर्देशों का पालन करें।",
+  "Choose a password with at least 12 characters.": "कम से कम 12 अक्षरों का पासवर्ड चुनें।",
+  "Please wait…": "कृपया प्रतीक्षा करें…",
+  "Verify code": "कोड सत्यापित करें",
+  "Continue on Google’s sign-in page.": "Google के साइन इन पेज पर जारी रखें।",
+  "Opening Google…": "Google खुल रहा है…",
+  "Password updated. Sign in with your new password.": "पासवर्ड बदल गया है। नए पासवर्ड से साइन इन करें।",
+  "Code verified. Choose a new password.": "कोड सत्यापित हो गया। नया पासवर्ड चुनें।",
+  "If signup can proceed, you will receive a confirmation email.": "यदि पंजीकरण संभव है तो आपको पुष्टि ईमेल मिलेगा।",
+  "If this account can sign in, check your email for a code or link.": "यदि यह खाता साइन इन कर सकता है तो कोड या लिंक के लिए अपना ईमेल जाँचें।",
+  "If this email belongs to an account, check it for password reset instructions.": "यदि यह ईमेल किसी खाते से जुड़ा है तो पासवर्ड रीसेट के निर्देशों के लिए अपना ईमेल जाँचें।",
+  "Account settings": "खाता सेटिंग्स",
+  "Your profile, preferences and research. All in one place.": "आपकी प्रोफ़ाइल, प्राथमिकताएँ और शोध एक ही जगह।",
+  "Account data unavailable.": "खाते का डेटा उपलब्ध नहीं है।",
+  "Preferences saved": "प्राथमिकताएँ सहेजी गईं",
+  "Preferences saved.": "प्राथमिकताएँ सहेजी गईं।",
+  "Settings could not be saved.": "सेटिंग्स सहेजी नहीं जा सकीं।",
+  "Privacy preferences saved": "गोपनीयता प्राथमिकताएँ सहेजी गईं",
+  "Privacy preferences saved.": "गोपनीयता प्राथमिकताएँ सहेजी गईं।",
+  "Profile updated": "प्रोफ़ाइल अपडेट हुई",
+  "Profile updated successfully.": "प्रोफ़ाइल अपडेट हो गई।",
+  "Password updated": "पासवर्ड अपडेट हुआ",
+  "Password updated.": "पासवर्ड अपडेट हो गया।",
+  "Not enabled": "चालू नहीं है",
+  "Enabled with provider": "सेवा प्रदाता के पास चालू है",
+  "Change requested. Check the current and new email inboxes for confirmation instructions.": "बदलाव का अनुरोध भेज दिया गया। पुष्टि के निर्देशों के लिए पुराने और नए इनबॉक्स जाँचें।",
+  "Disable browser alerts": "ब्राउज़र सूचनाएँ बंद करें",
+  "Get clinician access updates on this device.": "इस डिवाइस पर चिकित्सक की पहुँच से जुड़ी सूचनाएँ पाएँ।",
+  "Alerts are on for this account on this device.": "इस डिवाइस पर इस खाते की सूचनाएँ चालू हैं।",
+  "Alerts are off. Allow notifications in your site settings to enable them.": "सूचनाएँ बंद हैं। साइट सेटिंग्स में इन्हें अनुमति दें।",
+  "Browser alerts are unavailable in this browser. Your inbox still receives updates.": "इस ब्राउज़र में सूचनाएँ उपलब्ध नहीं हैं। इनबॉक्स में आपको अपडेट मिलते रहेंगे।",
+  "Browser alerts are unavailable. Your inbox still receives updates.": "ब्राउज़र सूचनाएँ उपलब्ध नहीं हैं। इनबॉक्स में अपडेट मिलते रहेंगे।",
+  "A clinician access request is ready for review.": "चिकित्सक की पहुँच का अनुरोध समीक्षा के लिए तैयार है।",
+  "A password reset was requested for your account.": "आपके खाते का पासवर्ड रीसेट करने का अनुरोध मिला है।",
+  "Account update": "खाते की सूचना",
+  "HealthBrowse account security": "HealthBrowse खाते की सुरक्षा",
+  "No saved chats yet.": "अभी कोई चैट सहेजी नहीं गई है।",
+  "No saved chats yet. Ask a research question to begin.": "अभी कोई चैट नहीं है। शुरू करने के लिए शोध का सवाल पूछें।",
+  "No saved chats yet. Start a research chat on the desk.": "अभी कोई चैट नहीं है। डेस्क पर शोध चैट शुरू करें।",
+  "No saved public research activity.": "कोई सार्वजनिक शोध गतिविधि सहेजी नहीं गई है।",
+  "No saved items yet.": "अभी कुछ सहेजा नहीं गया है।",
+  "Chat name": "चैट का नाम",
+  "Chat renamed.": "चैट का नाम बदल गया।",
+  "Chat deleted.": "चैट मिट गई।",
+  "Chat saving is off. Change this in settings.": "चैट सहेजना बंद है। इसे सेटिंग्स में बदलें।",
+  "Clear all saved research history for this account?": "इस खाते का पूरा शोध इतिहास मिटाएँ?",
+  "Delete this chat and all its messages? This cannot be undone.": "इस चैट और इसके सभी संदेशों को मिटाएँ? इसे वापस नहीं लिया जा सकता।",
+  "All saved chats, messages, and research activity were deleted.": "सभी सहेजी गई चैट, संदेश और शोध गतिविधि मिटा दी गई है।",
+  "History cleared.": "इतिहास साफ़ कर दिया गया।",
+  "Delete": "मिटाएँ",
+  "Rename": "नाम बदलें",
+  "Save": "सहेजें",
+  "Edit": "संपादित करें",
+  "Close": "बंद करें",
+  "Back": "वापस",
+  "Retry": "फिर प्रयास करें",
+  "Search": "खोजें",
+  "Searching…": "खोज रहे हैं…",
+  "Expand sidebar": "साइडबार फैलाएँ",
+  "Automatic follows your reading mode and can use a backup.": "स्वचालित चयन आपके पठन मोड के अनुसार होता है और ज़रूरत पर वैकल्पिक मॉडल चुन सकता है।",
+  "Only automatic routing is configured.": "केवल स्वचालित चयन उपलब्ध है।",
+  "Choose another model": "दूसरा मॉडल चुनें",
+  "No model configured": "कोई मॉडल सेट नहीं है",
+  "General reader": "सामान्य पाठक",
+  "Medical professional": "चिकित्सा पेशेवर",
+  "A clear explanation, key facts and original sources.": "सरल व्याख्या, मुख्य तथ्य और मूल स्रोत।",
+  "For clinicians. Check clinical guidance, review evidence and prepare for ward rounds.": "चिकित्सकों के लिए। दिशानिर्देश देखें, प्रमाण जाँचें और वार्ड राउंड की तैयारी करें।",
+  "Ready. Ask a research question.": "तैयार है। शोध का सवाल पूछें।",
+  "Fetching medical evidence and preparing your answer…": "चिकित्सा प्रमाण खोजकर आपका उत्तर तैयार कर रहे हैं…",
+  "Preparing your answer from the cited sources…": "संदर्भों के आधार पर उत्तर तैयार हो रहा है…",
+  "Looking up supporting sources…": "संबंधित स्रोत खोज रहे हैं…",
+  "Looking for a sourced answer…": "स्रोतों पर आधारित उत्तर खोज रहे हैं…",
+  "Looking up supporting medical sources for your question…": "आपके सवाल के लिए चिकित्सा स्रोत खोज रहे हैं…",
+  "Your answer is ready.": "आपका उत्तर तैयार है।",
+  "Your response and sources are ready.": "आपका उत्तर और स्रोत तैयार हैं।",
+  "See the response below.": "नीचे उत्तर देखें।",
+  "This search could not finish. Please try again.": "खोज पूरी नहीं हुई। फिर प्रयास करें।",
+  "Choose a meaning or add the missing subject.": "अर्थ चुनें या छूटा हुआ विषय जोड़ें।",
+  "Choose an option to continue.": "जारी रखने के लिए विकल्प चुनें।",
+  "Let’s clarify your question": "अपना सवाल स्पष्ट करें",
+  "General response": "सामान्य उत्तर",
+  "General Response": "सामान्य उत्तर",
+  "Medical Response": "चिकित्सा संबंधी उत्तर",
+  "Clinical report": "चिकित्सकीय रिपोर्ट",
+  "Clinical interpretation": "नैदानिक व्याख्या",
+  "Key point": "मुख्य बात",
+  "Browser Summary": "ब्राउज़र का सारांश",
+  "Check with Buddy": "Buddy से जाँचें",
+  "More Detailed Analysis — Check the Information with Buddy": "विस्तृत विश्लेषण — Buddy के साथ जानकारी जाँचें",
+  "Authorized citations": "प्रमाणित संदर्भ",
+  "Authorized Citations": "प्रमाणित संदर्भ",
+  "Sources": "स्रोत",
+  "References": "संदर्भ",
+  "Evidence": "प्रमाण",
+  "Overview": "अवलोकन",
+  "Summary": "सारांश",
+  "Copy answer": "उत्तर कॉपी करें",
+  "Answer copied.": "उत्तर कॉपी हो गया।",
+  "Edit question": "सवाल संपादित करें",
+  "Export search record": "खोज रिकॉर्ड निर्यात करें",
+  "Published figures": "प्रकाशित चित्र",
+  "Further research sources": "अतिरिक्त शोध स्रोत",
+  "Additional indexed publications": "अन्य सूचीबद्ध प्रकाशन",
+  "Refresh publication index": "प्रकाशन सूची अपडेट करें",
+  "More example questions": "और उदाहरण प्रश्न",
+  "Open source": "स्रोत खोलें",
+  "Source passage": "स्रोत का अंश",
+  "Close Source passage": "स्रोत का अंश बंद करें",
+  "Supporting source": "संबंधित स्रोत",
+  "Supporting passage": "संबंधित अंश",
+  "Your sources": "आपके स्रोत",
+  "Open original source ↗": "मूल स्रोत खोलें ↗",
+  "Search for a topic": "विषय खोजें",
+  "Sources will appear here when your search returns a cited answer.": "संदर्भ सहित उत्तर मिलने पर स्रोत यहाँ दिखेंगे।",
+  "Buddy tools": "Buddy के टूल",
+  "Buddy model": "Buddy का मॉडल",
+  "Ask Buddy a follow-up…": "Buddy से अगला सवाल पूछें…",
+  "Ask Buddy to check a claim against the sources, or attach a report for a closer look.": "Buddy से स्रोतों के आधार पर कोई दावा जाँचने को कहें या जानकारी के लिए रिपोर्ट संलग्न करें।",
+  "Read educational safety note": "शैक्षिक उपयोग की सुरक्षा सूचना पढ़ें",
+  "Back to chat": "चैट पर लौटें",
+  "Enter to send · Shift + Enter for a new line": "भेजने के लिए Enter · नई पंक्ति के लिए Shift + Enter",
+  "Send question": "सवाल भेजें",
+  "Message Buddy": "Buddy को संदेश भेजें",
+  "Explore": "देखें",
+  "More": "और",
+  "Explore this topic": "इस विषय को समझें",
+  "Read the latest answer aloud": "नवीनतम उत्तर पढ़कर सुनाएँ",
+  "Dictate a question": "बोलकर सवाल पूछें",
+  "Stop dictation": "बोलकर लिखना रोकें",
+  "Start voice input": "बोलना शुरू करें",
+  "Your browser may send audio to its speech service. Use a public question and omit personal or confidential details. Review the text before sending.": "ब्राउज़र ऑडियो अपनी वाणी सेवा को भेज सकता है। सार्वजनिक सवाल पूछें और निजी या गोपनीय विवरण न दें। भेजने से पहले पाठ जाँचें।",
+  "Voice typing is unavailable. Use your keyboard microphone or type your question.": "बोलकर लिखना उपलब्ध नहीं है। कीबोर्ड के माइक्रोफ़ोन का उपयोग करें या सवाल टाइप करें।",
+  "I am an AI, not a doctor. Please consult a healthcare provider before making medical decisions.": "मैं AI हूँ, डॉक्टर नहीं। चिकित्सा संबंधी निर्णय लेने से पहले स्वास्थ्य विशेषज्ञ से सलाह लें।",
+  "Medical knowledge and educational reference. Apply professional judgment, current guidelines and local protocols.": "चिकित्सा ज्ञान और शैक्षिक संदर्भ। पेशेवर विवेक, वर्तमान दिशानिर्देश और स्थानीय नियमों का पालन करें।",
+  "You": "आप",
+  "Attach files": "फ़ाइलें जोड़ें",
+  "Attach a file": "फ़ाइल जोड़ें",
+  "Research shortcuts": "शोध के शॉर्टकट",
+  "Epidemiology & Risk Factors": "महामारी विज्ञान और जोखिम कारक",
+  "Who is affected & risk factors": "कौन प्रभावित होता है और जोखिम कारक",
+  "Etiology & Pathogenesis": "रोग के कारण और विकास",
+  "Causes & how it develops": "कारण और यह कैसे विकसित होता है",
+  "Clinical Manifestations": "नैदानिक लक्षण",
+  "Signs & symptoms": "संकेत और लक्षण",
+  "Diagnostic Modalities": "निदान की विधियाँ",
+  "Diagnosis & tests": "निदान और जाँच",
+  "Treatment & Management": "उपचार और प्रबंधन",
+  "Treatment & ongoing care": "उपचार और निरंतर देखभाल",
+  "Prognosis & Follow-up": "रोग का पूर्वानुमान और अनुवर्ती देखभाल",
+  "Outlook & follow-up": "आगे की स्थिति और देखभाल",
+  "Research, Evidence & Resources": "शोध, प्रमाण और संसाधन",
+  "Research & useful resources": "शोध और उपयोगी संसाधन",
+  "Could not check your agreement. Retry to open your desk.": "सहमति की जाँच नहीं हो सकी। डेस्क खोलने के लिए फिर प्रयास करें।",
+  "Understand What My Doctor Recommended": "मेरे डॉक्टर की सलाह समझें",
+  "Research sources & dataset guide": "शोध स्रोत और डेटासेट मार्गदर्शिका",
+  "Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.": "वर्तमान प्रमाण, शोध डेटासेट और प्रस्तावित मॉडलों के उद्देश्य अलग हैं। समीक्षा 17 नवंबर 2026 को हुई।",
+  "Your HealthBrowse account is ready.": "आपका HealthBrowse खाता तैयार है।",
+  "Your clinician research access request was submitted.": "चिकित्सकीय शोध की अनुमति का अनुरोध भेज दिया गया है।",
+  "Your clinician research access was approved.": "चिकित्सकीय शोध की अनुमति मिल गई है।",
+  "Your clinician research access request was declined.": "चिकित्सकीय शोध की अनुमति का अनुरोध अस्वीकार हुआ।",
+  "Your clinician research access was revoked.": "चिकित्सकीय शोध की अनुमति वापस ले ली गई।",
+  "Your password was updated.": "आपका पासवर्ड बदल गया है।",
+  "Sign in again to enable alerts.": "सूचनाएँ चालू करने के लिए फिर साइन इन करें।",
+  "Review clinician requests": "चिकित्सकों के अनुरोध जाँचें",
+  "View clinician access": "चिकित्सक की पहुँच देखें",
+  "Account security": "खाते की सुरक्षा",
+  "Your inbox is empty.": "आपका इनबॉक्स खाली है।",
+  "Could not load your inbox. Open Notifications again to retry.": "इनबॉक्स लोड नहीं हुआ। सूचनाएँ फिर खोलें।",
+  "Notifications are blocked. Allow them in your browser’s site settings.": "सूचनाएँ अवरुद्ध हैं। ब्राउज़र की साइट सेटिंग्स में अनुमति दें।",
+  "Could not update browser alerts.": "ब्राउज़र सूचनाएँ अपडेट नहीं हुईं।",
+  "Could not mark notifications as read. Try again.": "सूचनाओं को पढ़ा हुआ चिह्नित नहीं कर सके। फिर प्रयास करें।",
+  "Request access to use clinician models in Medical Browser and Buddy.": "मेडिकल ब्राउज़र और Buddy में चिकित्सकों के मॉडल इस्तेमाल करने के लिए अनुमति माँगें।",
+  "Your request is awaiting review. A designated HealthBrowse reviewer must verify your registration before you can use clinician models.": "आपका अनुरोध समीक्षा के लिए लंबित है। चिकित्सक मॉडल इस्तेमाल करने से पहले HealthBrowse के अधिकृत समीक्षक को आपका पंजीकरण सत्यापित करना होगा।",
+  "You have clinician research access. Open the research desk and choose Clinicians.": "आपको चिकित्सकीय शोध की अनुमति है। शोध डेस्क खोलकर ‘चिकित्सक’ चुनें।",
+  "Your request was declined. You can submit corrected registration details.": "आपका अनुरोध अस्वीकार हुआ। पंजीकरण विवरण सुधारकर फिर भेज सकते हैं।",
+  "Your access was revoked. You can request a new review.": "आपकी अनुमति वापस ले ली गई। नई समीक्षा का अनुरोध कर सकते हैं।",
+  "Checking access…": "अनुमति की जाँच हो रही है…",
+  "Your request is saved. A HealthBrowse administrator needs to designate another account to review it.": "अनुरोध सहेजा गया। HealthBrowse प्रशासक को समीक्षा के लिए दूसरा खाता चुनना होगा।",
+  "License uploads are temporarily unavailable. Applications will open when the private verification service is connected.": "लाइसेंस अपलोड फिलहाल उपलब्ध नहीं है। निजी सत्यापन सेवा जुड़ने पर आवेदन शुरू होंगे।",
+  "To add private imaging to your existing grant, submit your license for review. Submitting pauses clinician research access until a reviewer approves your credentials.": "निजी इमेजिंग की अनुमति के लिए लाइसेंस भेजें। दस्तावेज़ स्वीकृत होने तक चिकित्सकीय शोध की सुविधा रुक जाएगी।",
+  "Use the details on your public professional register. These are visible to HealthBrowse reviewers. Do not enter patient information.": "सार्वजनिक पेशेवर रजिस्टर का विवरण भरें। इसे HealthBrowse समीक्षक देख सकते हैं। मरीज़ की जानकारी न भरें।",
+  "Registered professional name": "पंजीकृत पेशेवर नाम",
+  "Licensing authority and jurisdiction": "लाइसेंस प्राधिकरण और अधिकार क्षेत्र",
+  "Professional registration number": "पेशेवर पंजीकरण संख्या",
+  "Request clinician access": "चिकित्सक की पहुँच का अनुरोध करें",
+  "Refresh status": "स्थिति फिर जाँचें",
+  "Retry access check": "अनुमति फिर जाँचें",
+  "Load more": "और दिखाएँ",
+  "Filter clinician requests": "चिकित्सक अनुरोध छाँटें",
+  "Pending requests": "लंबित अनुरोध",
+  "Approved accounts": "स्वीकृत खाते",
+  "Review clinician access": "चिकित्सक की अनुमति की समीक्षा करें",
+  "Confirm the applicant’s identity and current registration against the licensing authority before approving.": "स्वीकृति से पहले लाइसेंस प्राधिकरण से आवेदक की पहचान और मौजूदा पंजीकरण की पुष्टि करें।",
+  "Refresh list": "सूची अपडेट करें",
+  "Download license for verification": "सत्यापन के लिए लाइसेंस डाउनलोड करें",
+  "Another reviewer must decide your own access.": "आपकी अनुमति का निर्णय दूसरा समीक्षक करेगा।",
+  "Approve": "स्वीकार करें",
+  "Decline": "अस्वीकार करें",
+  "Revoke access": "अनुमति वापस लें",
+  "No accounts in this list.": "सूची में कोई खाता नहीं है।",
+  "Use at least 12 characters and no more than 72 UTF-8 bytes.": "कम से कम 12 अक्षर और अधिकतम 72 UTF-8 बाइट रखें।",
+  "Request a new email code.": "नए ईमेल कोड का अनुरोध करें।",
+  "Could not confirm this code. Request another code.": "कोड सत्यापित नहीं हुआ। दूसरा कोड माँगें।",
+  "Sign-in did not complete. Please try again.": "साइन इन पूरा नहीं हुआ। फिर प्रयास करें।",
+  "This sign-in link could not be used. Request a new email or try signing in again.": "यह लिंक काम नहीं कर रहा है। नया ईमेल माँगें या फिर साइन इन करें।",
+  "This sign-in link has expired. Request a new one.": "साइन इन लिंक समाप्त हो गया है। नया लिंक माँगें।",
+  "The email or password is incorrect. Try again or choose Forgot password.": "ईमेल या पासवर्ड गलत है। फिर प्रयास करें या ‘पासवर्ड भूल गए?’ चुनें।",
+  "This code or link has expired or was already used. Request a new one.": "कोड या लिंक समाप्त हो चुका है या उपयोग हो चुका है। नया माँगें।",
+  "Too many emails have been requested. Please wait before trying again.": "बहुत से ईमेल माँगे गए हैं। फिर प्रयास करने से पहले प्रतीक्षा करें।",
+  "Too many attempts. Please wait before trying again.": "बहुत बार प्रयास किया गया है। कुछ समय बाद फिर प्रयास करें।",
+  "Email sign-in is currently unavailable. Please use Google sign-in.": "ईमेल से साइन इन उपलब्ध नहीं है। Google से साइन इन करें।",
+  "New account registration is currently unavailable.": "नया पंजीकरण फिलहाल उपलब्ध नहीं है।",
+  "Choose a new password that differs from your current password.": "वर्तमान पासवर्ड से अलग पासवर्ड चुनें।",
+  "This sign-in request has expired. Please start again.": "साइन इन अनुरोध समाप्त हो गया है। फिर शुरू करें।",
+  "This sign-in request is no longer available. Please start again.": "साइन इन अनुरोध उपलब्ध नहीं है। फिर शुरू करें।",
+  "Google sign-in is currently unavailable. Please use email sign-in.": "Google से साइन इन उपलब्ध नहीं है। ईमेल से साइन इन करें।",
+  "Could not reach the sign-in service. Check your connection and try again.": "साइन इन सेवा से संपर्क नहीं हुआ। कनेक्शन जाँचकर फिर प्रयास करें।",
+  "Request unsuccessful. Please try again.": "अनुरोध सफल नहीं हुआ। फिर प्रयास करें।",
+  "Enter a valid email address.": "सही ईमेल पता दर्ज करें।",
+  "Enter your current password.": "वर्तमान पासवर्ड दर्ज करें।",
+  "The new passwords do not match.": "नए पासवर्ड मेल नहीं खाते।",
+  "Choose a password different from your current password.": "वर्तमान पासवर्ड से अलग पासवर्ड चुनें।",
+  "Enter a research question.": "शोध का सवाल दर्ज करें।",
+  "Loading sources…": "स्रोत लोड हो रहे हैं…",
+  "Reload research desk": "शोध डेस्क फिर लोड करें",
+  "Your question is queued. It will run as soon as the research desk is ready.": "आपका सवाल कतार में है। शोध डेस्क तैयार होते ही खोज शुरू होगी।",
+  "The research desk could not start. Reload to reconnect.": "शोध डेस्क शुरू नहीं हुआ। फिर जुड़ने के लिए पेज दोबारा लोड करें।",
+  "We couldn’t reconnect to your account. Your saved sign-in has been kept. Please try again.": "आपके खाते से दोबारा संपर्क नहीं हुआ। सहेजा गया साइन इन सुरक्षित है। फिर प्रयास करें।",
+  "Submitting…": "भेज रहे हैं…",
+  "Your message could not be submitted. Please try again.": "संदेश भेजा नहीं जा सका। फिर प्रयास करें।",
+  "Attach a document, report image or tabular dataset": "दस्तावेज़, रिपोर्ट की तस्वीर या सारणीबद्ध डेटासेट संलग्न करें",
+  "Attach a document for Buddy": "Buddy के लिए दस्तावेज़ जोड़ें",
+  "Attached documents": "संलग्न दस्तावेज़",
+  "Review document": "दस्तावेज़ की समीक्षा करें",
+  "Close document review": "दस्तावेज़ की समीक्षा बंद करें",
+  "Buddy will cite passages from these files.": "Buddy इन फ़ाइलों के अंशों का संदर्भ देगा।",
+  "Review before attaching": "संलग्न करने से पहले जाँचें",
+  "Review attached document": "संलग्न दस्तावेज़ की समीक्षा करें",
+  "Document page or section": "दस्तावेज़ का पृष्ठ या अनुभाग",
+  "Written report text to review": "समीक्षा के लिए लिखित रिपोर्ट",
+  "Extracted text — check accuracy and remove identifying information": "निकाला गया पाठ जाँचें और पहचान बताने वाली जानकारी हटाएँ",
+  "Attach document": "दस्तावेज़ संलग्न करें",
+  "Save reviewed text": "जाँचा हुआ पाठ सहेजें",
+  "Add the written findings or report text before attaching.": "संलग्न करने से पहले लिखित निष्कर्ष या रिपोर्ट का पाठ जोड़ें।",
+  "Local preview of the selected image": "चुनी हुई तस्वीर का स्थानीय पूर्वावलोकन",
+  "Image too large": "तस्वीर बहुत बड़ी है",
+  "Current email:": "वर्तमान ईमेल:",
+  "No verified second factor is registered with the app’s sign-in provider. Google account protections are managed separately.": "साइन इन प्रदाता के पास सत्यापित दूसरा प्रमाणीकरण साधन पंजीकृत नहीं है। Google खाते की सुरक्षा अलग से प्रबंधित होती है।",
+  "You are signed in in this browser.": "आप इस ब्राउज़र में साइन इन हैं।",
+  "Your sign-in provider reports a verified second factor.": "आपके साइन इन प्रदाता ने दूसरे प्रमाणीकरण साधन की पुष्टि की है।",
+  "Open Buddy. Hold for voice input.": "Buddy खोलें। बोलकर लिखने के लिए दबाए रखें।",
+  "Open Buddy to ask a question or attach a document": "सवाल पूछने या दस्तावेज़ जोड़ने के लिए Buddy खोलें",
+  "Explore this answer": "इस उत्तर को समझें",
+  "Ask Buddy": "Buddy से पूछें",
+  "Explain in simple terms": "सरल शब्दों में समझाएँ",
+  "Questions for my doctor": "मेरे डॉक्टर से पूछने के सवाल",
+  "View sources": "स्रोत देखें",
+  "Research and document review": "शोध और दस्तावेज़ समीक्षा",
+  "Full window": "पूरी विंडो",
+  "Close Buddy": "Buddy बंद करें",
+  "Restore panel": "पैनल पहले जैसा करें",
+  "A little clarity, one question at a time.": "हर सवाल से बढ़ती समझ।",
+  "Ask a follow-up about your topic, or explore one area at a time. I’ll use the sources from your research.": "अपने विषय पर अगला सवाल पूछें या एक बार में एक पहलू समझें। मैं आपके शोध के स्रोतों का उपयोग करूँगा।",
+  "Ask about the answer, compare its sources or attach a document for review.": "उत्तर के बारे में पूछें, स्रोतों की तुलना करें या समीक्षा के लिए दस्तावेज़ जोड़ें।",
+  "Ask a follow-up question": "अगला सवाल पूछें",
+  "Drag to resize or use the arrow keys. Press Enter to reset the size.": "आकार बदलने के लिए खींचें या तीर कुंजियाँ दबाएँ। मूल आकार के लिए Enter दबाएँ।",
+  "Resize Buddy panel": "Buddy पैनल का आकार बदलें",
+  "to send your message.": "करके अपना संदेश भेजें।",
+  "to submit feedback.": "करके प्रतिक्रिया दें।",
+  "Please enter a message.": "संदेश लिखें।"
+};
+const suggestions={
+  "Breast Cancer": "स्तन कैंसर",
+  "Prostate Cancer": "प्रोस्टेट कैंसर",
+  "Stroke": "स्ट्रोक",
+  "Skin Cancer": "त्वचा कैंसर",
+  "Alzheimer's Disease": "अल्ज़ाइमर रोग",
+  "Colorectal Cancer": "कोलोरेक्टल कैंसर",
+  "Lung Cancer": "फेफड़ों का कैंसर",
+  "High Blood Cholesterol": "रक्त में उच्च कोलेस्ट्रॉल",
+  "Heart Attack": "दिल का दौरा",
+  "Heart Failure": "हृदय विफलता",
+  "High Blood Pressure": "उच्च रक्तचाप",
+  "Parkinson's Disease": "पार्किंसन रोग",
+  "Leukemia": "ल्यूकेमिया",
+  "Osteoporosis": "ऑस्टियोपोरोसिस",
+  "Shingles": "दाद (शिंगल्स)",
+  "Diabetes": "मधुमेह",
+  "Age-related Macular Degeneration": "उम्र से संबंधित मैक्युलर डिजनरेशन",
+  "Hemochromatosis": "हीमोक्रोमैटोसिस",
+  "Diabetic Retinopathy": "डायबिटिक रेटिनोपैथी",
+  "Psoriasis": "सोरायसिस",
+  "What are the main symptoms and early warning signs of type 2 diabetes?": "टाइप 2 मधुमेह के मुख्य लक्षण और शुरुआती चेतावनी संकेत क्या हैं?",
+  "Can you explain this lab report result in simple terms?": "क्या आप इस लैब रिपोर्ट का परिणाम सरल भाषा में समझा सकते हैं?",
+  "What does this medical scan or image show?": "इस मेडिकल स्कैन या चित्र में क्या दिखता है?",
+  "How is high blood pressure usually managed day to day?": "रोज़मर्रा में उच्च रक्तचाप का प्रबंधन आम तौर पर कैसे किया जाता है?",
+  "What is the difference between viral and bacterial sinus infections?": "वायरल और बैक्टीरियल साइनस संक्रमण में क्या अंतर है?",
+  "What are common side effects and general precautions for ibuprofen?": "इबुप्रोफ़ेन के सामान्य दुष्प्रभाव और सावधानियाँ क्या हैं?",
+  "Can you diagnose what is causing my chest pain right now?": "क्या आप अभी मेरे सीने में दर्द के कारण का निदान कर सकते हैं?",
+  "How do vaccines build immunity, and why do booster schedules exist?": "टीके प्रतिरक्षा कैसे बनाते हैं और बूस्टर की समयसारणी क्यों होती है?",
+  "What preventive health screenings are generally discussed for adults in their 30s and 40s?": "30 से 49 वर्ष के वयस्कों के लिए आम तौर पर किन निवारक स्वास्थ्य जाँचों पर चर्चा होती है?",
+  "How can I prepare a clear list of questions before my upcoming doctor’s appointment?": "डॉक्टर से अगली मुलाकात के लिए सवालों की स्पष्ट सूची कैसे बनाऊँ?"
+};
+const key='hb-interface-language';
+const picker=document.getElementById('settingsLanguage');
+const attributes=['placeholder','title','aria-label','alt','aria-description'];
+const originals=new WeakMap();
+const skip='script,style,noscript,svg,code,pre,blockquote,[translate="no"],[contenteditable],#settingsLanguage,.chat-open,#savedItems .row a,#historyItems .row a,.buddy-user-message,.answer-text,.source-passage,.excerpt,.document-citation,.diagnosis-lead,.care-next-step,.coverage-gap,.query-interpretation,.clinical-coverage-note,.attachment-chip,a[href^="http"]:not(.library-grid a),a[href^="/?chat="]';
 let language='en';
-try{if(localStorage.getItem(key)==='hi')language='hi'}catch{}
-const answers=new WeakMap();
-const cache=new Map();
-let revision=0;
-globalThis.document?.addEventListener('healthbrowse-session-cleared',()=>{cache.clear();revision++});
-
-export function languagePicker(){
-  const label=document.createElement('label');
-  label.className='hb-language';
-  const select=document.createElement('select');
-  select.add(new Option('English','en'));
-  select.add(new Option('हिन्दी (Hindi)','hi'));
-  select.value=language;
-  select.onchange=()=>{
-    language=select.value;
-    revision++;
-    try{localStorage.setItem(key,language)}catch{}
-    for(const picker of document.querySelectorAll('.hb-language select'))picker.value=language;
-    for(const root of document.querySelectorAll('[data-localize-answer]'))void refresh(root);
-  };
-  label.append('Answer language',select);
-  return label;
+function read(){
+  try{return localStorage.getItem(key)==='hi'?'hi':'en'}catch{return language}
 }
-
-// Bind only rendered prose. Keep source links, English evidence, and chat state intact.
-export function localizeAnswer(root,privateMode=false){
-  const nodes=root.querySelectorAll('.answer-text,.diagnosis-lead,.care-next-step,.coverage-gap,.treatment-notice,.query-interpretation,.symptom-follow-up li,.clinical-coverage-note');
-  if(!nodes.length)return;
-  const notice=document.createElement('small');
-  notice.className='hb-translation';
-  notice.lang='hi';
-  notice.setAttribute('role','status');
-  root.dataset.localizeAnswer='';
-  answers.set(root,{nodes,privateMode,notice,parts:[]});
-  queueMicrotask(()=>{if(root.isConnected)void refresh(root)});
+function label(value){
+  if(language!=='hi'||!value)return value;
+  const text=value.trim().replace(/\s+/g,' ');
+  let result=Object.hasOwn(hindi,text)?hindi[text]:null;
+  if(!result&&text.startsWith('Current email: '))result='वर्तमान ईमेल: '+text.slice(15);
+  if(!result&&text.startsWith('Account last sign-in: '))result='अंतिम साइन इन: '+text.slice(22);
+  if(!result&&text.startsWith('Email requested for '))result='ईमेल का अनुरोध किया गया — '+text.slice(20);
+  if(!result){
+    const parts=text.match(/^(\d+ · )?(.+?)( · HealthBrowse AI)?$/);
+    if(parts&&Object.hasOwn(hindi,parts[2]))result=(parts[1]||'')+hindi[parts[2]]+(parts[3]||'');
+  }
+  return result?value.replace(value.trim(),()=>result):value;
 }
-
-async function refresh(root){
-  const state=answers.get(root);
-  if(!state)return;
-  const {notice,parts,nodes,privateMode}=state;
-  if(language==='en'){
-    notice.remove();
-    for(const part of parts)part.hindi.replaceWith(...part.original);
-    parts.length=0;
+window.hbLabel=label;
+// Retain originals per node so returning to English preserves typed data, listeners and focus.
+function update(node,attr,current){
+  if(current==null)return;
+  const record=originals.get(node);
+  const last=record?.get(attr);
+  const source=last?.rendered===current?last.source:current;
+  let rendered=label(source);
+  if(language==='hi'&&!attr&&node.parentElement?.closest('#focusTopics,.health-question-examples')&&Object.hasOwn(suggestions,source)){
+    rendered=suggestions[source];
+  }
+  if(rendered===current)return;
+  if(language==='hi'){
+    if(!record)originals.set(node,new Map());
+    originals.get(node).set(attr,{source,rendered});
+  }else record?.delete(attr);
+  if(attr)node.setAttribute(attr,rendered);
+  else{
+    const parent=node.parentElement;
+    // A select without explicit option values must keep its original submitted value.
+    if(parent?.tagName==='OPTION'&&!parent.hasAttribute('value'))parent.value=parent.value;
+    node.data=rendered;
+  }
+}
+function visit(node){
+  if(node.nodeType===3){
+    if(node.parentElement?.tagName!=='TEXTAREA'&&node.data.trim()&&!node.parentElement?.closest(skip))update(node,'',node.data);
     return;
   }
-  root.prepend(notice);
-  if(privateMode||root.querySelector('.document-citation')){
-    notice.textContent='निजी बातचीत और दस्तावेज़ों के लिए उत्तर अंग्रेज़ी में उपलब्ध है।';
-    return;
-  }
-  const id=revision;
-  const current=()=>root.isConnected&&id===revision;
-  notice.textContent='हिन्दी अनुवाद तैयार हो रहा है…';
-  const rows=Array.from(nodes,node=>{
-    const original=Array.from(node.childNodes).filter(n=>n.nodeType===3||n.nodeName==='MARK');
-    return {original,text:original.map(n=>n.textContent).join('').trim()};
-  }).filter(row=>row.text);
-  let failed=false;
-  for(let i=0;i<rows.length;i+=4){
-    const batch=rows.slice(i,i+4);
-    const texts=[...new Set(batch.map(row=>row.text).filter(t=>!cache.has(t)&&t.length<=1200))];
-    if(texts.length){
-      try{
-        const {translations}=await accountRequest('/api/me/translate',{method:'POST',body:{texts},signal:AbortSignal.timeout(15000)});
-        if(!current())return;
-        texts.forEach((text,j)=>{
-          if(!translations?.[j])return;
-          if(cache.size>=100)cache.delete(cache.keys().next().value);
-          cache.set(text,translations[j]);
-        });
-      }catch{if(!current())return}
-    }
-    for(const {text,original} of batch){
-      if(!cache.has(text)){failed=true;continue}
-      const hindi=document.createElement('span');
-      hindi.lang='hi';
-      hindi.className='hb-hindi';
-      hindi.textContent=cache.get(text);
-      original[0].before(hindi);
-      for(const child of original)child.remove();
-      parts.push({hindi,original});
-    }
-  }
-  notice.textContent=(failed?'कुछ अंशों का अनुवाद उपलब्ध नहीं है। ':'')+
-    'मशीनी अनुवाद में त्रुटियाँ हो सकती हैं। मूल उत्तर देखने के लिए English चुनें।';
+  if(node.nodeType!==1||node.matches(skip))return;
+  for(const attr of attributes)if(node.hasAttribute(attr))update(node,attr,node.getAttribute(attr));
+  for(const child of node.childNodes)visit(child);
 }
+const observer=new MutationObserver(records=>{
+  for(const r of records){
+    if(!r.target.isConnected||r.target.parentElement?.closest(skip))continue;
+    if(r.type==='attributes')update(r.target,r.attributeName,r.target.getAttribute(r.attributeName));
+    else if(r.type==='characterData')visit(r.target);
+    else for(const child of r.addedNodes)if(child.isConnected)visit(child);
+  }
+});
+function apply(next){
+  if(picker)picker.value=next;
+  if(language===next)return;
+  language=next;
+  observer.disconnect();
+  document.documentElement.lang=language;
+  visit(document.documentElement);
+  if(language==='hi')observer.observe(document.documentElement,{
+    subtree:true,childList:true,characterData:true,attributeFilter:attributes
+  });
+  window.dispatchEvent(new Event('healthbrowse-language-change'));
+}
+picker?.addEventListener('change',()=>{
+  const next=picker.value==='hi'?'hi':'en';
+  try{localStorage.setItem(key,next)}catch{}
+  apply(next);
+});
+window.addEventListener('storage',event=>{if(event.key===key||event.key===null)apply(read())});
+window.addEventListener('pageshow',()=>apply(read()));
+apply(read());
+})();

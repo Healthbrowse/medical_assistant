@@ -133,6 +133,7 @@ async function loadAccount(){
   }));
   if(generation===userGeneration){settingsUI.security();renderAccountDates();}
 }
+window.addEventListener('healthbrowse-language-change',renderAccountDates);
 function renderAccountDates(){for(const el of document.querySelectorAll('[data-account-time]'))el.textContent=settingsUI.formatTime(el.dataset.accountTime)}
 function renderSaved(items){
   const root=$('savedItems');root.replaceChildren();
@@ -236,7 +237,7 @@ $('settingsForm').onsubmit=async e=>{
   finally{if(generation===userGeneration)submit.disabled=false}
 };
 $('clearHistory').onclick=async()=>{
-  if(!confirm('Clear all saved research history for this account?'))return;
+  if(!confirm((window.hbLabel ?? String)('Clear all saved research history for this account?')))return;
   $('clearHistory').disabled=true;
   try{await accountRequest('/api/me/history',{method:'DELETE'});renderHistory([]);status('historyStatus','History cleared.')}
   catch(error){$('clearHistory').disabled=false;status('historyStatus',failure(error,'Could not clear history.'))}
@@ -374,7 +375,7 @@ function renderChats(items){
   const save=text('button','Save name'),cancel=text('button','Cancel');save.type='submit';cancel.type='button';form.append(label,input,save,cancel);
   rename.onclick=()=>{form.hidden=false;input.focus()};cancel.onclick=()=>{form.hidden=true};
   form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{const data=await accountRequest('/api/me/chats/'+chat.id,{method:'PATCH',body:{title:input.value.trim()}});open.textContent=data.chat.title;form.hidden=true;status('chatsStatus','Chat renamed.')}catch(error){status('chatsStatus',error.message)}finally{save.disabled=false}};
-  remove.onclick=async()=>{if(!confirm('Delete this chat and all its messages? This cannot be undone.'))return;remove.disabled=true;try{await accountRequest('/api/me/chats/'+chat.id,{method:'DELETE'});row.remove();if(!root.children.length)root.append(text('p','No saved chats yet.'));status('chatsStatus','Chat deleted.')}catch(error){remove.disabled=false;status('chatsStatus',error.message)}};
+  remove.onclick=async()=>{if(!confirm((window.hbLabel ?? String)('Delete this chat and all its messages? This cannot be undone.')))return;remove.disabled=true;try{await accountRequest('/api/me/chats/'+chat.id,{method:'DELETE'});row.remove();if(!root.children.length)root.append(text('p','No saved chats yet.'));status('chatsStatus','Chat deleted.')}catch(error){remove.disabled=false;status('chatsStatus',error.message)}};
   actions.append(rename,remove);row.append(open,detail,actions,form);root.append(row);
  }
  if(!items.length)root.append(text('p','No saved chats yet. Start a research chat on the desk.'));

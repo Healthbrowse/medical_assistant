@@ -1,4 +1,3 @@
-import {languagePicker,localizeAnswer} from './language.js';
 import {pilot,toolsFor,intercept,track} from './pilot-ui.js';
 import {imagingPanel} from './imaging-buddy.js';
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
@@ -72,7 +71,7 @@ function textRecords(name=topic,record){
 let activeResearchReady=false;
 let responseMode='medical',generalResult=null,displayedEvidence=null;
 let synthesis=null,synthesisController=null,aiRequested=false;
-$('responseLanguage').append(languagePicker());
+
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
 const researchOption=publicConfig?.researchOption;
@@ -250,7 +249,7 @@ function renderGeneral(){
   const sources=data?.articles||[];
   const direct=data?{text:data.answer,blocks:(data.blocks||[]).map(block=>({text:block.text,references:sources.filter(ref=>block.sourceIds?.includes(ref.id))})),citations:sources}:null;
   const body=el('section',undefined,'overview-note search-answer');
-  if(direct){renderAnswer(body,direct);localizeAnswer(body,pilot())}else body.append(el('p','Looking up supporting sources…','meta'));
+  if(direct){renderAnswer(body,direct)}else body.append(el('p','Looking up supporting sources…','meta'));
   card.append(body);
   displayedEvidence=direct?answerHandoff(direct,answerReferences(direct)):null;
   if(data?.status==='answered'){
@@ -353,7 +352,7 @@ function render(){
     if(clinicalReport&&state?.status!=='loading')renderClinicalFeedback(overview,state?.answer||direct);
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
     renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
-    if(state?.status!=='loading')localizeAnswer(overview,context.private);
+
     if(state?.code==='provider_model_mismatch'&&browserPicker.options.length>1)
       overview.append(button('Choose another model',openBrowserModels));
     if(queryNotice)overview.append(el('small',role===1?'Clinical reference; interpret evidence against the patient context and local protocols.'+(queryNotice.includes('not saved')?' This personal question is not saved to chat history.':''):queryNotice,'query-interpretation'));
