@@ -116,7 +116,17 @@ export function studyIntent({question='',mode,topic='',history=[],attachments,do
 export function vagueClinical(q){
  return /^(?:(?:can|could|would) you |please )?(?:help (?:me )?(?:with )?|review |check |interpret |explain |discuss |compare )?(?:(?:my|this|these|the|a) )?(?:clinical case|patient case|case|scan|scans|lab results|clinical findings|patient report|medical report|radiology report|mri report|ct report|oncology case|ward round|clinical workflow)(?: please)?$/.test(norm(q));
 }
+const reportGroups=[
+ ['lab',/\b(?:lab\w*|cbc|analyte|reference ranges?|blood tests?)\b/],
+ ['imagingReport',/\b(?:radiology|imaging|mri|ct|x ray|ultrasound|lesion|nodule)\b/],
+ ['pathology',/\b(?:pathology|biopsy|histology|biomarkers?)\b/],
+ ['trace',/\b(?:ecg|ekg|eeg|rhythm|waveform)\b/]
+];
 const prompts={
+ lab:['Which tests or analytes should I extract?','Which collection dates or baseline results should I compare?','Should I list the reported units and reference ranges, flag missing values or summarize trends?'],
+ imagingReport:['Which body site or finding should I focus on?','Which current and prior examinations should I compare?','Should I extract measurements, separate findings from the impression or quote recommended follow-up?'],
+ pathology:['Which specimen or site should I review?','Which markers, grades or scores matter for your question?','Should I compare specimens or separate confirmed findings from pending tests?'],
+ trace:['Which written tracing report and time point should I use?','Which reported measurements or findings should I extract?','Should I compare reports, quote the interpretation or list recording limitations?'],
  intake:['Which clinical problem or finding are you looking into?','What is the setting, and which facts or time points are already confirmed?','Do you need a workflow, a literature review or help interpreting a result?'],
  report:['Which section or finding in the written report should I check?','Should I compare reports, extract documented findings or explain a term?','Which dates, units or uncertainties should I preserve in the summary?'],
  prognosis:['Is this for patient counselling, a cohort estimate or model appraisal?','Which cancer type, stage and treatment setting are confirmed?','Which outcome and time horizon matter, and what remains unknown?'],
@@ -141,11 +151,11 @@ export function probePlan(input){
  if(!attached&&input.attachments?.length)return null;
  if(!attached&&!intent&&!vagueClinical(q))return null;
  const label=intent?.label;
- const group=attached?'report':!intent?'intake':['agreement','processing'].includes(label)?'imaging':Object.hasOwn(prompts,label)?label:'study';
+ const group=attached?(reportGroups.find(([,re])=>re.test(norm(q)))?.[0]||'report'):!intent?'intake':['agreement','processing'].includes(label)?'imaging':Object.hasOwn(prompts,label)?label:'study';
  const hi=intent?.hindi||/[\u0900-\u097f]/.test(q);
  return {title:hi?'सवाल को स्पष्ट करें':'Focus the evidence search',
   text:hi?'एक संदेश में उपलब्ध जानकारी दें। नाम और पहचान साझा न करें।':'Answer in one message. Leave unknown details blank and omit identifying information.',
-  questions:[...(hi?hindi[group]||hindi.study:prompts[group])],
+  questions:[...(hi?hindi[group]||(attached?hindi.report:hindi.study):prompts[group])],
   choices:[{label:hi?'उपलब्ध जानकारी से आगे बढ़ें':'Use available information',query:'Proceed directly with explicit assumptions.'}],
   editLabel:hi?'जानकारी दें':'Answer these questions'};
 }

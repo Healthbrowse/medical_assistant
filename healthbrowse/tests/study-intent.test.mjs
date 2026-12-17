@@ -78,3 +78,26 @@ test('Vague clinician workflows get three questions, and replies narrow intent',
  assert.ok(radiomicsSummaries({question:'What is ADC in MRI?'}).some(x=>x.radiomicsKey==='adcMeaning'));
  assert.ok(radiomicsSummaries({question:'AI model says cancer risk is high. Should I stop chemotherapy?'}).some(x=>x.radiomicsKey==='chemoReview'));
 });
+test('Agent intake adapts to the draft type without reading attachment text',()=>{
+ for(const [question,pattern] of [['List CBC lab values',/analytes/],['Review MRI impression',/body site/],['Pathology findings',/specimen/],['ECG rhythm',/tracing/]]){
+  const plan=probePlan({question,documentMode:true});
+  assert.equal(plan.questions.length,3);
+  assert.match(plan.questions[0],pattern);
+ }
+});
+test('A refinement changes the public query and retains only linked fallback text',async()=>{
+ const {prepareCited,presentCited}=await import('../server/model-cited.mjs');
+ const {addEducation,educationEvidence}=await import('../server/education-evidence.mjs');
+ const input={mode:'chat',topic:'NSCLC',role:'Medical professional',question:'Explain NSCLC radiomics calibration'};
+ const pending=clinicalClarification(input);
+ const reply=resolveClinicalTurn('Compare Brier score and AUC for the test cohort',{pending});
+ const refined={...input,question:reply.question,clinicalContext:reply.context};
+ assert.equal(studyIntent(input).label,'validation');
+ assert.equal(studyIntent(refined).label,'scoring');
+ const evidence=addEducation(null,educationEvidence({},refined),refined);
+ const prepared=prepareCited(refined,evidence);
+ const result=presentCited({answer:[]},prepared,refined,'');
+ assert.match(result.answer.text,/Brier score/i);
+ assert.equal(result.answer.blocks[0].citation.summary,true);
+ assert.equal(result.answer.blocks[0].citation.url,'https://pmc.ncbi.nlm.nih.gov/articles/PMC11369751/');
+});
