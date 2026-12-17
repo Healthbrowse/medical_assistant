@@ -191,6 +191,32 @@ def topic_record(row):
                     break
             if section in links:
                 break
+    # The legacy links dictionary keeps one item per UI category. Retrieval
+    # needs all eligible source links, especially when Symptoms and Treatments
+    # and Therapies share the same UI section.
+    reference_links = []
+    reference_seen = set()
+    relevant_categories = {
+        "Start Here", "Diagnosis and Tests", "Symptoms",
+        "Treatments and Therapies", "Prevention and Risk Factors",
+        "Living With", "Related Issues",
+    }
+    for site in row.findall("site"):
+        link = site.get("url", "")
+        category = site.findtext("information-category", "")
+        if (category not in relevant_categories or not allowed_link(link)
+                or link in reference_seen):
+            continue
+        reference_seen.add(link)
+        reference_links.append({
+            "title": site.get("title", ""),
+            "url": link,
+            "publisher": site.findtext("organization", urlsplit(link).hostname),
+            "category": category,
+        })
+        if len(reference_links) >= 40:
+            break
+
     # MeSH descriptors index the publisher page; they are not ICD/SNOMED mappings.
     descriptors = [{"id": d.get("id"), "label": clean(d.text or "")}
                    for d in row.findall("mesh-heading/descriptor")
@@ -198,7 +224,8 @@ def topic_record(row):
     return {
         "title": row.get("title"), "url": url, "mesh": descriptors,
         "aliases": [clean(x.text) for x in row.findall("also-called") if x.text],
-        "sections": sections, "links": links, "knowledge": knowledge_blocks(summary.blocks),
+        "sections": sections, "links": links, "referenceLinks": reference_links,
+        "knowledge": knowledge_blocks(summary.blocks),
     }
 
 

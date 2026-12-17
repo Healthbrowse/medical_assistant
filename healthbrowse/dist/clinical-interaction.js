@@ -1,9 +1,9 @@
 // Workflow routing only. These patterns do not diagnose, assign triage scores,
 // establish source authority, or verify a clinician's credentials.
 const domainRules=[
- ['Cardiology / hemodynamics',/\b(?:cardia\w*|hemodynamic\w*|nstemi|stemi|coronary|stent|DAPT|P2Y12|JVP|Kussmaul|pericard\w*|tricuspid|BNP)\b/i],
+ ['Cardiology / hemodynamics',/\b(?:cardia\w*|hemodynamic\w*|atrial fibrillation|chest pain|nstemi|stemi|coronary|stent|DAPT|P2Y12|JVP|Kussmaul|pericard\w*|tricuspid|BNP)\b/i],
  ['Hepatology / gastroenterology',/\b(?:cirrhosis|Child[- ]Pugh|ascites|portal|PVT|varic\w*|hepat\w*|gastro\w*)\b/i],
- ['Nephrology / electrolytes',/\b(?:renal|kidney|nephro\w*|RPGN|hyponatr\w*|sodium|potassium|electrolyte\w*|anion gap|osmolar gap|acid[- ]base|delta[- ]delta)\b/i],
+ ['Nephrology / electrolytes',/\b(?:renal|ckd|kidney|nephro\w*|RPGN|hyponatr\w*|sodium|potassium|electrolyte\w*|anion gap|osmolar gap|acid[- ]base|delta[- ]delta)\b/i],
  ['Neurology / neurovascular',/\b(?:neuro\w*|mononeuritis|medullary|nucleus ambiguus|stroke|weakness|onconeural|paraneoplastic)\b/i],
  ['Rheumatology / immunology',/\b(?:rheumat\w*|vascul\w*|purpura|low C4|AOSD|Still.?s|Yamaguchi|autoimmun\w*)\b/i],
  ['Infectious disease / hematology',/\b(?:FUO|fever of unknown origin|prolonged fever|ferritin|HScore|sHLH|HLH|infect\w*|sepsis)\b/i],
@@ -57,17 +57,30 @@ export function clinicalClarification(input){
  const q=input.question||'',context=inferClinicalContext(q,input.clinicalContext||{});
  if(context.clarified||bypassClinicalClarification(q)||!complexClinicalQuestion(q))return null;
  const domains=clinicalDomains(q),questions=[];
- if(!context.perspective||!context.setting){
+ // Prioritize missing decision variables over presentation preferences.
+ if(/\b(shock|hypotension|syncope|acute bleeding|chest pain)\b/i.test(q)&&!/\b(stable|unstable|bp|map|blood pressure)\b/i.test(q))
+  questions.push('Is the patient hemodynamically stable, and what are the current vital signs?');
+ if(/\b(ckd|renal impairment|kidney disease|renal dosing)\b/i.test(q)&&!/(?:egfr|crcl)\s*(?:is|of|[:=])?\s*\d/i.test(q))
+  questions.push('What is the current eGFR or creatinine clearance, and is kidney function changing?');
+ if(/\b(anticoagulation|anticoagulants?|antithrombotic)\b/i.test(q)&&!/\b(warfarin|apixaban|rivaroxaban|edoxaban|dabigatran|heparin)\b/i.test(q))
+  questions.push('Which anticoagulant, if any, is being used, and when was the last dose?');
+ if(/\b(?:pregnancy|pregnant|gestation)\b/i.test(q)&&!/(?:trimester|\d+\s*weeks|not pregnant)/i.test(q))
+  questions.push('Is pregnancy confirmed, and if so, what is the gestational age?');
+ const targeted=questions.length>0;
+ if(!targeted&&(!context.perspective||!context.setting)){
   const role=!context.perspective?'Are you approaching this as a general internist / medicine resident or from a specific subspecialty':'';
   const setting=!context.setting?'is this outpatient, ward, emergency/ICU, or academic work':'';
   questions.push(role&&setting?role+', and '+setting+'?':role?role+'?':'What is the setting: outpatient, ward, emergency/ICU, or academic work?');
  }
- if(domains.includes('Cardiology / hemodynamics')&&domains.includes('Hepatology / gastroenterology'))questions.push('Is there active or recent bleeding, and which antiplatelet or anticoagulant medicines are already being used?');
- else if(/anion gap|osmolar gap|acid[- ]base|delta[- ]delta/i.test(q))questions.push('Which measured values, units, laboratory reference intervals and sampling times are available for the calculation?');
- else if(/deprescrib|taper|polypharmacy|falls/i.test(q))questions.push('What are the current medication doses and duration of use, and which adverse effect is the immediate concern?');
- else if(domains.includes('Neurology / neurovascular'))questions.push('What is the onset and time course, and which examination or imaging findings have been documented?');
- else questions.push('Which decision-changing findings or test results are confirmed, and which are still suspected or unavailable?');
- if(!context.depth||!context.goal)questions.push('Would you like a rapid decision summary or a full workup discussion, and which decision should it prioritize?');
+ if(questions.length<2){
+  if(targeted)questions.push('Which findings or test results are confirmed, and what remains uncertain?');
+  else if(domains.includes('Cardiology / hemodynamics')&&domains.includes('Hepatology / gastroenterology'))questions.push('Is there active or recent bleeding, and which antiplatelet or anticoagulant medicines are already being used?');
+  else if(/anion gap|osmolar gap|acid[- ]base|delta[- ]delta/i.test(q))questions.push('Which measured values, units, laboratory reference intervals and sampling times are available for the calculation?');
+  else if(/deprescrib|taper|polypharmacy|falls/i.test(q))questions.push('What are the current medication doses and duration of use, and which adverse effect is the immediate concern?');
+  else if(domains.includes('Neurology / neurovascular'))questions.push('What is the onset and time course, and which examination or imaging findings have been documented?');
+  else questions.push('Which decision-changing findings or test results are confirmed, and which are still suspected or unavailable?');
+ }
+ if(!targeted&&(!context.depth||!context.goal))questions.push('Would you like a rapid decision summary or a full workup discussion, and which decision should it prioritize?');
  // Once all workflow fields are known, do not force a clinical-data questionnaire
  // for every follow-up. Missing patient variables are then explicit evidence gaps.
  if(context.perspective&&context.setting&&context.goal&&context.depth)return null;

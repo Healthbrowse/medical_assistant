@@ -1,3 +1,4 @@
+import {setupClinicianValidation} from './clinician-validation.js';
 import {citationURL} from './mobile-model.js';
 import {normalizeReadingRole} from './reading-profiles.js';
 import {setupBuddyLayout,buddyIcon} from './buddy-layout.js';
@@ -9,7 +10,7 @@ const $=id=>document.getElementById(id);
 const n=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
 const b=(text,action,cls='')=>{const x=n('button',text,cls);x.type='button';x.onclick=action;return x};
 function safeLink(ref,label){const href=citationURL(ref.url);if(!href)return null;const a=n('a',label||ref.title||'Open source');a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a}
-export function setupMobileWorkspace({buddy,verify,buddyModels}){
+export function setupMobileWorkspace({buddy,verify,buddyModels,clinicianValidation=false}){
  let state={topic:'',role:'General reader',responses:[]},identity='';
  document.body.classList.add('mobile-ready');
  // Keep one search form in the main research panel at every viewport size.
@@ -45,6 +46,8 @@ export function setupMobileWorkspace({buddy,verify,buddyModels}){
  }
  // Mobile and desktop share chat data, with a dedicated responsive conversation layout.
  const {composer,voiceTools,consent,safety,greeting,more,showChat,setModelRole}=setupBuddyLayout(buddyModels);
+
+ const validation=setupClinicianValidation(more,{enabled:clinicianValidation,approved:(buddyModels?.clinicianAccess||buddyModels?.researchOption)?.access==='verified',modelNames:buddyModels});
  let voiceApproved=false;
  const dictation=createDictation({Recognition:window.SpeechRecognition||window.webkitSpeechRecognition,onText:text=>{const input=$('question');input.value=(input.value?input.value+' ':'')+text;input.value=input.value.slice(0,input.maxLength);input.dispatchEvent(new Event('input',{bubbles:true}));},onStatus:text=>voiceStatus.textContent=text,onState:listening=>{voiceButton.setAttribute('aria-pressed',String(listening));voiceButton.title=listening?'Stop dictation':'Dictate a question';voiceButton.setAttribute('aria-label',voiceButton.title)}});
  function startVoice(){consent.hidden=true;voiceApproved=true;dictation.start()}
@@ -63,7 +66,7 @@ export function setupMobileWorkspace({buddy,verify,buddyModels}){
  document.addEventListener('healthbrowse-safety-alert',()=>{feedback.textContent='Safety guidance is available in your response.';feedback.hidden=false;document.body.classList.add('safety-feedback');clearTimeout(warningTimer);warningTimer=setTimeout(()=>{feedback.hidden=true;document.body.classList.remove('safety-feedback')},3500);if(!matchMedia('(prefers-reduced-motion:reduce)').matches){try{navigator.vibrate?.(40)}catch{}}});
  function viewport(){const v=window.visualViewport;if(v&&v.scale!==1)return;document.documentElement.style.setProperty('--mobile-vh',(v?.height||window.innerHeight)+'px');document.documentElement.style.setProperty('--visual-top',(v?.offsetTop||0)+'px');document.body.classList.toggle('keyboard-open',!!v&&window.innerHeight-v.height>130&&/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||''))}
  window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);window.addEventListener('resize',viewport);document.addEventListener('focusin',viewport);document.addEventListener('focusout',()=>setTimeout(viewport,100));viewport();
- return {setModelRole,update(next){
+ return {setModelRole(role){setModelRole(role);validation.setRole(normalizeReadingRole(role))},update(next){
   state={...next,role:normalizeReadingRole(next.role)};document.body.dataset.reader=state.role==='Medical professional'?'clinical':'general';
   const general=state.responseMode==='general';
   const key=[state.topic,state.role,state.responseMode].join('|');if(key!==identity){identity=key;dictation.stop();reader.stop();if(source.dialog.open)source.dialog.close();}

@@ -1,20 +1,21 @@
 import {startNotifications,detachAlerts,passwordChangedAlert} from './account-notifications.js';
 import {loadClinicianPanel} from './clinician-access-panel.js';
-import {authStorageKey} from './session-storage.js';
+import {createAccountNavigation} from './account-navigation.js';
+import {createAccountRestorer} from './account-startup.js';
+import {waitForAuth} from './auth-startup-wait.js';
 import {setupAccountSettings} from './settings-ui.js';
-import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,completeAuthCallback,authErrorMessage,requestEmailChange} from './account-flows.js';
+import {startEmailChallenge,confirmEmailChallenge,passwordLogin,updateRecoveredPassword,authErrorMessage,requestEmailChange} from './account-flows.js';
 import {accountRequest,getAuthClient,clearResearchSession,publicConfig} from './account-client.js';
 import {readingModes,researchUrl,suggestedPassword,normalizeReadingRole,readingLabel} from './account-utils.js';
 
+const clinicianAccessEnabled=()=>Boolean(publicConfig?.clinicianResearchModel||publicConfig?.buddyModels?.clinicianLlama?.professional);
 const $=id=>document.getElementById(id);
 const text=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
 const status=(id,value)=>{$(id).textContent=value};
 const show=(id,visible)=>{$(id).hidden=!visible};
 const failure=(error,fallback)=>error instanceof Error?error.message:fallback;
 const accountURL=new URL('/account.html',location.origin).href;
-const supportPages = new Set(['/feedback.html', '/contact.html']);
-const supportReturnKey = 'hb-support-return';
-let returnTo = null;
+let navigation,restoreSession;
 
 function forwardLegacySupportLink() {
   const page = {'#feedback': '/feedback.html', '#contact': '/contact.html'}[location.hash];
@@ -24,12 +25,16 @@ function forwardLegacySupportLink() {
 }
 
 function accountViewUrl(href) {
-  const url = new URL(href, location.origin);
-  if (returnTo) url.searchParams.set('returnTo', returnTo);
-  return url.pathname + url.search;
+  return navigation.view(href, location.hash);
+}
+function rememberAccountDestination(){
+  navigation.remember(location.hash);
+  for(const id of ['signupLink','loginLink','otpLink','forgotLink'])$(id).href=accountViewUrl($(id).href);
 }
 let client,session,mode='login',challenge=null,recovering=false,authBusy=false,userGeneration=0;
 let hasSettings=false,stopNotices=()=>{};
+let restoring=true,restorePending=false,authSubscribed=false,restoreRun=0;
+let deleteChatsContext=null,deleteChatsPending=false;
 const settingsUI=setupAccountSettings({getClient:()=>client,getSession:()=>session});
 
 const modes={
@@ -42,7 +47,7 @@ function updateForm(){
   const verifying=Boolean(challenge);
   const passwordNeeded=!verifying && (recovering||['signup','login'].includes(mode));
   const title=verifying?'Check your email':recovering?'Choose a new password':modes[mode][0];
-  if(document.body.classList.contains('auth-entry')){
+  if(!restoring&&document.body.classList.contains('auth-entry')){
     $('pageTitle').textContent=title;
     document.title=title+' · HealthBrowse AI';
     $('intro').textContent=verifying?'Follow the confirmation instructions in your newest email.':recovering?'Choose a password with at least 12 characters.':modes[mode][1];
@@ -60,10 +65,11 @@ function updateForm(){
   show('suggestionGroup',passwordNeeded&&(mode==='signup'||recovering));
   const chooseMethod=!verifying&&!recovering;
   show('cancelFlow',!chooseMethod);
-  show('socialOptions',chooseMethod&&['login','signup'].includes(mode));
+  show('socialOptions',!restoring&&chooseMethod&&['login','signup'].includes(mode));
   $('google').disabled=authBusy||!client;
   show('forgotLink',chooseMethod&&mode==='login');
-  show('authLinks',chooseMethod&&!authBusy);
+  show('authLinks',!restoring&&chooseMethod&&!authBusy);
+  show('authForm',!restoring&&Boolean(client));
   show('signupLink',mode==='login');show('otpLink',mode==='login');show('loginLink',mode!=='login');
 
 }
@@ -76,13 +82,21 @@ function checked(result){if(result?.error)throw result.error;return result?.data
 async function loadAccount(){
   const generation=++userGeneration;
   const active=Boolean(session)&&!recovering&&mode!=='forgot';
+  if(!active)rememberAccountDestination();
   if(recovering&&session?.user.email)$('email').value=session.user.email;
-  if(active && !['#workspace','#help','#saved','#settings','#history','#profile','#chats','#security','#notifications','#privacy','#clinician-review','#clinician-access'].includes(location.hash)){
-    sessionStorage.removeItem(supportReturnKey);
-    location.replace(returnTo || '/');
-    return;
+  if(active){
+    const section=navigation.section(location.hash);
+    if(!section){
+      const destination=navigation.returnTo||'/';
+      // Keep the brand screen visible until the next document paints.
+      // A successful restore must not expose an empty account-settings shell.
+      navigation.complete();showRestoration();location.replace(destination);return;
+    }
+    if(section!==location.hash)history.replaceState(null,'',navigation.view('/account.html',section));
+    navigation.complete();
   }
   document.body.classList.toggle('auth-entry',!active);
+  $('accountSignOut').disabled=!active;
   if(active){
     $('pageTitle').textContent='Account settings';document.title='Account settings · HealthBrowse AI';
     $('intro').textContent='Your profile, preferences and research. All in one place.';
@@ -94,7 +108,7 @@ async function loadAccount(){
   $('settingsForm').querySelector('button').disabled=true;
   $('privacyForm').querySelector('button').disabled=true;
   $('savedItems').replaceChildren();$('historyItems').replaceChildren();
-  loadClinicianPanel($('clinicianAccess'),active&&Boolean(publicConfig?.clinicianResearchModel),session?.user.id);
+  loadClinicianPanel($('clinicianAccess'),active&&clinicianAccessEnabled(),session?.user.id);
   stopNotices();stopNotices=startNotifications(active&&session.user.id);
   if(!active){
     if(recovering&&session&&publicConfig?.accountNotifications)void accountRequest('/api/me/notifications').catch(()=>{});
@@ -119,6 +133,7 @@ async function loadAccount(){
   }));
   if(generation===userGeneration){settingsUI.security();renderAccountDates();}
 }
+window.addEventListener('healthbrowse-language-change',renderAccountDates);
 function renderAccountDates(){for(const el of document.querySelectorAll('[data-account-time]'))el.textContent=settingsUI.formatTime(el.dataset.accountTime)}
 function renderSaved(items){
   const root=$('savedItems');root.replaceChildren();
@@ -180,7 +195,7 @@ $('authForm').onsubmit=async e=>{
       const messages={signup:'If signup can proceed, you will receive a confirmation email.',login:'If this account can sign in, check your email for a code or link.',recovery:'If this email belongs to an account, check it for password reset instructions.'};
       status('authStatus',messages[challenge.kind]);
     }
-    if(session&&!recovering)history.replaceState(null,'',location.pathname);
+    if(session&&!recovering)history.replaceState(null,'',accountViewUrl('/account.html'));
     await loadAccount();
   }catch(error){
     status('authStatus',authErrorMessage(error));
@@ -194,6 +209,7 @@ $('showPassword').onchange=()=>{$('password').type=$('showPassword').checked?'te
 $('generate').onclick=()=>{ $('password').value=suggestedPassword();$('showPassword').checked=true;$('password').type='text';status('authStatus','Suggested password generated. Save it in your password manager.'); };
 $('google').onclick=async()=>{
   if(!client||authBusy)return;
+  rememberAccountDestination();
   authBusy=true;updateForm();
   $('google').textContent='Opening Google…';status('authStatus','Continue on Google’s sign-in page.');
   try{checked(await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:accountURL}}))}
@@ -203,7 +219,7 @@ $('google').onclick=async()=>{
   }
 };
 const signOut=async()=>{
-  try{await detachAlerts(session?.user.id);checked(await client.auth.signOut({scope:'local'}));session=null;clearTabData();switchMode('login');await loadAccount()}
+  try{await detachAlerts(session?.user.id);checked(await client.auth.signOut({scope:'local'}));session=null;clearTabData();navigation.complete();switchMode('login');await loadAccount()}
   catch(error){status('settingsStatus',failure(error,'Sign-out failed. Try again.'))}
 };
 $('accountSignOut').onclick=signOut;
@@ -221,64 +237,131 @@ $('settingsForm').onsubmit=async e=>{
   finally{if(generation===userGeneration)submit.disabled=false}
 };
 $('clearHistory').onclick=async()=>{
-  if(!confirm('Clear all saved research history for this account?'))return;
+  if(!confirm((window.hbLabel ?? String)('Clear all saved research history for this account?')))return;
   $('clearHistory').disabled=true;
   try{await accountRequest('/api/me/history',{method:'DELETE'});renderHistory([]);status('historyStatus','History cleared.')}
   catch(error){$('clearHistory').disabled=false;status('historyStatus',failure(error,'Could not clear history.'))}
 };
 
-async function init(){
+function showRestoration(error){
+  restoring=true;
+  document.body.classList.remove('auth-entry');
+  document.body.classList.add('account-loading');
+  settingsUI.activate(false);show('authPanel',false);show('accountLoading',!error);
+  $('accountSignOut').disabled=true;
+  $('pageTitle').textContent='HealthBrowse AI';
+  document.title='HealthBrowse AI · Connecting';
+  $('intro').textContent='Securely connecting to your account.';
+  status('accountStartupStatus',error?authErrorMessage(error):'');
+  show('accountStartupNotice',Boolean(error));
+  show('authRetry',Boolean(error));$('authRetry').disabled=!error;
+  $('accountLoading').setAttribute('aria-busy',String(!error));
+  updateForm();
+}
+function finishRestoration(){
+  restoring=false;document.body.classList.remove('account-loading');
+  show('accountLoading',false);show('accountStartupNotice',false);show('authRetry',false);
+  $('accountLoading').setAttribute('aria-busy','false');
+}
+function clearAccountView(){
+  ++userGeneration;stopNotices();
+  settingsUI.activate(false);
+  loadClinicianPanel($('clinicianAccess'),false);
+  for(const id of ['accountChats','savedItems','historyItems'])$(id).replaceChildren();
+  status('chatsStatus','');
+  // A confirmation belongs to the account that opened it, including when the
+  // browser saves this document for Back/Forward navigation.
+  if($('deleteChatsDialog').open)$('deleteChatsDialog').close();
+  deleteChatsContext=null;
+  $('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;
+}
+function subscribeToAuth(){
+  if(authSubscribed)return;
+  authSubscribed=true;
+  client.auth.onAuthStateChange((event,newSession)=>{
+    if(authBusy||event==='INITIAL_SESSION')return;
+    if(event==='SIGNED_OUT'){
+      const owner=session?.user.id;
+      ++restoreRun;restorePending=false;finishRestoration();
+      clearAccountView();clearTabData();session=null;
+      setTimeout(()=>{void detachAlerts(owner);void loadAccount()},0);
+    }else if(newSession){
+      const changedOwner=newSession.user.id!==session?.user.id;
+      if(restoring&&!changedOwner&&event!=='PASSWORD_RECOVERY')return;
+      if(changedOwner){
+        clearAccountView();clearTabData();
+      }
+      if(restoring){++restoreRun;restorePending=false;finishRestoration()}
+      session=newSession;
+      if(event==='PASSWORD_RECOVERY'){recovering=true;sessionStorage.setItem('hb-account-recovery','1')}
+      if(changedOwner||event==='USER_UPDATED'||event==='PASSWORD_RECOVERY')setTimeout(()=>{if(!authBusy)void loadAccount()},0);
+    }
+  });
+}
+async function restoreAccount(){
+  if(restorePending)return;
+  const run=++restoreRun;
+  restorePending=true;
+  try{
+    clearAccountView();showRestoration();
+    // The deadline limits the visible wait, not the SDK operation. Retry waits
+    // on the same pending restore; a late success can still open the account.
+    const completion=restoreSession().then(restored=>{
+      if(run!==restoreRun)return;
+      if(session?.user.id&&session.user.id!==restored.session?.user.id)clearTabData();
+      client=restored.client;session=restored.session;recovering=restored.recovering;
+      if(restored.emailChanged&&!recovering)history.replaceState(null,'',navigation.view('/account.html','#profile'));
+      subscribeToAuth();finishRestoration();
+      status('authStatus',restored.callbackError?authErrorMessage(restored.callbackError):'');
+      // Profile/history requests have their own in-page status. They must not
+      // turn a successfully restored session back into a startup error.
+      void loadAccount().catch(error=>{if(run===restoreRun)status('settingsStatus',failure(error,'Account data unavailable.'))});
+    });
+    await waitForAuth(completion);
+  }catch(error){if(run===restoreRun)showRestoration(error)}
+  finally{if(run===restoreRun){restorePending=false;updateForm()}}
+}
+function init(){
   if (forwardLegacySupportLink()) return;
+  let tabStorage;
+  try{tabStorage=sessionStorage}
+  catch{
+    showRestoration(new Error('Browser storage is unavailable. Allow site storage, then try again.'));
+    $('authRetry').onclick=init;return;
+  }
   window.addEventListener('hashchange', forwardLegacySupportLink);
   window.addEventListener('hashchange',()=>{
+    if(!session)rememberAccountDestination();
     if(session&&['#clinician-review','#clinician-access'].includes(location.hash))
-      loadClinicianPanel($('clinicianAccess'),Boolean(publicConfig?.clinicianResearchModel),session.user.id);
+      loadClinicianPanel($('clinicianAccess'),clinicianAccessEnabled(),session.user.id);
   });
   const entry = new URL(location.href);
-  let requested = entry.searchParams.get('returnTo');
-  if (!requested && entry.searchParams.has('code')) requested = sessionStorage.getItem(supportReturnKey);
-  if (supportPages.has(requested)) {
-    returnTo = requested;
-    sessionStorage.setItem(supportReturnKey, returnTo);
-    for (const id of ['signupLink', 'loginLink', 'otpLink', 'forgotLink']) {
-      $(id).href = accountViewUrl($(id).href);
-    }
-  } else {
-    sessionStorage.removeItem(supportReturnKey);
-  }
+  navigation=createAccountNavigation(entry,tabStorage);
+  rememberAccountDestination();
+  restoreSession=createAccountRestorer({getClient:getAuthClient,entry,storage:tabStorage,cleanCallback:()=>history.replaceState(null,'',accountViewUrl('/account.html'))});
+  $('authRetry').onclick=restoreAccount;
   for(const id of ['profileRole','readingMode'])readingModes.forEach(r=>$(id).append(new Option(readingLabel(r),r)));
   const view=new URLSearchParams(location.search).get('view');
   if(Object.hasOwn(modes,view))mode=view;
   else if(location.hash==='#signup')mode='signup';
-  updateForm();
-  try{
-    client=await getAuthClient();
-    const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1));
-    if(url.searchParams.has('code')||url.searchParams.has('error')||fragment.has('error'))history.replaceState(null,'',url.pathname);
-    const flowId=url.searchParams.get('sb_flow_id');
-    const verifierKey=authStorageKey+(flowId?'-flow-'+flowId:'')+'-code-verifier';
-    const recoveryCallback=url.searchParams.has('code')&&(url.searchParams.get('flow')==='recovery'||
-      /\/recovery"?$/.test(sessionStorage.getItem(verifierKey)||''));
-    if(recoveryCallback)sessionStorage.setItem('hb-account-recovery','1');
-    let callback;
-    try{callback=await completeAuthCallback(client.auth,url)}
-    catch(error){if(recoveryCallback)sessionStorage.removeItem('hb-account-recovery');throw error}
-    if(callback&&sessionStorage.getItem('hb-email-change')){sessionStorage.removeItem('hb-email-change');history.replaceState(null,'','/account.html#profile')}
-    if(callback?.recovering){recovering=true;sessionStorage.setItem('hb-account-recovery','1')}
-    session=checked(await client.auth.getSession()).session;
-    recovering=Boolean(session)&&sessionStorage.getItem('hb-account-recovery')==='1';
-    client.auth.onAuthStateChange((event,newSession)=>{
-      if(authBusy)return;
-      if(event==='SIGNED_OUT'){void detachAlerts(session?.user.id);clearTabData();session=null;setTimeout(()=>loadAccount(),0)}
-      else if(newSession?.user.id===session?.user.id){session=newSession;if(event==='USER_UPDATED')setTimeout(()=>{if(!authBusy)loadAccount()},0)}
-    });
-    status('authStatus','');await loadAccount();
-  }catch(error){status('authStatus',authErrorMessage(error))}
-  finally{show('authForm',Boolean(client));updateForm()}
+  void restoreAccount();
 }
 init();
-// Returning from Google must not restore a disabled, in-progress form from bfcache.
-window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+// Cache only the public shell. Back/Forward revalidates the saved session in
+// this document, so it neither reloads nor exposes a previous account's data.
+window.addEventListener('pagehide',event=>{
+  if(!event.persisted)return;
+  ++restoreRun;restorePending=false;clearAccountView();showRestoration();
+});
+window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return;
+  // A suspended interactive login/recovery can still complete asynchronously.
+  // Keep the old full navigation only for that exceptional flow, so it cannot
+  // compete with a second login or overwrite a revalidated account in place.
+  if(authBusy){location.reload();return}
+  restorePending=false;$('google').textContent='Continue with Google';
+  if(restoreSession)void restoreAccount();else init();
+});
 
 function renderChats(items){
  const root=$('accountChats');root.replaceChildren();
@@ -292,7 +375,7 @@ function renderChats(items){
   const save=text('button','Save name'),cancel=text('button','Cancel');save.type='submit';cancel.type='button';form.append(label,input,save,cancel);
   rename.onclick=()=>{form.hidden=false;input.focus()};cancel.onclick=()=>{form.hidden=true};
   form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{const data=await accountRequest('/api/me/chats/'+chat.id,{method:'PATCH',body:{title:input.value.trim()}});open.textContent=data.chat.title;form.hidden=true;status('chatsStatus','Chat renamed.')}catch(error){status('chatsStatus',error.message)}finally{save.disabled=false}};
-  remove.onclick=async()=>{if(!confirm('Delete this chat and all its messages? This cannot be undone.'))return;remove.disabled=true;try{await accountRequest('/api/me/chats/'+chat.id,{method:'DELETE'});row.remove();if(!root.children.length)root.append(text('p','No saved chats yet.'));status('chatsStatus','Chat deleted.')}catch(error){remove.disabled=false;status('chatsStatus',error.message)}};
+  remove.onclick=async()=>{if(!confirm((window.hbLabel ?? String)('Delete this chat and all its messages? This cannot be undone.')))return;remove.disabled=true;try{await accountRequest('/api/me/chats/'+chat.id,{method:'DELETE'});row.remove();if(!root.children.length)root.append(text('p','No saved chats yet.'));status('chatsStatus','Chat deleted.')}catch(error){remove.disabled=false;status('chatsStatus',error.message)}};
   actions.append(rename,remove);row.append(open,detail,actions,form);root.append(row);
  }
  if(!items.length)root.append(text('p','No saved chats yet. Start a research chat on the desk.'));
@@ -307,17 +390,39 @@ $('emailForm').onsubmit=async event=>{
   status('emailStatus','Change requested. Check the current and new email inboxes for confirmation instructions.');settingsUI.toast('Email verification requested');
  }catch(error){status('emailStatus',authErrorMessage(error))}finally{button.disabled=false}
 };
-$('deleteAllChats').onclick=()=>{$('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;$('deleteChatsDialog').showModal()};
-$('deleteConfirmation').oninput=()=>{$('confirmDeleteChats').disabled=$('deleteConfirmation').value!=='DELETE'};
-$('cancelDeleteChats').onclick=()=>$('deleteChatsDialog').close();
+function openDeleteChats(){
+ if(!session?.user.id||restoring||deleteChatsPending)return;
+ deleteChatsContext={owner:session.user.id,generation:userGeneration};
+ $('deleteConfirmation').value='';$('confirmDeleteChats').disabled=true;
+ $('deleteChatsDialog').showModal();$('deleteConfirmation').focus();
+}
+$('deleteAllChats').onclick=$('deleteAllChatsFromHistory').onclick=openDeleteChats;
+$('deleteConfirmation').oninput=()=>{$('confirmDeleteChats').disabled=deleteChatsPending||$('deleteConfirmation').value!=='DELETE'};
+$('cancelDeleteChats').onclick=()=>{deleteChatsContext=null;$('deleteChatsDialog').close()};
 $('confirmDeleteChats').onclick=async()=>{
- if($('deleteConfirmation').value!=='DELETE')return;
- const button=$('confirmDeleteChats');button.disabled=true;
+ const context=deleteChatsContext;
+ const current=()=>context&&context.owner===session?.user.id&&context.generation===userGeneration;
+ if(deleteChatsPending||!$('deleteChatsDialog').open||!current()||$('deleteConfirmation').value!=='DELETE')return;
+ const button=$('confirmDeleteChats');deleteChatsPending=true;button.disabled=true;
+ for(const id of ['deleteAllChats','deleteAllChatsFromHistory'])$(id).disabled=true;
+ const report=message=>{for(const id of ['deleteChatsStatus','chatsStatus'])status(id,message)};
+ report('');
  try{
-  await accountRequest('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'}});
-  clearResearchSession();localStorage.setItem('hb-history-cleared',String(Date.now()));renderChats([]);renderHistory([]);
-  status('deleteChatsStatus','All saved chats, messages, and research activity were deleted.');$('deleteChatsDialog').close();
- }catch(error){status('deleteChatsStatus',error.message);$('deleteChatsDialog').close()}finally{button.disabled=false}
+  await accountRequest('/api/me/chats',{method:'DELETE',body:{confirmation:'DELETE_ALL_CHATS'},expectedOwner:context.owner});
+  if(!current())return;
+  clearResearchSession();
+  try{localStorage.setItem('hb-history-cleared',String(Date.now()))}catch{}
+  renderChats([]);renderHistory([]);
+  report('All saved chats, messages, and research activity were deleted.');
+ }catch(error){if(current())report(error.message||'Could not delete chat history. Please try again.')}
+ finally{
+  deleteChatsPending=false;
+  for(const id of ['deleteAllChats','deleteAllChatsFromHistory'])$(id).disabled=false;
+  if(current()){
+   deleteChatsContext=null;$('deleteChatsDialog').close();
+   $('deleteConfirmation').value='';button.disabled=true;
+  }
+ }
 };
 
 $('privacyForm').onsubmit=async event=>{

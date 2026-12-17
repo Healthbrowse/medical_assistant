@@ -1,6 +1,6 @@
 // Presentation only: existing chat, source verification and account handlers retain ownership.
 import {researchOptionElement} from './clinician-model-option.js';
-import {llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
+import {clinicianLlamaKey,llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const $=id=>document.getElementById(id);
 const paths = {
@@ -66,16 +66,20 @@ export function setupBuddyLayout(modelNames){
  shown.setAttribute('aria-hidden','true');
  const model=el('select');model.id='buddyModel';model.setAttribute('aria-label','Buddy model');
  const researchOption=modelNames?.researchOption;
+ const clinicianAccess=modelNames?.clinicianAccess||researchOption;
+ const clinicianChoice=clinicianLlamaKey;
+ const llamaAccess=modelNames?.llamaAccess;
  const accessLink=el('a','Manage clinician access');accessLink.href='/account.html#profile';accessLink.hidden=true;
  let options=[], pinned='', previousRole='';
  try{pinned=localStorage.getItem('hb-buddy-model')||''}catch{}
+ if(pinned==='llama3-8b-instruct-clinician')pinned=clinicianChoice;
  function showSelection(){
   shown.textContent=options.find(option=>option.value===model.value)?.textContent||'No model configured';
   model.title=shown.textContent;
  }
  function setModelRole(role){
   const route=role==='Medical professional'?'professional':'general';
-  accessLink.hidden=route!=='professional'||!researchOption||researchOption.access==='verified';
+  accessLink.hidden=route!=='professional'||!clinicianAccess||clinicianAccess.access==='verified';
   if(route===previousRole)return;
   const previousChoice=model.value;
   previousRole=route;
@@ -94,6 +98,7 @@ export function setupBuddyLayout(modelNames){
    const option=el('option',title);option.value=value;return option;
   });
   if(route==='professional'&&researchOption)options.unshift(researchOptionElement(researchOption));
+  if(route==='professional'&&modelNames?.clinicianLlama?.professional&&llamaAccess)options.unshift(researchOptionElement({...llamaAccess,id:clinicianChoice}));
   model.disabled=!options.some(option=>!option.disabled);
   if(model.disabled&&(!pinned||pinned===researchOption?.id)){
    // Show the locked choice when it is the only one. An empty value keeps
@@ -104,7 +109,9 @@ export function setupBuddyLayout(modelNames){
   model.append(...options);
   const researchDefault=route==='professional'&&researchOption?.access==='verified'&&researchOption.id;
   const pinnedLlama=pinned===llamaPilotModel||pinned===workersLlamaModel;
-  const rolePin=(pinned===researchOption?.id&&!researchDefault)||(pinnedLlama&&!options.some(option=>option.value===pinned))?'':pinned;
+  const retiredResearch=pinned==='aaditya/Llama3-OpenBioLLM-8B'&&!researchOption;
+  const lockedClinician=pinned===clinicianChoice&&!options.some(option=>option.value===pinned&&!option.disabled);
+  const rolePin=retiredResearch||lockedClinician||(pinned===researchOption?.id&&!researchDefault)||(pinnedLlama&&!options.some(option=>option.value===pinned))?'':pinned;
   const preferred=researchDefault|| (modelNames?.preferred==='workers-ai'?modelNames?.workers?.[route]:modelNames?.preferred);
   if(rolePin && !options.some(option=>option.value===rolePin)){
    const unavailable=el('option',pinned+' · unavailable');unavailable.value=pinned;
@@ -114,7 +121,10 @@ export function setupBuddyLayout(modelNames){
   const keepChoice=!researchDefault&&modelNames?.preferred!=='workers-ai'&&available.some(option=>option.value===previousChoice);
   model.value=rolePin || (keepChoice?previousChoice:available.find(option=>option.value===preferred)?.value??available[0]?.value??'');
   showSelection();
+  // Browser restoration happens after the initial General reader layout.
+  if(route==='professional'&&browserPicker?.value&&browserPicker.value===modelNames?.clinicianLlama?.professional)followNavigation();
  }
+ const browserPicker=$('browserModel');
  setModelRole('General reader');
  function pin(choice){
   pinned=choice;
@@ -124,9 +134,9 @@ export function setupBuddyLayout(modelNames){
  }
  model.addEventListener('change',()=>pin(model.value));
  // A named selection in the global navigation applies to the next Buddy turn too.
- const browserPicker=$('browserModel');
  function followNavigation(){
   const choice=options.find(option=>option.value===browserPicker?.value ||
+   (option.value===clinicianChoice&&browserPicker?.value===modelNames?.clinicianLlama?.professional) ||
    option.textContent===browserPicker?.value || option.textContent===browserPicker?.value+' · Sarvam');
   if(choice && !choice.disabled && browserPicker?.value)pin(choice.value);
  }

@@ -239,7 +239,7 @@ const interestChecks=[
  [/level of evidence|recommendation (?:level|grade|class)/i,'guideline_grade','recommendation class or level of evidence'],
  [/study population|age group|inclusion criteria/i,'population','study population']
 ];
-export async function runLiteratureSearch({terms,queries=[],signal,fetcher=fetch,reserve,assets={},fallbackSources=[]}={}){
+export async function runLiteratureSearch({terms,queries=[],subject='',intents=[],signal,fetcher=fetch,reserve,assets={},fallbackSources=[]}={}){
  const topic=publicPhrase(terms),packet={query_decomposition:[],retrieved_sources:[],evidence_gaps:[]};
  if(!topic)return {...packet,evidence_gaps:['No eligible public biomedical search terms were supplied.']};
  const phrases=[...new Set([topic,...(Array.isArray(queries)?queries:[]).map(publicPhrase).filter(Boolean)])].slice(0,3);
@@ -253,7 +253,7 @@ export async function runLiteratureSearch({terms,queries=[],signal,fetcher=fetch
  };
  const institutionalAttempts=[];
  const directRequest=(address,accept)=>request(address,accept,()=>institutionalAttempts.push(address));
- const directTask=guidelineEvidence({terms:topic,assets,request:directRequest,fallbackSources}).catch(()=>({sources:[],gaps:['Direct institutional guidance could not be verified.'],searches:[]}));
+ const directTask=guidelineEvidence({terms:topic,subject,intents,assets,request:directRequest,fallbackSources}).catch(()=>({sources:[],gaps:['Direct institutional guidance could not be verified.'],searches:[]}));
  const matches=await Promise.all(initialQueries(phrases).map(query));
  const initial=uniqueRows(matches.flat()).filter(row=>topicMatch(row.title+' '+clean(row.abstractText),phrases)).sort((a,b)=>sourceRank(b)-sourceRank(a));
  const candidates=initial.slice(0,4);

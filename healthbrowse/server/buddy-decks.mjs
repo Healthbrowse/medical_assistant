@@ -10,6 +10,7 @@ import {roleIndex} from '../dist/reading-profiles.js';
 import {assessSafety,hasUnsafeInstructions,personalDiagnosisNotice} from '../dist/safety-policy.js';
 import {containsReasoningTag} from './clinician-synthesis.mjs';
 import {guidelineHosts} from './literature-guidelines.mjs';
+import {symptomGuidance} from '../dist/symptom-guidance.js';
 
 export const isBuddyOverview = input => input.mode === 'chat' && input.deck === 0 && !input.attachments
  && canSaveResearchQuestion(input.question) && !personalDiagnosisNotice(input.question,input.topic);
@@ -54,6 +55,10 @@ function learningCandidates(source, terms) {
 
 // Group the passages from this request, keeping each quote intact and traceable.
 export function buddyOverviewDecks(input, evidence) {
+ if(evidence.symptomPilot&&!evidence.documentMode){
+  const guidance=symptomGuidance(input);
+  if(guidance)return input.mode==='chat'&&input.deck===0?guidance.decks:[];
+ }
  if (!isBuddyOverview(input) || evidence.documentMode) return [];
  if (evidence.dailyPressure) return pressureDecks();
  const clinical = roleIndex(input.role) === 1;

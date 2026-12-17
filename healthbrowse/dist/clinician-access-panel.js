@@ -1,10 +1,11 @@
+import {authorityFor,authorities} from './licensing-authorities.js';
 import {licenseDropzone,downloadLicense} from './clinician-license.js';
 import {accountRequest} from './account-client.js';
 
 const base='/api/me/clinician-access';
 const messages={
- none:'Request access to use OpenBioLLM in Medical Browser and Buddy.',
- pending:'Your request is awaiting review. A designated HealthBrowse reviewer must verify your registration before OpenBioLLM is available.',
+ none:'Request access to use clinician models in Medical Browser and Buddy.',
+ pending:'Your request is awaiting review. A designated HealthBrowse reviewer must verify your registration before you can use clinician models.',
  approved:'You have clinician research access. Open the research desk and choose Clinicians.',
  denied:'Your request was declined. You can submit corrected registration details.',
  revoked:'Your access was revoked. You can request a new review.'
@@ -40,6 +41,12 @@ export function loadClinicianPanel(host,enabled,userId){
     for(const [name,title,limit] of [['fullName','Registered professional name',100],['authority','Licensing authority and jurisdiction',120],['registration','Professional registration number',64]]){
      const label=node('label',title),input=node('input');
      Object.assign(input,{name,required:true,minLength:2,maxLength:limit});
+     if(name==='authority'){
+      const options=node('datalist');options.id='licensingAuthorities';
+      for(const a of authorities)options.append(new Option(a.label,a.label));
+      input.setAttribute('list',options.id);form.append(options);
+      label.append(node('small','Choose your exact issuing authority or enter the full council, state and country for manual review.'));
+     }
      label.append(input);form.append(label);
     }
     const submit=node('button','Request clinician access');submit.type='submit';form.append(submit);own.append(form);
@@ -77,6 +84,17 @@ function setupReviews(root,userId){
    for(const entry of data.items){
     const row=node('article');row.className='row';
     row.append(node('strong',entry.fullName||entry.email),node('p',[entry.email,entry.authority,entry.registration].filter(Boolean).join(' · ')));
+    if(entry.status==='pending'){
+     const authority=authorityFor(entry.authority);
+     if(authority){
+      const link=node('a','Check official register ↗');
+      link.href=authority.url;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+     }
+     const note=entry.duplicateRegistration?'Registration also appears on another application. Check identity and registration manually.':
+      !entry.hasLicense?'No licence scan on file. Request documentation before approval.':
+      'Scan received. Verify identity and current registration with the issuing authority.';
+     row.append(node('small',note));
+    }
     if(entry.hasLicense)row.append(action('Download license for verification',async()=>{try{await downloadLicense(entry.id)}catch(error){status.textContent=error.message}}));
     if(entry.id===userId)row.append(node('small','Another reviewer must decide your own access.'));
     else for(const [decision,label] of (entry.status==='pending'?[['approved','Approve'],['denied','Decline']]:[['revoked','Revoke access']])){

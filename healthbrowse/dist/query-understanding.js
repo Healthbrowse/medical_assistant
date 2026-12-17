@@ -75,6 +75,9 @@ function searchWords(text){
 }
 export function retrievalTerms(question,{topic='',context=false}={}){
  const raw=String(question||'').normalize('NFKC').replace(/\ball\b/g,' ').toLowerCase()
+  // Keep the condition as the lookup subject for a signs/symptoms question.
+  // Match the question phrase, rather than dropping "sign" from named concepts.
+  .replace(/^(?:(?:what|which)\s+are|explain|describe|list|show(?:\s+me)?)\s+(?:the\s+)?(?:(?:early|warning)\s+)?(?:signs?(?:\s+and\s+symptoms?)?|symptoms?\s+and\s+signs?)\s+of\s+/,'')
   .replace(/\b(?:my\s+)?(?:doctor|physician|clinician)\s+(?:said|says|told me|mentioned|diagnosed(?: me with)?)\b/g,' ')
   .replace(/\b(?:really|very|pretty|quite|still|just|so|bad|badly)\b/g,' ')
   .replace(/\b(?:hurting|hurts|hurt)\b/g,'pain');

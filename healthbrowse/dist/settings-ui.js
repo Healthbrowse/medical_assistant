@@ -73,7 +73,7 @@ export function setupAccountSettings({getClient,getSession}){
  const timezones=[...new Set(['UTC',Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.('timeZone')||[])])];
  timezones.forEach(zone=>$('settingsTimezone').append(new Option(zone.replaceAll('_',' '),zone)));
  function preferences(data){timezone=data.timezone||'UTC';if(!timezones.includes(timezone))$('settingsTimezone').append(new Option(timezone,timezone));$('settingsTimezone').value=timezone}
- function formatTime(value){try{return new Date(value).toLocaleString(undefined,{timeZone:timezone})}catch{return 'Time unavailable'}}
+ function formatTime(value){try{return new Date(value).toLocaleString(document.documentElement.lang==="hi"?"hi-IN":undefined,{timeZone:timezone})}catch{return 'Time unavailable'}}
  const updateStrength=()=>{
   const password=$('newPassword').value,criteria=passwordCriteria(password,$('confirmPassword').value);
   const variety=[/[a-z]/,/[A-Z]/,/\d/,/[^\w]/].filter(re=>re.test(password)).length;
@@ -120,8 +120,15 @@ export function setupAccountSettings({getClient,getSession}){
   for(const id of ['chats','history'])$(id).hidden=!active;
   select();
   if(!active){
-   avatar='';$('avatarPreview').removeAttribute('src');
-   for(const id of ['nameForm','emailForm','changePasswordForm'])$(id).reset();
+   avatar='';originalEmail='';timezone='UTC';
+   for(const id of ['nameForm','emailForm','changePasswordForm','settingsForm','privacyForm'])$(id).reset();
+   $('settingsTimezone').value=timezone;
+   editEmail(false);paintAvatar();updateStrength();
+   for(const id of ['profilePhone','confirmPassword'])$(id).removeAttribute('aria-invalid');
+   for(const id of ['currentEmail','nameStatus','emailStatus','avatarStatus','passwordStatus','sessionsStatus','exportStatus','privacyStatus','settingsStatus','deleteChatsStatus','sessionDetail','settingsToast'])message(id,'');
+   $('currentDevice').textContent='Current browser';
+   $('mfaStatus').textContent='Checking status';
+   $('mfaExplanation').textContent='Checking your sign-in provider.';
    $('settingsToast').hidden=true;clearTimeout(toastTimer);
   }
  }

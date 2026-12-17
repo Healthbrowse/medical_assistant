@@ -5,6 +5,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {renderAnswer} from '../dist/answer-view.js';
 test('evidence-gap cards render without inventing a citation or crashing',t=>{
  const make=()=>({children:[],append(...nodes){this.children.push(...nodes)},setAttribute(){}});
@@ -34,6 +35,10 @@ test('loopback runner completes and resumes atomic case files without leaking it
   let output='';child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);child.on('error',reject);child.on('close',code=>code?reject(Error(output)):resolve(output));
  });
  await run();let summary=JSON.parse(readFileSync(join(out,'summary.json')));
+ const runManifest=JSON.parse(readFileSync(join(out,'evaluation-manifest.json')));
+ const currentFixture=readFileSync(new URL('../inference/evaluation-v7/manifest.json',import.meta.url));
+ assert.equal(runManifest.fixture_version,JSON.parse(currentFixture).version);
+ assert.equal(runManifest.fixture_manifest_sha256,createHash('sha256').update(currentFixture).digest('hex'));
  assert.equal(summary.completed,22);assert.ok(summary.groups.every(g=>g.gateway_accepted===8));assert.ok(summary.groups.every(g=>g.declared_question_gaps>0));assert.equal(summary.controls.false_acceptances,0);assert.equal(summary.controls.false_rejections,0);
  assert.ok(!readFileSync(join(out,'results.jsonl'),'utf8').includes(key));
  const before=calls;await run();assert.equal(calls,before,'resume must not repeat completed model calls');

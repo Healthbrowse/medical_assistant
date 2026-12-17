@@ -117,7 +117,7 @@ test('Space credential is bound to the research origin, checkpoint and feature s
   assert.equal(openBioEndpoint({...staging,...change}),null);
 });
 
-test('Wrangler branch Previews expose the research route only on the two staging research branches',async()=>{
+test('Wrangler branch Previews disable OpenBioLLM by default and preserve explicit research route isolation',async()=>{
  const {build}=await import('esbuild');
  const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)));
  const withKey=vars=>({...vars,HB_API_KEY:'fixture-worker-secret'});
@@ -127,13 +127,16 @@ test('Wrangler branch Previews expose the research route only on the two staging
    define:{HEALTHBROWSE_BUILD_BRANCH:JSON.stringify(branch)},bundle:true,format:'esm',write:false});
   const api=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
   const eligible=branch==='staging'||branch==='feature/openbiollm-clinician-integration';
-  assert.equal(api.openBioEnabled(config.previews.vars),eligible,branch);
-  assert.equal(api.openBioEndpoint(withKey(config.previews.vars))?.model,eligible?openBioModel:undefined,branch);
+  assert.equal(api.openBioEnabled(config.previews.vars),false,branch);
+  assert.equal(api.openBioEndpoint(withKey(config.previews.vars)),null,branch);
+  const explicit={...config.previews.vars,OPENBIOLLM_ENABLED:'true'};
+  assert.equal(api.openBioEnabled(explicit),eligible,branch);
+  assert.equal(api.openBioEndpoint(withKey(explicit))?.model,eligible?openBioModel:undefined,branch);
   assert.equal(api.openBioEndpoint(config.previews.vars),null);
   assert.equal(api.openBioEnabled({...config.previews.vars,OPENBIOLLM_ENABLED:'false'}),false);
   assert.equal(api.openBioEndpoint(withKey(config.vars)).model,openBioModel);
   assert.equal(api.openBioEndpoint(config.vars),null);
-  assert.equal(api.openBioEndpoint(withKey(config.env.staging.vars)).model,openBioModel);
+  assert.equal(api.openBioEndpoint(withKey(config.env.staging.vars)),null);
  }
 });
 
@@ -345,7 +348,7 @@ test('workerd completes the authenticated Gradio queue protocol with its native 
   }};`},bundle:true,format:'esm',write:false});
  const paths=[];
  const mf=new Miniflare({modules:true,script:outputFiles[0].text,compatibilityDate:'2026-08-06',cf:false,
-  bindings:{...JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url))).env.staging.vars,HB_API_KEY:'fixture-worker-secret'},
+  bindings:{...JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url))).env.staging.vars,OPENBIOLLM_ENABLED:'true',HB_API_KEY:'fixture-worker-secret'},
   outboundService:async request=>{
    paths.push([request.method,request.url]);
    if(request.method==='POST'){

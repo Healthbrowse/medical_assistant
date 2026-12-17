@@ -33,3 +33,23 @@ Desk acceptance is keyed by issuer, user and agreement version. A server-generat
 ## Verification
 
 From `healthbrowse`, run `npm test`. In the image's Python environment, set `MONAI_BUNDLE_DIR` to the pinned bundle directory and run `python -m unittest discover -s imaging -v` from the repository's healthbrowse directory. The Python tests exercise actual OCR and real pretrained CPU inference on a synthetic volume. No patient or real credential data is needed.
+
+## Staging report review and credential routing
+
+In Buddy use the attachment button to choose up to three de-identified documents. Review and correct each extract, then confirm each attachment. Closing the review cancels the rest of the queue. For a scanned PDF, use an OCR text layer or a reviewed transcription. For an image, check any browser OCR against the original. The private MONAI service described above remains a separate workflow.
+
+The staging attachment panel groups English excerpts by the wording used in the report. Each excerpt has a document number and page, section or slide. The categories distinguish statements, suggestions, possibilities, explicit negatives and phrases needing review. They carry no probability, clinical validation or urgency ranking. Extraction can miss context across lines, tables or pages. Compare every item with the complete report. Raw imaging, ECG traces and EEG waveforms cannot be interpreted here.
+
+Select a prepared question or choose **Draft a combined question**. When an on-device LanguageModel is already available, it selects two questions using category counts and fixed templates only. No model download is requested. Unsupported devices and invalid outputs use fixed questions. Questions remain editable. Only pressing Send invokes the existing Buddy request flow.
+
+### Multi-authority access checks
+
+The authority selector offers the national register in India, the UK GMC, the Medical Board of California, Ontario CPSO and the Medical Board of Australia. Reviewer links open public resources without appending applicant information. Free-text authorities, including other state councils, remain eligible for manual review. A missing result does not establish ineligibility. Confirm the exact issuing body and applicant identity separately.
+
+Automatic decisions are off by default. The public register links provide no automated verification. An organization operating an authorized private verification adapter can bind it as CREDENTIAL_REGISTRY and set CREDENTIAL_AUTOMATION to verified-only on staging. Do not enable this against a test adapter on a shared workspace. Existing scan proof, encryption, authentication and reviewer controls still apply.
+
+The private service contract is a POST to /v1/verify with the exact authority code and label, registration, full name, issuer, account subject, application revision, base64 SHA-256 of the submitted scan and a fresh challenge. The service must independently authenticate the applicant and check the document and current primary register. It must bind its response to every request field. Required JSON fields are primarySource, identityVerified, documentVerified and uniqueMatch (all true), checkedAt (Unix milliseconds within five minutes), an opaque receipt and status. Keep the underlying verification record in the private credential service. No raw scan or email is sent by this adapter.
+
+Only first applications from non-reviewers are eligible. Active, unrestricted registrations with future validUntil (Unix milliseconds) can receive a staging research grant. Grants expire within 24 hours and return to manual review on the next account access check. A definitive revoked or suspended registration with final set to true can deny the application. Conflicts, incomplete responses, unknown statuses, outages and resubmissions stay with a reviewer. The system never issues, withdraws or changes a professional licence. The verifier does not continuously poll registries. Reviewers retain immediate access revocation.
+
+Run npm test and, after npm run build, run python qa/interface-language.py with the optional Chromium executable path. Registry tests use simulated attestations. The clinical cases test preservation of report text. The cardiac question bank is a negative control for invented findings. The separate OncoUQ experiment remains an offline research check.

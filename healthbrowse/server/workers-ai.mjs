@@ -38,6 +38,14 @@ export function readWorkersResult(data,requested,schema,jsonMode=false){
 
 // Raw responses preserve quota and availability errors for the shared failover logic.
 export function runWorkersCompletion(config,messages,maxTokens,schema,signal){
+ if(config.clinicianLlama){
+  // Native Workers AI Llama uses max_tokens and a direct JSON schema.
+  return config.ai.run(config.model,{
+   messages:[{...messages[0],content:messages[0].content+'\nReturn only JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)],
+   stream:false,temperature:0,max_tokens:maxTokens,
+   response_format:{type:'json_schema',json_schema:schema}
+  },{signal,returnRawResponse:true});
+ }
  if(config.model===workersLlamaModel){
   return config.ai.run(config.model,{
    messages:[{...messages[0],content:messages[0].content+'\nReturn JSON matching this schema: '+JSON.stringify(schema)},...messages.slice(1)],

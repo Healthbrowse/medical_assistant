@@ -76,6 +76,26 @@ test('only verified sessions can request access, and only designated reviewers c
  assert.equal(await eligible('applicant'),false);
 });
 
+test('staging clinician Llama honors grants and revocations without OpenBioLLM',async t=>{
+ const {env,call,state,decide,eligible}=fixture(t);
+ env.OPENBIOLLM_ENABLED='false';
+ env.AI={run(){throw new Error('Access checks must not invoke inference')}};
+ assert.equal((await call(null)).status,401);
+ assert.equal((await state('applicant')).status,'none');
+ assert.equal((await call('applicant','',details)).status,201);
+ assert.equal(await eligible('applicant'),false);
+ assert.equal((await call('applicant','/reviews')).status,403);
+ assert.equal((await decide('reviewer','applicant','approved',1)).status,200);
+ assert.deepEqual(await state('applicant'),{status:'approved',reviewer:false,revision:2});
+ assert.equal(await eligible('applicant'),true);
+ assert.equal(await eligible('reviewer'),false);
+ assert.equal((await decide('reviewer','applicant','revoked',2)).status,200);
+ assert.equal(await eligible('applicant'),false);
+ delete env.AI;
+ assert.equal((await call('applicant')).status,404);
+ assert.equal(await eligible('legacy'),false);
+});
+
 test('shared Supabase legacy grants, local overrides and Auth project isolation',async t=>{
  const {state,list,users,env,call,decide,eligible}=fixture(t);
  assert.equal((await state('legacy')).status,'approved');
@@ -155,4 +175,89 @@ test('legacy clinician can opt into credential review and unlock private imaging
  const pending=await state('legacy');assert.equal(pending.status,'pending');assert.equal(pending.imaging,undefined);
  assert.equal((await decide('reviewer','legacy','approved',pending.revision)).status,200);
  assert.equal((await state('legacy')).imaging,true);
+});
+
+const registryDetails={...details,authority:'General Medical Council, United Kingdom'};
+function registry(env,override={}){
+ env.CREDENTIAL_AUTOMATION='verified-only';
+ env.CREDENTIAL_REGISTRY={async fetch(request){
+  const fields=await request.json();
+  assert.equal(request.url,'https://registry.internal/v1/verify');
+  assert.equal('email' in fields,false);
+  return Response.json({...fields,identityVerified:true,documentVerified:true,primarySource:true,
+   uniqueMatch:true,unrestricted:true,receipt:'test_1234',status:'active',
+   validUntil:Date.now()+86400000,checkedAt:Date.now(),...override});
+ }};
+}
+for(const [label,override,expected] of [
+ ['verified current licence',{},'approved'],
+ ['confirmed suspension',{status:'suspended',final:true},'denied'],
+ ['unconfirmed suspension',{status:'suspended'},'pending'],
+ ['registry miss',{status:'unknown'},'pending'],
+ ['wrong identity',{identityVerified:false},'pending'],
+ ['changed scan',{documentSha256:'different'},'pending'],
+ ['expired licence',{validUntil:1},'pending'],
+ ['stale check',{checkedAt:1},'pending'],
+ ['wrong country and council',{authorityCode:'IN-NMC'},'pending'],
+ ['wrong applicant',{subject:people.legacy.id},'pending'],
+ ['ambiguous match',{uniqueMatch:false},'pending'],
+ ['restricted practice',{unrestricted:false},'pending']
+])test('private registry review: '+label,async t=>{
+ const {env,call,state,eligible,DB}=fixture(t);
+ registry(env,override);
+ const r=await call('applicant','',registryDetails);
+ assert.equal(r.status,201);
+ assert.equal((await state('applicant')).status,expected);
+ assert.equal(await eligible('applicant'),expected==='approved');
+ if(expected!=='pending'){
+  const row=await DB.prepare('SELECT reviewer_id FROM hb_clinician_access WHERE user_id=?').bind(people.applicant.id).first();
+  assert.match(row.reviewer_id,/^registry:test_1234(:\d+)?$/);
+ }
+});
+test('registry cannot override reviewer, prior revocation or duplicate registration',async t=>{
+ const {env,call,state,decide,list}=fixture(t);
+ registry(env);
+ await call('reviewer','',registryDetails);
+ assert.equal((await state('reviewer')).status,'pending');
+ await call('applicant','',registryDetails);
+ assert.equal((await state('applicant')).status,'pending');
+ assert.equal((await list()).items.every(x=>x.duplicateRegistration===1),true);
+ await decide('reviewer','applicant','approved',1);
+ await decide('reviewer','applicant','revoked',2);
+ await call('applicant','',{...details,revision:3,registration:'DEMO-456'});
+ assert.equal((await state('applicant')).status,'pending');
+});
+test('expired automated approvals return to review and cannot access imaging',async t=>{
+ const {env,call,state,eligible,DB,list}=fixture(t);
+ registry(env);
+ await call('applicant','',registryDetails);
+ assert.equal(await eligible('applicant'),true);
+ await DB.prepare("UPDATE hb_clinician_access SET reviewer_id='registry:test_1234:1'").bind().run();
+ assert.equal(await eligible('applicant'),false);
+ assert.equal((await state('applicant')).status,'pending');
+ assert.equal((await list()).items.length,1);
+});
+test('registry outage keeps the signed application pending',async t=>{
+ const {env,call,state}=fixture(t);
+ registry(env);
+ env.CREDENTIAL_REGISTRY.fetch=async()=>{throw Error('unavailable')};
+ assert.equal((await call('applicant','',registryDetails)).status,201);
+ assert.equal((await state('applicant')).status,'pending');
+});
+test('unsupported authority stays local for human review',async t=>{
+ const {env,call,state}=fixture(t);registry(env);
+ let requests=0;env.CREDENTIAL_REGISTRY.fetch=async()=>{requests++};
+ await call('applicant','',details);
+ assert.equal(requests,0);
+ assert.equal((await state('applicant')).status,'pending');
+});
+for(const [authority,code] of [
+ ['National Medical Commission, India','IN-NMC'],
+ ['Medical Board of California, United States','US-CA-MBC'],
+ ['College of Physicians and Surgeons of Ontario, Canada','CA-ON-CPSO'],
+ ['Medical Board of Australia, Australia','AU-MBA']
+])test('bind verification to '+code,async t=>{
+ const {env,call,state}=fixture(t);registry(env,{authorityCode:code});
+ await call('applicant','',{...details,authority});
+ assert.equal((await state('applicant')).status,'approved');
 });

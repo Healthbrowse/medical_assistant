@@ -99,6 +99,20 @@ Check [the staging `/api/config` endpoint](https://staging-healthbrowse-ai.abhay
 
 Protect staging with Cloudflare Access before sharing private test content. Use synthetic cases and test accounts. Do not import production account data, patient material or outbound email credentials to make a smoke test pass.
 
+
+### External-user authentication acceptance gate
+
+Do not promote an authentication change from staging to production solely because a build passes.
+
+1. In Cloudflare confirm that the staging branch Preview (or the standalone staging Worker, if that is the URL being shared) has the runtime Supabase URL and matching publishable/anon key. The root directory is `healthbrowse`. A healthy `/api/config` response must have `authConfig.configured: true`. Share only the three diagnostic status fields, never bearer tokens or private keys.
+2. In Supabase Authentication → URL Configuration, authorize the exact HTTPS origin and callback paths for the actual staging URL being shared, including `/account.html` and `/account.html?flow=recovery`. Keep production callbacks intact. In Google Cloud, verify the OAuth client callback is the Supabase project's `/auth/v1/callback` URL. If the Google consent screen is in Testing mode, check the test-user list; public sign-in requires the appropriate published consent configuration.
+3. Confirm signup is enabled, email confirmations and password recovery work for an external test mailbox, and a configured custom SMTP sender or Send Email hook supports public email delivery. The default Supabase sender is restricted to authorized team addresses. Do not disable verification or loosen clinician authorization to bypass this failure.
+4. Open the actual staging link in a fresh browser profile without an existing session. Test a new external Google account, a verified email/password account, signup and OTP, and password recovery. Record the visible error or sanitized status code, not email addresses, passwords, tokens, or medical information.
+5. Check profile and chat history without repeated login; close and reopen the browser, confirm the existing 72-hour window is preserved, sign out and confirm a new sign-in is required. Check Android, iOS and desktop. Verify account isolation using synthetic accounts only.
+6. Simulate an unavailable account module and a slow or failed bootstrap request. The independent account startup guard should replace the loading placeholder with a reload message after its 12-second deadline; the normal account startup timeout retains its in-place retry. The static HTML also offers a reload link if scripts cannot initialize. Normal login, recovery and authenticated settings must not be hidden by the fallback. Check that no automatic reload or repeated OAuth exchange occurs.
+
+The fallback addresses indefinite loading, not provider-side authorization or email delivery. A live external-account sign-in is still required.
+
 ## 4. Optional GitHub connection for a standalone staging Worker
 
 In Cloudflare **Workers & Pages**, select **staging-healthbrowse-ai**, then its **Settings → Builds** connection. Connect **Healthbrowse/medical_assistant** and use the staging column of the table above. Set the build variable **`NODE_VERSION=24`**. Set **staging** as this Worker's production branch; the dashboard term refers to the active deployment of this particular Worker.

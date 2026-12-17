@@ -1,3 +1,4 @@
+import {needsReview} from './credential-check.mjs';
 import {imagingQuestions,imagingTopic} from '../dist/imaging-methods.js';
 import {resolveAuthConfig} from './auth-config.mjs';
 import {openBioEnabled,openBioModel} from './openbiollm.mjs';
@@ -7,11 +8,14 @@ import {modelAPI} from './model-api.mjs';
 import {b64,encrypt,readLimited,privateService,privateUploadsAvailable,privateReply,reject} from './private-research.mjs';
 
 const allowed=new Set(['application/dicom','application/nifti','application/zip','image/jpeg','image/png','application/pdf']);
-const verified=`SELECT registration,authority,status,revision FROM hb_clinician_access WHERE issuer=? AND user_id=? AND status='approved' AND registration<>'' AND authority<>''`;
+const verified=`SELECT registration,authority,status,revision,reviewer_id FROM hb_clinician_access WHERE issuer=? AND user_id=? AND status='approved' AND registration<>'' AND authority<>''`;
 export async function imagingAPI(request,env,user,assets){
  if(!openBioEnabled(env)||!env.DB)reject(404,'Unavailable.');
  const db=env.DB.withSession?.('first-primary')??env.DB,issuer=resolveAuthConfig(env).url;
- const read=()=>db.prepare(verified).bind(issuer,user.id).first();
+ const read=async()=>{
+  const row=await db.prepare(verified).bind(issuer,user.id).first();
+  return needsReview(env,row)?null:row;
+ };
  const credential=await read();
  if(!credential)reject(403,'Approved clinician credentials are required.');
  const agreement=await db.prepare('SELECT 1 AS accepted FROM hb_desk_agreements WHERE issuer=? AND user_id=? AND version=?').bind(issuer,user.id,researchAgreementVersion).first();

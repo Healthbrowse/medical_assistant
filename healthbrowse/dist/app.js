@@ -1,14 +1,17 @@
+import {pilot,toolsFor,intercept,track} from './pilot-ui.js';
 import {imagingPanel} from './imaging-buddy.js';
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
 import {heartIntent,heartParagraphs} from './heart-visual.js';
-import {enrichResult,readingList,suggestedArticles} from './result-enrichment.js';
+import {enrichResult,readingList,suggestedArticles,symptomVisualPlan} from './result-enrichment.js';
+import {isSymptomReport,symptomConcepts} from './symptom-concepts.js';
+import {symptomGuidance} from './symptom-guidance.js';
 import {classifyResponseMode,screenGeneralQuery} from './response-mode.js';
 import {educationalSubject,clarifyQuery,renderClarification,retrievalTerms,studyFollowUp} from './query-understanding.js';
 import {setupAttachments,clearAttachments} from './attachments.js';
 import {researchResources} from './research-resources.js';
 import {publicResearchInput,researchTopicNotice,researchWaitNotice} from './openbiollm-research.js';
 import {publicConfig} from './account-client.js';
-import {researchOptionElement} from './clinician-model-option.js';
+import {researchOptionElement,clinicianModelOption} from './clinician-model-option.js';
 import {llamaPilotModel,llamaPilotLabel,workersLlamaModel,workersLlamaLabel} from './llama-pilot.js';
 import {setupMobileWorkspace} from './mobile-workspace.js';
 import {notifySafety} from './safety-notification.js';
@@ -38,6 +41,15 @@ import {medlineIndex} from './medline.js';
 import {renderCare} from './care.js';
 import {searchEvidence,findFigures} from './catalog-research.js';
 const $=id=>document.getElementById(id);
+// Shared responsive progress UI; reflects real request state, never a made-up percentage.
+const progressNotice=(parent,message)=>{
+  const node=document.createElement('div');node.className='hb-answer-progress';node.setAttribute('role','status');
+  node.setAttribute('aria-live','polite');node.textContent=message;node.hidden=true;
+  parent?.insertAdjacentElement('afterend',node);return node;
+};
+const browserProgress=progressNotice($('notice'),'Fetching medical evidence and preparing your answer…');
+// Buddy renders its own progress in the chat thread before the answer.
+
 function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
 function button(text,fn,cls='act'){let b=el('button',text,cls);b.onclick=fn;return b}
 const roles=readingRoles;
@@ -59,12 +71,17 @@ function textRecords(name=topic,record){
 let activeResearchReady=false;
 let responseMode='medical',generalResult=null,displayedEvidence=null;
 let synthesis=null,synthesisController=null,aiRequested=false;
+
 const browserPicker=$('browserModel');
 const browserModelKey='hb-browser-model';
 const researchOption=publicConfig?.researchOption;
+const clinicianModel=publicConfig?.buddyModels?.clinicianLlama?.professional;
+const clinicianLabel=publicConfig?.buddyModels?.clinicianLlama?.label||'Llama 3.3 70B Instruct · Clinicians';
+const llamaAccess=clinicianModel?(researchOption?{...researchOption,id:clinicianModel,label:clinicianLabel}:await clinicianModelOption(clinicianModel,undefined,clinicianLabel)):null;
+const clinicianAccess=llamaAccess||researchOption||(pilot()?await clinicianModelOption("pilot"):null);
 // Automatic can still resolve to the clinician route on the server if the
 // UI's identity lookup failed. Keep its public-topic privacy checks in place.
-const showImaging=researchOption?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
+const showImaging=clinicianAccess?.imaging?imagingPanel(document.getElementById('privateStudy')):null;
 const researchModel=researchOption?.access==='unverified'?undefined:researchOption?.id;
 const modelLabels={
  [llamaPilotModel]:publicConfig?.buddyModels?.llamaPilot?.label||llamaPilotLabel,
@@ -76,23 +93,34 @@ const modelLabels={
  'openai/gpt-oss-20b':'GPT-OSS 20B'
 };
 for(const id of publicConfig?.browserModels||[]){
+ if(id===clinicianModel)continue;
  browserPicker.add(new Option(modelLabels[id]||id.split('/').pop(),id));
 }
+let restoreClinician=false;
 try{
  const saved=localStorage.getItem(browserModelKey);
+ restoreClinician=Boolean(clinicianModel&&(saved===clinicianModel||saved==='@cf/meta/llama-3.1-8b-instruct-fast'||saved==='@cf/meta/llama-3.1-8b-instruct-fp8'));
  const generalLlama=saved===llamaPilotModel||saved===workersLlamaModel;
- if(saved && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
+ if(saved && !restoreClinician && saved!=='aaditya/Llama3-OpenBioLLM-8B' && saved!==clinicianModel && saved!==researchOption?.id && (!generalLlama||publicConfig?.browserModels?.includes(saved)&&!professionalRole(role))){
   if(![...browserPicker.options].some(option=>option.value===saved))browserPicker.add(new Option(saved+' · unavailable',saved));
   browserPicker.value=saved;
  }
 }catch{}
 function updateResearchOption(){
+ const clinicianOption=[...browserPicker.options].find(item=>item.value===clinicianModel);
+ if(professionalRole(role)&&clinicianModel&&!clinicianOption){
+  browserPicker.add(researchOptionElement(llamaAccess),1);
+  if(restoreClinician&&llamaAccess.access==='verified')browserPicker.value=clinicianModel;
+ }else if(!professionalRole(role)&&clinicianOption){
+  if(browserPicker.value===clinicianModel)browserPicker.value='';
+  clinicianOption.remove();
+ }
  for(const pilot of [...browserPicker.options].filter(item=>item.value===llamaPilotModel||item.value===workersLlamaModel)){
   pilot.hidden=pilot.disabled=professionalRole(role);
   if(pilot.disabled&&browserPicker.value===pilot.value){browserPicker.value='';updateModelHint()}
  }
- $('clinicianAccessLink').hidden=!researchOption||!professionalRole(role)||researchOption.access==='verified';
- if(!researchOption)return;
+ $('clinicianAccessLink').hidden=!clinicianAccess||!professionalRole(role)||clinicianAccess.access==='verified';
+ if(!researchOption){updateModelHint();return;}
  const option=[...browserPicker.options].find(item=>item.value===researchOption.id);
  if(professionalRole(role)&&!option)browserPicker.add(researchOptionElement(researchOption),1);
  if(!professionalRole(role)&&option){if(browserPicker.value===researchOption.id)browserPicker.value='';option.remove()}
@@ -108,6 +136,7 @@ function updateModelHint(){
 }
 updateModelHint();
 browserPicker.addEventListener('change',()=>{
+ restoreClinician=Boolean(clinicianModel&&browserPicker.value===clinicianModel);
  try{localStorage.setItem(browserModelKey,browserPicker.value===researchModel?'':browserPicker.value)}catch{}
  updateModelHint();
  if(aiRequested&&responseMode==='medical'&&synthesis&&!['clarification','blocked'].includes(synthesis.status)){
@@ -125,15 +154,17 @@ function openBrowserModels(event){
 }
 function refreshSynthesis(context){
  const key=synthesisKey(context);if(!context||!aiRequested||synthesis?.key===key)return;
- synthesisController?.abort();const controller=new AbortController();synthesisController=controller;synthesis={key,status:'loading'};
+ synthesisController?.abort();const controller=new AbortController();synthesisController=controller;synthesis={key,status:'loading'};browserProgress.hidden=false;
  const pending=requestSynthesis(context,context.query||context.topic,{signal:controller.signal});
+ synthesis.pending=pending;
  void pending.then(result=>{
   if(controller!==synthesisController||key!==synthesisKey(currentContext()))return;
-  synthesis={key,...result};$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
- }).catch(()=>{});
+  synthesis={key,...result};browserProgress.hidden=true;$('notice').textContent=result.status==='generated'?'Your answer is ready.':result.status==='sourced'?(result.message||'Retrieved sources are ready. The AI explanation could not finish.'):result.message||'Choose an option to continue.';if(result.status==='blocked')notifySafety({status:'blocked',safety:result.answer?.safety});render();
+ }).catch(()=>{if(controller===synthesisController)browserProgress.hidden=true});
 }
 function currentContext(){
-  const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,
+  const selection={topic:topic||'',role:roles[role],query:activeQuery,responseMode,frameworkVersion,browserModel:browserPicker.value,researchModel,evidenceGraph:publicConfig?.evidenceGraph===true,
+    private:pilot()||publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(activeQuery),
     passages:[],records:[],sections:[],visibleTexts:[],answerSummary:'',browserSources:[],directAnswer:null,deckSummaries:[]};
   if(unresolved)return {...selection,topic:'',query:''};
   if(responseMode==='general')return {...selection,...displayedEvidence};
@@ -157,7 +188,7 @@ function switchPrompt(container,input,target,continueSearch){
   prompt.append(button('Switch topic',()=>{container.replaceChildren();continueSearch()}),button('Stay on '+topic,()=>{container.replaceChildren();$('notice').textContent='Continuing with '+topic+'.'}));container.append(prompt);prompt.scrollIntoView({block:'nearest'});
 }
 const buddy=setupBuddy(currentContext);
-const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchOption}});
+const mobile=setupMobileWorkspace({buddy,verify:openVerification,buddyModels:{...publicConfig?.buddyModels,researchOption,clinicianAccess,llamaAccess},clinicianValidation:publicConfig?.clinicianValidation===true});
 setupAttachments();
 const resourceGuide=el('details',undefined,'source-directory research-resource-guide');resourceGuide.append(el('summary','Research sources & dataset guide'),el('p','Live evidence, research datasets and model candidates have different purposes. Reviewed 17 November 2026.'));
 for(const r of researchResources){const row=el('section');row.append(el('strong',r.status));reference(row,r.name,r.url);row.append(el('p',r.use));resourceGuide.append(row)}
@@ -168,6 +199,7 @@ document.addEventListener('healthbrowse-session-cleared',()=>{
 window.addEventListener('pageshow',event=>{if(event.persisted&&catalog)render()});
 const chats=createChatHistory(currentContext);
 const copilot=setupCopilot(currentContext,{
+  verified:clinicianAccess?.access==='verified',
   publicResearch:input=>publicResearchInput(input,lookupIndex),
   classify:(q,c)=>classifyResponseMode(q,{index:lookupIndex,topic:c.topic,previousMode:c.responseMode}),
   passagesForTopic:name=>{
@@ -177,7 +209,7 @@ const copilot=setupCopilot(currentContext,{
     return record?textRecords(name,record):[];
   },
   personalTopic:(q,current)=>publicQuestionTopic(correctSpelling(q),lookupIndex,current),
-  onChat:(c,section)=>recordTopic(c.topic,'chat',section),onTurn:turn=>chats.saveTurn(turn),scopeChoice,confirm:(q,name)=>switchPrompt($('scopeQuestion'),q,name,()=>search(q,name,true)),
+  onChat:(c,section)=>{if(!c.private)void recordTopic(c.topic,'chat',section)},onTurn:turn=>{if(!turn.private&&!currentContext().private)return chats.saveTurn(turn)},scopeChoice,confirm:(q,name)=>switchPrompt($('scopeQuestion'),q,name,()=>search(q,name,true)),
   research:q=>{if(!/\b(papers?|publications?|studies|trials?|grants?|funding|institutions?|literature|systematic reviews?)\b/i.test(q))return null;research.sync();return research.answer(q)},expand:n=>openDomain(n),
   show:()=>{$('researchBrief').scrollIntoView({block:'start'})}
 });
@@ -200,7 +232,7 @@ function verificationCallout(){
   const section=el('section',undefined,'verification-callout');
   const heading=el('h3','More Detailed Analysis — Check the Information with Buddy');
   const open=button('Check with Buddy',()=>openVerification(open),'act verification-button');
-  section.append(heading,el('p','Inspect the cited passages, review a study’s methods, or attach SOX decks and audit trails in Buddy.'),open);
+  section.append(heading,el('p','Inspect the cited passages, review a study’s methods, or attach '+(responseMode==='medical'?'medical reports or documents':'SOX decks and audit trails')+' in Buddy.'),open);
   return section;
 }
 function answerHandoff(direct,sources){
@@ -217,11 +249,11 @@ function renderGeneral(){
   const sources=data?.articles||[];
   const direct=data?{text:data.answer,blocks:(data.blocks||[]).map(block=>({text:block.text,references:sources.filter(ref=>block.sourceIds?.includes(ref.id))})),citations:sources}:null;
   const body=el('section',undefined,'overview-note search-answer');
-  if(direct)renderAnswer(body,direct);else body.append(el('p','Looking up supporting sources…','meta'));
+  if(direct){renderAnswer(body,direct)}else body.append(el('p','Looking up supporting sources…','meta'));
   card.append(body);
   displayedEvidence=direct?answerHandoff(direct,answerReferences(direct)):null;
   if(data?.status==='answered'){
-    if(topic && canSaveResearchQuestion(activeQuery,topic))card.append(saveControls(topic));
+    if(!pilot() && topic && canSaveResearchQuestion(activeQuery,topic))card.append(saveControls(topic));
     enrichResult(body,{readingParent:card,mode:'general',topic,query:activeQuery,answer:direct,articles:sources,visual:data.visual,illustrationPageId:data.illustrationPageId,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
     card.append(verificationCallout());
   }
@@ -262,12 +294,16 @@ function topicSourceGuide(){
   return guide;
 }
 function render(){
+  const tools=toolsFor(role===1,prompt=>{$('query').value=prompt;$('query').focus()});
+  tools.id='advisoryTools';
+  if($('advisoryTools'))$('advisoryTools').replaceWith(tools);
+  else $('find').after(tools);
   showImaging?.(professionalRole(role));
   updateResearchOption();
   mobile.setModelRole(roles[role]);
   for(const input of $('readingMode').querySelectorAll('input'))input.checked=input.value===roles[role];
   $('deskIntro').textContent=professionalRole(role)
-    ? 'Search clinical questions, compare published evidence, and review cited passages with Buddy.'
+    ? 'Verify ward decisions, check a guideline or rehearse a case presentation with Buddy.'
     : 'Explore health questions and the evidence behind them.';
   $('roleHint').textContent=readingProfile(role).guide;
   if(!topic && !searchRequest){
@@ -302,8 +338,9 @@ function render(){
     const overview=el('div',undefined,'overview-note search-answer');
     if(general)overview.append(el('h3','Browser Summary'));
     overview.append(el('p',activeQuery||topic,'answer-question'));
+    const localGuidance=general?symptomGuidance({question:activeQuery||topic,role:roles[role],mode:'search',topic},{enabled:publicConfig?.evidenceGraph===true}):null;
     refreshSynthesis(context);
-    direct=synthesis?.key===synthesisKey(context)&&['generated','sourced'].includes(synthesis.status)?synthesis.answer:searchAnswer(context,activeQuery||topic);
+    direct=synthesis?.key===synthesisKey(context)&&['generated','sourced'].includes(synthesis.status)?synthesis.answer:localGuidance?.answer||searchAnswer(context,activeQuery||topic);
     if(synthesis?.status==='loading'&&!direct.supported&&!direct.diagnosisNotice)direct={text:'Looking up supporting medical sources for your question…',blocks:[],citations:[],checks:[],supported:false};
     const state=synthesis?.key===synthesisKey(context)?synthesis:null;
     const researchPending=state?.status==='loading'&&professionalRole(role)&&context.researchModel&&(!context.browserModel||context.browserModel===context.researchModel);
@@ -315,11 +352,12 @@ function render(){
     if(clinicalReport&&state?.status!=='loading')renderClinicalFeedback(overview,state?.answer||direct);
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
     renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
+
     if(state?.code==='provider_model_mismatch'&&browserPicker.options.length>1)
       overview.append(button('Choose another model',openBrowserModels));
     if(queryNotice)overview.append(el('small',role===1?'Clinical reference; interpret evidence against the patient context and local protocols.'+(queryNotice.includes('not saved')?' This personal question is not saved to chat history.':''):queryNotice,'query-interpretation'));
     overview.classList.add('primary-medical-response');
-    header.append(overview,saveControls(topic),existingGuide||topicSourceGuide());
+    header.append(overview,...(context.private?[]:[saveControls(topic)]),existingGuide||topicSourceGuide());
   }
   card.append(header);
   if(focusedAction?.isConnected)focusedAction.focus({preventScroll:true});
@@ -343,9 +381,10 @@ function render(){
     const articleContext={topic,query:activeQuery,aliases:record?.aliases||[],role:roles[role],mode:'medical',answer:direct,
       articles:[...(live?.records||[]),...refs,...(catalog[topic]||[]).filter(row=>['core','guideline'].includes(row.kind)),
         ...(record?.url?[{title:record.title,url:record.url,publisher:'MedlinePlus'}]:[]),...Object.values(record?.links||{}).flat()]};
-    if(!direct.safety && direct.kind!=='platform' && (direct.supported||direct.blocks?.length||direct.generation)){
-      enrichResult(header.querySelector('.primary-medical-response'),{readingParent:card,...articleContext,visual:synthesis?.key===synthesisKey(currentContext())?synthesis.visual:null,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal});
-      card.append(verificationCallout());
+    const symptomImages=symptomVisualPlan({...articleContext,evidenceGraph:publicConfig?.evidenceGraph===true}).length>0;
+    if(!direct.safety && direct.kind!=='platform' && (direct.supported||direct.blocks?.length||direct.generation||symptomImages)){
+      enrichResult(header.querySelector('.primary-medical-response'),{readingParent:card,...articleContext,visual:synthesis?.key===synthesisKey(currentContext())?synthesis.visual:null,allowLookup:canSaveResearchQuestion(activeQuery),signal:imageView?.signal,evidenceGraph:publicConfig?.evidenceGraph===true});
+      if(direct.supported||direct.blocks?.length||direct.generation)card.append(verificationCallout());
     }else if(!direct.safety&&direct.kind!=='platform'&&aiRequested){
       readingList(card,suggestedArticles(articleContext));
     }
@@ -393,19 +432,32 @@ async function terminology(term,signal){
 let searchSequence=0;
 async function search(input,chosenTopic,confirmed=false){
   const query=String(input||'').trim();if(!query)return;
+  const stop=intercept(query,role===1);
+  if(stop){$('notice').textContent=stop;return}
+  const started=performance.now(),clinical=role===1;
   const field=$('query'),submitted=field.value;
   const clearSubmitted=()=>{if(submitted.trim()===query&&field.value===submitted)field.value=''};
   const buddyTask=buddyHealthTask(query);
   if(buddyTask && screenGeneralQuery(query).status==='ok'){
-    const opener=document.activeElement;
+    track(query,clinical);const opener=document.activeElement;
     if(buddy.show(opener)){copilot.showHealthGuide(buddyTask,query);clearSubmitted()}
     return;
   }
   if(synthesis?.key===synthesisKey(currentContext())&&prepareQuery(query).query===activeQuery&&(synthesis.status==='loading'||synthesis.retryAt>Date.now()))return;
   const sequence=++searchSequence;
+  browserProgress.hidden=false;
   $('searchSubmit').textContent='Searching…';$('find').setAttribute('aria-busy','true');$('notice').textContent='Looking for a sourced answer…';
-  try{await performSearch(query,chosenTopic,confirmed,clearSubmitted)}catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
-  finally{if(sequence===searchSequence){$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
+  try{
+    // Give web and mobile a paint opportunity before retrieval or synthesis.
+    if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(resolve));
+    if(sequence!==searchSequence)return;
+    await performSearch(query,chosenTopic,confirmed,clearSubmitted)
+  }catch{if(sequence===searchSequence){$('notice').textContent='This search could not finish. Please try again.';}}
+  finally{
+    const finish=()=>track(query,clinical,'lookup',performance.now()-started);
+    if(sequence===searchSequence&&synthesis?.status==='loading'&&synthesis.pending)synthesis.pending.then(finish,finish);
+    else finish();
+    if(sequence===searchSequence){if(synthesis?.status!=='loading')browserProgress.hidden=true;$('searchSubmit').textContent='Search';$('find').setAttribute('aria-busy','false')}}
 }
 async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   // A publication lookup can time out while the same browser answer stays on screen.
@@ -420,6 +472,8 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   const priorMode=responseMode,priorTopic=topic;
   displayedEvidence=null;generalResult=null;
   responseMode=classifyResponseMode(input,{index:lookupIndex,topic:priorTopic,previousMode:activeResearchReady?priorMode:undefined});
+  const pilotSymptoms=publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(input);
+  if(pilotSymptoms)responseMode='medical';
   const screened=screenGeneralQuery(input);
   const prepared=screened.status==='ok'&&responseMode==='medical'?prepareQuery(input):screened,status=prepared.status;
   if(status!=='ok'){
@@ -433,6 +487,10 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
     if(status!=='emergency')message.append(button('Edit question',()=>{$('query').focus();$('query').scrollIntoView({block:'center'})}));
     $('card').hidden=false;$('card').replaceChildren(message);$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
     return;
+  }
+  if(pilotSymptoms){
+    prepared.query=input;prepared.ephemeral=true;
+    prepared.notice='General information, not a diagnosis. This personal question is not saved to chat history.';
   }
   // Validate before auxiliary searches, image lookups and account activity.
   if(researchModel&&professionalRole(role)&&(!browserPicker.value||browserPicker.value===researchModel)){
@@ -465,8 +523,8 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   }
   if(priorMode==='general'){topic='';activeQuery='';unresolved=true;activeResearchReady=false;}
   input=prepared.query;queryNotice=prepared.notice||'';
-  const narrativeTopic=generalMode(role)?publicQuestionTopic(correctSpelling(input),lookupIndex):null;
-  const clarification=narrativeTopic===''?missingSymptomTopic:clarifyQuery(input,{topic,browser:true,context:!!activeQuery&&!unresolved});
+  const narrativeTopic=pilotSymptoms?symptomConcepts(input).map(concept=>concept.label).join(', '):generalMode(role)?publicQuestionTopic(correctSpelling(input),lookupIndex):null;
+  const clarification=pilotSymptoms?null:narrativeTopic===''?missingSymptomTopic:clarifyQuery(input,{topic,browser:true,context:!!activeQuery&&!unresolved});
   if(clarification){unresolved=true;copilot.sync();$('card').hidden=false;$('results').hidden=true;renderClarification($('card'),clarification,q=>search(q,null,true),draft=>{if(draft!==undefined)$('query').value=draft;$('query').focus()});$('notice').textContent='Choose a meaning or add the missing subject.';return;}
   $('card').hidden=false;$('copilot').hidden=false;
   const corrected=correctSpelling(input),code=codeQuery(input);
@@ -518,7 +576,7 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   }
   const subject=choices[0]||exact,match=Object.hasOwn(catalog,subject)?subject:null;
   aiRequested=true;
-  codes=codeResult;activeQuery=input;topic=subject;if(!prepared.ephemeral)void recordTopic(subject,'search',questionDeck(input)||1);activeResearchReady=true;live={message:'Searching Europe PMC…'};
+  codes=codeResult;activeQuery=input;topic=subject;if(!pilot()&&!prepared.ephemeral)void recordTopic(subject,'search',questionDeck(input)||1);activeResearchReady=true;live={message:'Searching Europe PMC…'};
   $('card').querySelectorAll('details[open]').forEach(d=>d.open=false);
   render();
   $('notice').textContent=(corrected!==input?'Understood as “'+corrected+'”. ':'')+'Preparing your cited answer…';
@@ -594,10 +652,10 @@ $('readingMode').addEventListener('change',event=>{
 render();
 $('notice').textContent='Ready. Ask a research question.';
 const queued=searchUI.ready(search);
-void chats.init();
+if(!pilot())void chats.init();
 const params=new URLSearchParams(location.search);
 const requested=params.get('q')||params.get('topic'),section=Number(params.get('section'));
-if(params.get('chat'))await chats.load(params.get('chat'));
+if(!pilot()&&params.get('chat'))await chats.load(params.get('chat'));
 else if(params.get('newchat')==='1')chats.reset();
 if(!queued && !params.get('chat') && requested){
   await search(requested,null,true);if(Number.isInteger(section)&&section>=1&&section<=7)research.select(section);

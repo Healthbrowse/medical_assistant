@@ -2,15 +2,20 @@ import {topicIndex,resolveSearch} from '../dist/discovery.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {decode,plainText} from './retrieval-text.mjs';
 import {medlineFeed} from './model-evidence.mjs';
-import {planLiterature} from './literature-plan.mjs';
+import {planLiterature,eligibleLiteratureTerms} from './literature-plan.mjs';
+import {adaptiveEnabled,adaptiveSources,publicSearchPlan} from './adaptive-evidence.mjs';
 import {usesRoleModels} from './model-provider.mjs';
 import {runLiteratureSearch} from './literature-search.mjs';
 export {plainText} from './retrieval-text.mjs';
 import {contextCareQuestion,publicQuestionTopic} from '../dist/query-input.js';
 import {retrievalTerms,usesActiveTopic} from '../dist/query-understanding.js';
+import {evidenceIntents} from '../dist/evidence-intents.js';
 import {domains} from '../dist/disease-framework.js';
 import {faqQuestions} from '../dist/faq-spec.js';
-import {readingProfile} from '../dist/reading-profiles.js';
+import {readingProfile,normalizeReadingRole} from '../dist/reading-profiles.js';
+import {symptomConcepts,isSymptomReport} from '../dist/symptom-concepts.js';
+import {graphRetrievalEnabled,rankEvidenceGraph} from './evidence-graph.mjs';
+import {evidenceRankingStrategy,evidenceAssessmentEnabled} from './evidence-ranking-policy.mjs';
 import {assessBuddySafety,hasUnsafeBuddyOutput} from '../dist/buddy-policy.js';
 import {assessSafety} from '../dist/safety-policy.js';
 import {parseFullText} from './pmc-fulltext.mjs';
@@ -139,6 +144,12 @@ async function collect(input,env,signal,fetcher,assets){
 }
 const packetCache=new Map(), meshIndexes=new WeakMap();
 const emptyPacket=gap=>({query_decomposition:[],retrieved_sources:[],evidence_gaps:[gap]});
+const publicSymptomQueries={itching:'itching',rash:'rash',pigmentation:'skin pigmentation'};
+function pilotConcepts(input,env){
+ if(!graphRetrievalEnabled(env)||normalizeReadingRole(input.role)!=='General reader'||input.attachments?.length||input.documentMode||!isSymptomReport(input.question))return [];
+ if([input.question,input.topic,input.searchQuery].filter(Boolean).some(value=>inspectQuery(value)!=='ok'))return [];
+ return symptomConcepts(input.question).slice(0,3);
+}
 function packetInputs(input,assets){
  const question=input.question||'';
  if([question,input.topic,input.searchQuery].filter(Boolean).some(value=>inspectQuery(value)!=='ok'))return null;
@@ -156,19 +167,26 @@ function packetInputs(input,assets){
   meshIndexes.set(assets,meshIndex);
  }
  const meshTerms=topics.flatMap(topic=>meshIndex?.get(topic)||[]).slice(0,6);
- return {terms,meshTerms,personal};
+ // The public condition and requested facets must survive keyword cleanup.
+ // Neither the narrative nor personal attributes enter this structured packet.
+ const subject=current||topics[0]||'';
+ const intents=evidenceIntents(question);
+ return {terms,meshTerms,personal,subject,intents};
 }
 export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch,assets,{research=false}={}){
- const args=packetInputs(input,assets);
+ const concepts=pilotConcepts(input,env),queries=concepts.map(concept=>publicSymptomQueries[concept.id]);
+ // The pilot uses public symptom names independently. Never combine the user's
+ // narrative, locations or timing into an outbound planner or literature query.
+ const args=queries.length?{terms:queries[0],meshTerms:[],personal:true}:packetInputs(input,assets);
  if(!args)return emptyPacket('This question needs a public biomedical topic before a literature search can run.');
  if(env.RETRIEVAL_LIVE==='off')return emptyPacket('Live literature retrieval is disabled in this environment.');
  const deterministicOnly=research||!!input.browserModel;
- const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.meshTerms.map(m=>m.id||m.label)]);
+ const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
  const cached=!args.personal&&packetCache.get(key);
  if(cached&&Date.now()-cached.time<30*60*1000)return cached.packet;
- const plan=await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
+ const plan=queries.length?{queries,planner:'symptom-concepts'}:await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
  if(!plan.queries.length)return emptyPacket('The search planner could not form an eligible public biomedical query.');
- const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
+ const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
  if(plan.planner==='deterministic')packet.evidence_gaps.push(research?'Search used public keywords and indexed terms for clinician research.':plan.reason==='explicit_browser_model'?
   'Search used public keywords and indexed terms without an AI planner for the selected Browser model.':
   'Search used public keywords and indexed terms because the model planner was unavailable.');
@@ -190,6 +208,9 @@ function selectedPassages(packet){
  });
 }
 export function scopedLocalEvidence(input,base){
+ // This marker is set only on server-created public symptom passages. They
+ // describe the new report, even when the browser still has another topic open.
+ if(base?.symptomPilot===true)return base;
  // Keep an unrelated active browser topic out of a new, explicit Buddy question.
  const q=String(input.question||''),followup=usesActiveTopic(q)||(input.role==='General reader'&&contextCareQuestion(q));
  const subjectWords=retrievalTerms(input.topic).split(' '),questionWords=new Set(retrievalTerms(q).split(' '));
@@ -198,10 +219,45 @@ export function scopedLocalEvidence(input,base){
  return {topic:input.topic,role:input.role,style:readingProfile(input.role).style,sources:[],
   domains:domains.slice(0,6).map((d,i)=>({id:i+1,title:d.title,question:faqQuestions[i],scope:d.scope}))};
 }
+async function retrieveAdaptive(input,env,signal,fetcher,assets){
+ const args=packetInputs(input,assets);
+ if(!args)return {sources:[],providers:[],retrievedAt:new Date().toISOString()};
+ const now=new Date().toISOString(),plan=publicSearchPlan(args,eligibleLiteratureTerms);
+ const request=async(name,url,accept,abort,max=700000)=>{
+  if(!await providerBudget(env,name,name==='MedlinePlus'?70:30))throw new RetrievalFailure('rate_limit');
+  return readBounded(await fetcher(url,{headers:{Accept:accept},redirect:'manual',signal:abort}),max);
+ };
+ const patient=adaptiveSources({plan,signal,request,parseMedline,plainText,sourcePassages,now});
+ // Leave time for model generation/review in Buddy. Do not discard a fast
+ // patient-information response while waiting for a slow literature provider.
+ const deadline=AbortSignal.timeout(input.mode==='chat'?5200:18000);
+ const combined=signal?AbortSignal.any([signal,deadline]):deadline;
+ const literature=await new Promise(resolve=>{
+  const fail=()=>finish({query_decomposition:[],retrieved_sources:[],evidence_gaps:['Indexed literature lookup did not finish within the adaptive retrieval budget.']});
+  const finish=value=>{combined.removeEventListener('abort',fail);resolve(value);};
+  if(combined.aborted){fail();return;}
+  combined.addEventListener('abort',fail,{once:true});
+  retrieveLiteraturePacket(input,env,combined,fetcher,assets).then(finish,fail);
+ });
+ const additional=await patient;
+ const literatureRows=selectedPassages(literature);
+ const provider={name:'Verified biomedical literature',status:literatureRows.length?'available':literature.evidence_gaps.some(g=>/unavailable|could not|did not finish/i.test(g))?'unavailable':'no_matches'};
+ return {sources:input.role==='General reader'?[...additional.sources,...literatureRows]:[...literatureRows,...additional.sources],
+  providers:[...additional.providers,provider],evidencePacket:literature,retrievedAt:now,adaptive:true};
+}
 export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,assets,{research=false}={}){
- if(env.RETRIEVAL_LIVE==='off')return base;
+ const graphPilot=pilotConcepts(input,env).length>0&&!base?.documentMode;
+ const withGraph=evidence=>{
+  if(!graphPilot)return evidence;
+  const ranked=rankEvidenceGraph(input,evidence,{strategy:evidenceRankingStrategy(env)});
+  return ranked?.graph?{...ranked,evidenceAssessmentEnabled:evidenceAssessmentEnabled(env),
+   retrieval:{...ranked.retrieval,graph:ranked.graph}}:ranked;
+ };
+ if(env.RETRIEVAL_LIVE==='off')return withGraph(base);
  let live;
- if(research||usesRoleModels(env)||input.buddyModel){
+ if(adaptiveEnabled(env)&&!graphPilot&&!research&&!base?.documentMode&&(usesRoleModels(env)||input.buddyModel)){
+  live=await retrieveAdaptive(input,env,signal,fetcher,assets);
+ }else if(graphPilot||research||usesRoleModels(env)||input.buddyModel){
   const packet=await retrieveLiteraturePacket(input,env,signal,fetcher,assets,{research});
   live={sources:selectedPassages(packet),evidencePacket:packet,retrievedAt:new Date().toISOString(),providers:[{name:'Verified biomedical literature',status:packet.retrieved_sources.length?'available':packet.evidence_gaps.some(g=>/unavailable|could not be completed/.test(g))?'unavailable':'no_matches'}]};
  }else live=await collect(input,env,signal,fetcher,assets);
@@ -209,7 +265,7 @@ export async function retrieveEvidence(input,base,env={},signal,fetcher=fetch,as
  base=scopedLocalEvidence(input,base);
  // Live retrieval is not training data and never accepts client-supplied passages.
  for(const source of [...live.sources,...(base?.sources||[])]){const key=source.deck+'|'+source.url+'|'+source.text;if(seen.has(key))continue;seen.add(key);sources.push({...source,id:'S'+(sources.length+1)})}
- return {...base,sources,
-  snapshot:live.retrievedAt||base?.snapshot,retrieval:{providers:live.providers,...(live.evidencePacket?{evidencePacket:live.evidencePacket}:{}),cached:!!live.cached,sourceCount:new Set(live.sources.map(s=>s.url)).size}};
+ return withGraph({...base,sources,
+  snapshot:live.retrievedAt||base?.snapshot,retrieval:{providers:live.providers,...(live.evidencePacket?{evidencePacket:live.evidencePacket}:{}),cached:!!live.cached,...(live.adaptive?{strategy:'adaptive-public-evidence-v1'}:{}),sourceCount:new Set(live.sources.map(s=>s.url)).size}});
 }
 export function clearRetrievalCache(){cache.clear();packetCache.clear();pending.clear()}

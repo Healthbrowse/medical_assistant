@@ -49,8 +49,9 @@ test('heading-aware ingestion retains treatment and diagnosis after symptoms',()
 });
 
 test('Two reading modes are selectable without changing clinical stored IDs',()=>{
+ assert.match(readFileSync(new URL('../dist/index.html',import.meta.url),'utf8'),/value="Medical professional".*Clinicians<\/span>/);
  assert.deepEqual(readingRoles.map(readingLabel),['General','Clinicians']);
  for(const saved of ['General reader','Patient','General'])assert.equal(normalizeReadingRole(saved),readingRoles[0]);
- for(const saved of ['Medical student','Student','Medical education'])assert.equal(normalizeReadingRole(saved),readingRoles[1]);
+ for(const saved of ['Medical student','Student','Medical education','Residents & Students'])assert.equal(normalizeReadingRole(saved),readingRoles[1]);
  for(const saved of ['Medical professional','Advanced professional','Clinicians'])assert.equal(normalizeReadingRole(saved),readingRoles[1]);
 });

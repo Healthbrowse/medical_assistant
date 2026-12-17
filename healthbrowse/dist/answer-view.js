@@ -3,10 +3,11 @@ import {clinicalSections} from './clinical-sections.js';
 import {renderRetry} from './retry-control.js';
 import {isDocumentReference} from './document-policy.js';
 import {renderClinicalResponseExtras} from './clinical-response-extras.js';
+import {renderEvidenceAssessment} from './evidence-assessment-view.js';
 const element=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text||'',className:cls||''});
 function sourceLink(cite,label){
  if(isDocumentReference(cite)){const b=element('button',label,'document-citation');b.type='button';b.onclick=()=>document.dispatchEvent(new CustomEvent('healthbrowse-document-source',{detail:cite}));return b}
- try{const url=new URL(cite.url);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return null;const a=element('a',label+' ↗');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
+ try{const url=new URL(cite.url);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return null;const a=element('a',label+' ↗');a.href=(url.hostname==='github.com'&&/^\/openstax\/osbooks-anatomy-physiology\/blob\/[a-f0-9]{40}\/modules\/m[0-9]+\/index\.cnxml$/.test(url.pathname))?'https://openstax.org/details/books/anatomy-and-physiology-2e':url.href;a.target='_blank';a.rel='noopener noreferrer';return a}catch{return null}
 }
 export function renderAnswer(parent,answer={},renderCheck,onRetry){
  const guidance=(text,refs,cls)=>{const p=element('p',text,cls);for(const ref of refs||[]){const link=sourceLink(ref,'['+(ref.id||'CDC')+']');if(link){link.setAttribute('aria-label','Source: '+ref.title);const span=element('span','','inline-citations');span.append(link);p.append(span)}}return p};
@@ -21,6 +22,11 @@ export function renderAnswer(parent,answer={},renderCheck,onRetry){
    const box=element('section','', 'answer-block');
    if(block.title&&block.title!=='Direct answer')box.append(element('h4',block.title));
    const text=element('p',block.text.replace(/ • /g,'\n• '),'answer-text');
+   if(block.decoded){
+    // Insert glosses as text only, leaving the source excerpt and link targets untouched.
+    const parts=text.textContent.split(/(\([^()]+\))/g);
+    text.replaceChildren(...parts.map((s,i)=>i%2?element('mark',s):document.createTextNode(s)));
+   }
    const refs=block.references?.length?block.references:block.citation?[block.citation]:[];
    const valid=refs.map((ref,j)=>({ref,link:sourceLink(ref,'['+(ref.id||String(i+1)+(refs.length>1?'.'+(j+1):''))+']')})).filter(r=>r.link);
    if(valid.length){const links=element('span','','inline-citations');for(const {ref,link} of valid){link.title=ref.title||'Supporting source';link.setAttribute('aria-label',[ref.id,ref.title||'Supporting passage'].filter(Boolean).join(' · '));if(!isDocumentReference(ref))link.addEventListener('click',event=>{if(event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const request=new CustomEvent('healthbrowse-source',{cancelable:true,detail:ref});if(!document.dispatchEvent(request))event.preventDefault()});links.append(link)}text.append(links)}
@@ -51,6 +57,7 @@ export function renderAnswer(parent,answer={},renderCheck,onRetry){
  if(answer.treatmentNotice&&(blocks.length||!answer.text?.includes(answer.treatmentNotice)))parent.append(element('p',answer.treatmentNotice,'treatment-notice'));
  if(answer.careAdvice)parent.append(guidance(answer.careAdvice.text,answer.careAdvice.references,'care-next-step'));
  renderFollowUps(parent,answer.followUpQuestions);
+ if(answer.symptomGuidance===true&&!answer.safety)renderEvidenceAssessment(parent,answer.evidenceAssessment);
  if(answer.audienceDisclaimer&&(blocks.length||!answer.text?.includes(answer.audienceDisclaimer)))parent.append(element('p',answer.audienceDisclaimer,'query-interpretation'));
  renderAnswerFooter(parent,answer,onRetry);
 }

@@ -1,0 +1,64 @@
+.advisory-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0;max-width:100%;font-size:.88rem}
+.advisory-tools summary{cursor:pointer;font-weight:600;padding:.5rem 0}
+.advisory-tools .act,.advisory-panel .act,.buddy-deck-content .act{white-space:normal;min-height:40px;margin:.2rem;padding:.5rem .8rem}
+.advisory-panel{width:min(38rem,94vw);max-height:85dvh;border:1px solid #88aaa5;border-radius:18px;padding:clamp(1rem,4vw,2rem);line-height:1.5;overflow-wrap:anywhere}
+.advisory-panel::backdrop{background:#102f3e88}
+.advisory-panel>button{float:right}
+.advisory-panel label{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.5rem 0}
+.advisory-panel textarea{display:block;width:100%;min-height:6rem;padding:.6rem;font:inherit}
+.advisory-panel select{min-height:40px}
+.buddy-deck-content mark{background:#daf3e7;color:#123e39}
+@media screen and (max-width: 767px){
+ .advisory-panel:has(select){
+  box-sizing:border-box;
+  max-height:calc(100dvh - 2rem);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+ }
+ .advisory-panel:has(select) > section{clear:both}
+ .advisory-panel label:has(> select){
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 8rem;
+  overflow-wrap:normal;
+  word-break:normal;
+  padding:.375rem 0;
+ }
+ .advisory-panel label > select{
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  font-size:max(1rem,16px);
+ }
+ .advisory-panel:has(select) .act{min-height:44px}
+ .advisory-panel:has(select) section > .act{
+  width:100%;
+  margin:.5rem 0 0;
+  background:#126151;
+  color:white;
+  font-weight:600;
+ }
+ .advisory-panel output:not(:empty){
+  display:block;
+  margin-top:.5rem;
+  font-weight:600;
+  text-align:center;
+ }
+}
+@media screen and (max-width: 21rem){
+ .advisory-panel label:has(> select){grid-template-columns:1fr;gap:.25rem}
+}
+@media print{
+ body:has(.advisory-panel[open])>*:not(.advisory-panel),.advisory-panel button{display:none!important}
+ .advisory-panel[open]{position:static;max-height:none;width:auto;border:0;overflow:visible}
+ .advisory-panel::backdrop{display:none}
+}
+
+.advisory-panel output:not(:empty){
+ display:block;
+ margin-top:.75rem;
+ padding:.75rem;
+ border-inline-start:3px solid #278574;
+ text-align:start;
+ font-weight:400;
+}
+.advisory-panel output span{display:block;margin-top:.35rem}
