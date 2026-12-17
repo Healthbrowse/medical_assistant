@@ -1,5 +1,10 @@
 // Public source summaries only. Never import study records or fit a patient risk model.
 const sources = {
+ definition: [
+  'Radiomics · Image analysis methods and challenges',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC6234198/',
+  'Radiomics is the use of software to extract numerical features from medical images. Features can describe the shape of a lesion, the distribution of image intensities and the spatial patterns of those intensities, also called texture.'
+ ],
  processing: [
   'CT radiomics variability in small lung nodules',
   'https://pmc.ncbi.nlm.nih.gov/articles/PMC6660971/',
@@ -46,7 +51,7 @@ export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
  const named=/\b(?:oncouq|three views[,]? one scan|lung ?1)\b/.test(q);
  const radio=/\bradiomics?\b/.test(context)||named;
  const risk=/\b(?:prognos\w*|surviv\w*|mortality|death|die|life expectancy|how long|outlook|day 730)\b/.test(q);
- const method=/\b(?:accuracy|accurate|stable|stability|uncertainty|model\w*|validat\w*|calibrat\w*|discrimination|auc|brier|predict\w*|bootstrap\w*|reliable|reliability)\b/.test(q);
+ const method=/\b(?:accuracy|accurate|stable|stability|consistent|consistency|uncertainty|model\w*|validat\w*|calibrat\w*|discrimination|auc|brier|predict\w*|bootstrap\w*|reliable|reliability)\b/.test(q);
  const keys=new Set();
  if(lung&&risk){
   keys.add('prognosis');
@@ -58,6 +63,7 @@ export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
  if(named||((radio||lung)&&/\b(?:bins?|binning|bin width\w*|discreti[sz]\w*|voxel\w*|preprocessing|processing|reproducib\w*|same scan|same ct)\b/.test(q)&&!/\b(?:mri|pet|ultrasound)\b/.test(q)&&
    (lung||/\bct\b/.test(q))))keys.add('processing');
  if(named||((radio||lung)&&method))keys.add('validation');
+ if(!keys.size&&/\bradiomics\b/.test(q)&&/^(?:(?:what (?:is|are)|explain|define|describe|how does) )?(?:ct |lung |cancer |mri )?radiomics\b/.test(q))keys.add('definition');
  return [...keys].map(key=>{
   const [title,url,text]=sources[key];
   return {title,url,text,heading:title,summary:true,sourceType:'HealthBrowse educational summary of '+title,scopeTerms:[],radiomicsKey:key};

@@ -1,3 +1,4 @@
+import {prepareCited} from '../server/model-cited.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {radiomicsSummaries} from '../server/radiomics-evidence.mjs';
@@ -5,6 +6,7 @@ import {educationEvidence,addEducation} from '../server/education-evidence.mjs';
 const keys=(question,opts={})=>radiomicsSummaries({question,...opts}).map(x=>x.radiomicsKey);
 test('separate repeated measurements, cohort identity and model validation',()=>{
  assert.deepEqual(keys('Why does CT radiomics bin width affect model accuracy?'),['processing','validation']);
+ assert.deepEqual(keys('What is radiomics?'),['definition']);
  assert.deepEqual(keys('Three views, one scan'),['cohort','processing','validation']);
  assert.deepEqual(keys('Bland-Altman limits of agreement for MRI ADC'),['agreement']);
  assert.deepEqual(keys('Clinical conformal prediction sets'),['coverage']);
@@ -28,5 +30,19 @@ test('summaries pass passage safety, preserve live sources and have unique citat
   const result=addEducation({sources:[live]},rows,input);
   assert.equal(result.sources.at(-1).text,'existing');
   assert.equal(new Set(result.sources.map(x=>x.id)).size,result.sources.length);
+ }
+});
+
+test('cited generation receives prognosis limits and source IDs for search and chat',()=>{
+ for(const [mode,role] of [['search','General reader'],['chat','Medical professional']]){
+  const input={question:'Does a stable NSCLC radiomics model predict my survival?',topic:'NSCLC',role,mode};
+  const evidence=addEducation(null,educationEvidence({},input),input);
+  const prepared=prepareCited(input,evidence);
+  assert.match(prepared.messages[0].content,/Never infer an individual diagnosis/);
+  for(const key of ['validation','prognosis']){
+   const row=prepared.evidence.sources.find(x=>x.radiomicsKey===key);
+   assert.ok(row?.summary);
+   assert.ok(prepared.messages[1].content.includes(row.id));
+  }
  }
 });
