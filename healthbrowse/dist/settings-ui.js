@@ -73,7 +73,7 @@ export function setupAccountSettings({getClient,getSession}){
  const timezones=[...new Set(['UTC',Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.('timeZone')||[])])];
  timezones.forEach(zone=>$('settingsTimezone').append(new Option(zone.replaceAll('_',' '),zone)));
  function preferences(data){timezone=data.timezone||'UTC';if(!timezones.includes(timezone))$('settingsTimezone').append(new Option(timezone,timezone));$('settingsTimezone').value=timezone}
- function formatTime(value){try{return new Date(value).toLocaleString(undefined,{timeZone:timezone})}catch{return 'Time unavailable'}}
+ function formatTime(value){try{return new Date(value).toLocaleString(document.documentElement.lang==="hi"?"hi-IN":undefined,{timeZone:timezone})}catch{return 'Time unavailable'}}
  const updateStrength=()=>{
   const password=$('newPassword').value,criteria=passwordCriteria(password,$('confirmPassword').value);
   const variety=[/[a-z]/,/[A-Z]/,/\d/,/[^\w]/].filter(re=>re.test(password)).length;

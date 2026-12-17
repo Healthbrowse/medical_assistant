@@ -1,4 +1,3 @@
-import {localizeAnswer} from './language.js';
 import {pilot,toolsFor,sheetButton,reviewButton,intercept,track} from './pilot-ui.js';
 import {asksPressureRoutine,pressureDecks,pressureAnswer,pressureSections,pressureTopic,pressureQuestion} from './blood-pressure-routine.js';
 import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
@@ -153,7 +152,7 @@ export function setupCopilot(browserContext,actions={}){
     if(expanded && (previous.querySelector('.buddy-deck .inline-citations a') || expanded.some((open,i)=>open && i>0) || !expanded.some(Boolean)))response.querySelectorAll('.buddy-deck').forEach((item,i)=>item.open=expanded[i]??false);
     deckViews.set(t,response);
    }
-   localizeAnswer(response,Boolean(c.attachments?.length||privateConversation||c.private||pilot()));
+
    if(t.visual)renderEducationalVisual(response,t.visual);
    if(t.frameworkVersion!==frameworkVersion)response.append(node('small','Saved using the previous framework. Section numbers refer to that version.'));
    if(t.evidenceChoices&&t===history.at(-1)&&!busy&&!$('scopeQuestion').childElementCount){
