@@ -28,7 +28,7 @@ def check(browser, width):
         if path.startswith("/api/"):
             requests.append(path)
             return r.fulfill(json={
-                "supabaseUrl": "https://fixture.example.test", "supabaseAnonKey": "fixture",
+                "clinicianValidation": True, "supabaseUrl": "https://fixture.example.test", "supabaseAnonKey": "fixture",
                 "settings": {"readingMode": "General reader", "theme": "system", "timezone": "UTC"},
                 "items": [], "profile": {"firstName": "Search", "lastName": "Test"},
                 "version": "research-v1", "accepted": True,
@@ -84,6 +84,48 @@ def check(browser, width):
     expect(desk.locator("#searchSubmit")).to_have_text("Search")
     expect(page.locator("#authSubmit")).to_have_text("Log in")
     expect(desk.locator(".test-label")).to_have_text("Search")
+    desk.evaluate("localStorage.removeItem('guest')")
+    desk.locator("#buddyLauncher").click(timeout=4000)
+    upload = desk.locator('#ask input[type="file"]')
+    reports = [
+        {"name":"chest.txt","mimeType":"text/plain","buffer":b"Imaging Note: Chest X-ray shows a 3.2 cm right hilar mass; non-contrast CT head is negative."},
+        {"name":"heart.txt","mimeType":"text/plain","buffer":b"ECG shows nonspecific T-wave flattening in V3-V4."},
+    ]
+    desk.evaluate("Object.defineProperty(window, 'LanguageModel', {value: undefined, configurable: true})")
+    upload.set_input_files(reports)
+    expect(desk.locator("#attachmentText")).to_have_value(reports[0]["buffer"].decode())
+    desk.locator(".attachment-primary").click()
+    expect(desk.locator("#attachmentText")).to_have_value(reports[1]["buffer"].decode())
+    desk.locator(".attachment-primary").click()
+    panel = desk.locator(".report-summary")
+    expect(panel).to_be_visible()
+    expect(panel.locator("blockquote")).to_have_count(3)
+    expect(panel).to_contain_text("3.2 cm right hilar mass")
+    expect(panel).to_contain_text("CT head is negative")
+    expect(panel).to_contain_text("T-wave flattening")
+    assert panel.evaluate("e => e.scrollWidth <= e.clientWidth+1")
+    composer = desk.locator("#question")
+    composer.fill("My own question")
+    panel.locator("button").first.click()
+    expect(composer).to_have_value("My own question")
+    composer.fill("")
+    panel.locator("button").first.click()
+    expect(composer).to_have_value("Quote the imaging findings and impression separately. Keep size, location, side and comparison dates as reported. What follow-up is explicitly recommended in the report? Cite the passage or say it is not stated.")
+    assert not any(x.startswith("/api/ai/answer") for x in requests)
+    # Build an entirely synthetic PDF in the browser, then use the actual PDF worker.
+    source = context.new_page()
+    source.set_content("<p>EEG findings: Slowing is present. No seizures recorded.</p>")
+    pdf = source.pdf()
+    source.close()
+    upload.set_input_files({"name": "eeg.pdf", "mimeType": "application/pdf", "buffer": pdf})
+    expect(desk.locator("#attachmentText")).to_have_value("EEG findings: Slowing is present. No seizures recorded.")
+    desk.locator(".attachment-primary").click()
+    expect(panel).to_contain_text("No seizures recorded.")
+    expect(panel.locator("blockquote")).to_have_count(5)
+    expect(desk.locator(".attachment-trigger")).to_be_disabled()
+    assert not any(x.startswith("/api/ai/answer") for x in requests)
+    desk.evaluate("document.dispatchEvent(new Event('healthbrowse-session-cleared'))")
+    expect(panel).to_have_count(0)
     assert "/api/me/translate" not in requests
     assert not errors, errors
     context.close()

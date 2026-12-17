@@ -1,3 +1,5 @@
+import {reportPanel} from './report-panel.js';
+import {publicConfig} from './account-client.js';
 import {buddyIcon} from './buddy-layout.js';
 import {documentLimits,validateDocuments,isDocumentReference} from './document-policy.js';
 let files=[],version=0;
@@ -28,11 +30,16 @@ export function setupAttachments(){
  const dialog=el('dialog','','attachment-dialog');dialog.setAttribute('aria-labelledby','attachmentTitle');
  const head=el('header'),title=el('h2','Review document');title.id='attachmentTitle';const close=button('×',()=>dialog.close(),'attachment-close');close.setAttribute('aria-label','Close document review');head.append(title,close);
  const body=el('div','','attachment-body');dialog.append(head,body);document.body.append(dialog);
- let reading=false,generation=0;
+ let reading=false,generation=0,queue=[],advance=false;
+ const enabled=()=>publicConfig?.clinicianValidation===true;
  function render(){
   for(const host of hosts){host.replaceChildren();host.hidden=!files.length;
    for(const [i,f] of files.entries()){const chip=el('div','','attachment-chip');const review=button('Document '+(i+1)+' · '+f.name,()=>reviewFile(f,false));review.title='Review '+f.name;chip.append(review,button('×',()=>{files=files.filter(x=>x.id!==f.id);emit()},'attachment-remove'));chip.lastChild.setAttribute('aria-label','Remove '+f.name);host.append(chip)}
    host.append(el('small','Buddy will cite passages from these files.','attachment-note'));
+   if(enabled()){
+    const panel=reportPanel(getAttachments(),$('question'));
+    if(panel)host.append(panel);
+   }
   }
   for(const t of triggers)t.disabled=reading||files.length>=documentLimits.files;
  }
@@ -51,8 +58,9 @@ export function setupAttachments(){
   const use=button(isNew?'Attach document':'Save reviewed text',()=>{
    try{draft[active].text=area.value;
     if(preview&&!area.value.trim()){status.textContent='Add the written findings or report text before attaching.';area.focus();return}
-    const next={...file,pages:draft.filter(p=>p.text.trim())};const candidates=isNew?[...files,next]:files.map(f=>f.id===file.id?next:f);validateDocuments(candidates.map(({id,kind,pages})=>({id,kind,pages})));files=candidates;emit();dialog.close()}catch(error){status.textContent=error.message}
+    const next={...file,pages:draft.filter(p=>p.text.trim())};const candidates=isNew?[...files,next]:files.map(f=>f.id===file.id?next:f);validateDocuments(candidates.map(({id,kind,pages})=>({id,kind,pages})));files=candidates;advance=true;emit();dialog.close()}catch(error){status.textContent=error.message}
   },'attachment-primary');
+  if(queue.length)body.append(el('small','Review each file. Closing cancels the remaining queue.'));
   body.append(pages,label,area,status,use);if(!dialog.open)dialog.showModal();
  }
  async function choose(file){
@@ -65,15 +73,34 @@ export function setupAttachments(){
  }
  const container=$('ask');
  const fileInput=el('input');fileInput.type='file';fileInput.accept='.pdf,.docx,.pptx,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp';fileInput.hidden=true;
- fileInput.addEventListener('change',()=>{void choose(fileInput.files?.[0]);fileInput.value=''});
+ fileInput.multiple=enabled();
+ fileInput.addEventListener('change',()=>{
+  const selected=Array.from(fileInput.files||[]);fileInput.value='';
+  if(!selected.length)return;
+  if(selected.length+files.length>documentLimits.files){
+   title.textContent='Too many documents';body.replaceChildren(el('p','Attach one to three documents.'));
+   dialog.showModal();return;
+  }
+  queue=selected;void choose(queue.shift());
+ });
  const trigger=button('',()=>fileInput.click(),'attachment-trigger');trigger.append(buddyIcon('add'));trigger.title='Attach a document, report image or tabular dataset';trigger.setAttribute('aria-label','Attach a document for Buddy');
  container.querySelector('.buddy-composer-actions').prepend(trigger);container.append(fileInput);triggers.push(trigger);
  const host=el('div','','attachment-list');host.hidden=true;host.setAttribute('aria-label','Attached documents');container.before(host);hosts.push(host);
  document.addEventListener('healthbrowse-documents-changed',render);
- document.addEventListener('healthbrowse-session-cleared',clearAttachments);
+ function discard(){
+  queue=[];advance=false;generation++;reading=false;fileInput.value='';
+  if(dialog.open)dialog.close();
+  body.replaceChildren();clearAttachments();render();
+ }
+ document.addEventListener('healthbrowse-session-cleared',discard);
  $('newChat').addEventListener('click',clearAttachments);$('clearChat').addEventListener('click',clearAttachments);
- window.addEventListener('pagehide',()=>{generation++;files=[];body.replaceChildren()});
- dialog.addEventListener('close',()=>{generation++;reading=false;render();body.replaceChildren()});
+ window.addEventListener('pagehide',discard);
+ dialog.addEventListener('close',()=>{
+  generation++;reading=false;body.replaceChildren();
+  if(!advance)queue=[];
+  advance=false;render();
+  if(queue.length)void choose(queue.shift());
+ });
  document.addEventListener('healthbrowse-document-source',event=>{const ref=event.detail;if(!isDocumentReference(ref))return;title.textContent=ref.title||'Document passage';body.replaceChildren(el('p','Excerpt from your document.','attachment-note'),el('blockquote',ref.quote||ref.text,'attachment-passage'));if(!dialog.open)dialog.showModal()});
  render();
 }
