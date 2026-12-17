@@ -10,7 +10,13 @@ const revision='b0058a743bdd2cc08196abaaa7d5469970c0d80c';
 const tokens=text=>(String(text||'').toLowerCase().match(/\btype[ -]+\d+\b|[a-z][a-z-]*/g)||[])
  .map(word=>word.replace(/[ -]+(?=\d)/g,' '));
 const stem=w=>w.length>4?w.replace(/ies$/,'y').replace(/s$/,''):w;
+import {radiomicsSummaries} from './radiomics-evidence.mjs';
 export function educationEvidence(assets,input){
+ const summaries=radiomicsSummaries(input);
+ if(!summaries.length)return textbookEvidence(assets,input);
+ return summaries.flatMap(({text,...meta})=>sourcePassages(text,meta));
+}
+function textbookEvidence(assets,input){
  if(!assets['/education-sources.json'])return [];
  let index=cache.get(assets);
  if(!index){
