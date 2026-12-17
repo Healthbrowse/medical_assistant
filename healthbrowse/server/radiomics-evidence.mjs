@@ -1,3 +1,4 @@
+import {studyIntent} from '../dist/study-intent.js';
 // Public source summaries only. Never import study records or fit a patient risk model.
 const sources = {
  censoring: [
@@ -72,7 +73,7 @@ const sources = {
  ]
 };
 
-export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
+export function radiomicsSummaries({question='',topic='',mode,attachments,history}={}) {
  if(attachments?.length)return [];
  const q=String(question).toLowerCase().replace(/[-_]/g,' ');
  const follow=mode==='chat' && /^(?:and |what about |how about |does (?:that|it)|can (?:it|i trust)|why |is (?:that|it)|what does (?:that|it))/.test(q);
@@ -109,6 +110,12 @@ export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
    (lung||/\bct\b/.test(q))))keys.add('processing');
  if((named&&keys.has('cohort'))||((radio||lung)&&method))keys.add('validation');
  if(!keys.size&&/\bradiomics\b/.test(q)&&/^(?:(?:what (?:is|are)|explain|define|describe|how does) )?(?:ct |lung |cancer |mri )?radiomics(?: work| features)?[?.! ]*$/.test(q))keys.add('definition');
+ const inferred=studyIntent({question,topic,mode,history});
+ if(inferred&&(!keys.size||question.includes('Clinician clarification / current follow-up:'))){
+  const {label,lung}=inferred;
+  const key=label==='overview'?'definition':label==='decision'?'validation':label==='evidence'?'validation':label;
+  if(Object.hasOwn(sources,key)&&!(key==='processing'&&!lung&&!/\bct\b/.test(q)))keys.add(key);
+ }
  return [...keys].map(key=>{
   const [title,url,text]=sources[key];
   return {title,url,text,heading:title,summary:true,sourceType:'HealthBrowse educational summary of '+title,scopeTerms:[],radiomicsKey:key};

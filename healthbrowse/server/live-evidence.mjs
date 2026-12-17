@@ -1,3 +1,4 @@
+import {studyIntent} from '../dist/study-intent.js';
 import {topicIndex,resolveSearch} from '../dist/discovery.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {decode,plainText} from './retrieval-text.mjs';
@@ -153,6 +154,9 @@ function pilotConcepts(input,env){
 function packetInputs(input,assets){
  const question=input.question||'';
  if([question,input.topic,input.searchQuery].filter(Boolean).some(value=>inspectQuery(value)!=='ok'))return null;
+ const intent=studyIntent(input);
+ // Emit only fixed public vocabulary for these intents, never case details.
+ if(intent)return {terms:intent.terms,meshTerms:[],personal:true,subject:'',intents:evidenceIntents(input.question)};
  const index=medicalTopicIndex(assets);
  const current=index.get((input.topic||'').toLowerCase());
  // Only catalogued public concepts leave the app when working from a personal narrative.

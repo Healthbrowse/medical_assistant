@@ -1,3 +1,4 @@
+import {clinicalWorkflow} from '../dist/study-intent.js';
 import {advised,disrespect} from './advisory-prompts.mjs';
 import {sensitive,privacyNotice} from '../dist/advisory.js';
 import {abortable} from '../dist/request-deadline.js';
@@ -251,7 +252,7 @@ async function runModel(request,env,assets){
   if(checkAccess){
    try{clinicianVerified=await hasClinicianAccess(env,user)}
    catch{fail(503,'clinician_access_unavailable','Clinician access could not be verified.')}
-   research=researchEnabled&&route==='professional'&&(!userSelected||requestedResearch)&&clinicianVerified;
+   research=researchEnabled&&route==='professional'&&((!userSelected&&!clinicalWorkflow(b))||requestedResearch)&&clinicianVerified;
   }
   if(requestedResearch&&!researchEnabled)fail(503,'model_not_configured','The clinician research Space is unavailable.');
   if(requestedResearch&&!research)fail(403,'clinician_required','OpenBioLLM research requires a verified clinician account in clinician mode.');

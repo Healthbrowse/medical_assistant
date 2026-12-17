@@ -1,3 +1,4 @@
+import {studyInstructions} from '../dist/study-intent.js';
 import {radiomicsRules} from './radiomics-evidence.mjs';
 import {preference} from '../dist/advisory.js';
 import {pressureAnswer,pressureDecks} from '../dist/blood-pressure-routine.js';
@@ -163,7 +164,7 @@ Return JSON matching the schema. Use one independently supported medical point p
  const nutritionRules=evidenceIntents(input.question).includes('nutrition')?
   ' When asked about food with a named condition, distinguish ordinary healthy-eating guidance from disease-specific evidence. A general nutrition page does not prove that a food or supplement treats or cures the condition, nor that avoiding particular foods is required. Do not invent condition-specific dietary restrictions or benefits; state the evidence gap when needed.':'';
  const summaryRules=sources.some(s=>s.summary===true)||deckEvidence.some(deck=>deck.passages.some(s=>s.summary===true))?' Sources marked summary:true are HealthBrowse-authored summaries of linked guidance. They are not verbatim publisher quotations or independently validated clinical guidance. Preserve that provenance and do not describe their wording as an exact quote from the linked publisher.':'';
- return {briefGeneral,clinicalDefinition,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(sources.some(s=>s.radiomicsKey)?radiomicsRules:'')+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
+ return {briefGeneral,clinicalDefinition,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+studyInstructions(input)+(sources.some(s=>s.radiomicsKey)?radiomicsRules:'')+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
 const summaryVerification='HealthBrowse-authored summary of linked guidance; not a publisher quotation or independent clinical validation.';

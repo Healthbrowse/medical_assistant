@@ -1,3 +1,4 @@
+import {probePlan} from './study-intent.js';
 // Workflow routing only. These patterns do not diagnose, assign triage scores,
 // establish source authority, or verify a clinician's credentials.
 const domainRules=[
@@ -55,7 +56,10 @@ export function inferClinicalContext(question,known={}){
 export function clinicalClarification(input){
  if(input.mode!=='chat'||input.role!=='Medical professional')return null;
  const q=input.question||'',context=inferClinicalContext(q,input.clinicalContext||{});
- if(context.clarified||bypassClinicalClarification(q)||!complexClinicalQuestion(q))return null;
+ if(context.clarified||bypassClinicalClarification(q))return null;
+ const plan=probePlan(input);
+ if(plan)return {kind:'clinical',...plan,caseQuestion:q,clinicalContext:context,allowEdit:true};
+ if(!complexClinicalQuestion(q))return null;
  const domains=clinicalDomains(q),questions=[];
  // Prioritize missing decision variables over presentation preferences.
  if(/\b(shock|hypotension|syncope|acute bleeding|chest pain)\b/i.test(q)&&!/\b(stable|unstable|bp|map|blood pressure)\b/i.test(q))
@@ -84,6 +88,8 @@ export function clinicalClarification(input){
  // Once all workflow fields are known, do not force a clinical-data questionnaire
  // for every follow-up. Missing patient variables are then explicit evidence gaps.
  if(context.perspective&&context.setting&&context.goal&&context.depth)return null;
+ if(questions.length<3)questions.push('Which decision or outcome should the evidence address first?');
+ if(questions.length<3)questions.push('What constraints or missing information could change that decision?');
  return {kind:'clinical',title:'Let’s focus the clinical question',
   text:'This appears to involve '+(domains.join('; ')||'General Internal Medicine')+'.',
   questions:questions.slice(0,3),choices:[{label:'Proceed with explicit assumptions',query:'Proceed directly with explicit assumptions.'}],allowEdit:true,

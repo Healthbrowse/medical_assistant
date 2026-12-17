@@ -1,3 +1,4 @@
+import {clinicalWorkflow} from './study-intent.js';
 import {pilot,toolsFor,sheetButton,reviewButton,intercept,track} from './pilot-ui.js';
 import {asksPressureRoutine,pressureDecks,pressureAnswer,pressureSections,pressureTopic,pressureQuestion} from './blood-pressure-routine.js';
 import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
@@ -178,7 +179,10 @@ export function setupCopilot(browserContext,actions={}){
   let c=conversationContext(browser);
   let enteredQuestion=q;
   const clinician=readingProfile(c.role).index===1;
-  const researchActive=clinician&&c.researchModel&&(!buddyModel||buddyModel===c.researchModel);
+  const researchActive=clinician&&c.researchModel&&((!buddyModel&&!clinicalWorkflow({...c,question:q,mode:'chat'})&&!pendingClinical)||buddyModel===c.researchModel);
+  if(pendingClinical?.reportVersion!==undefined&&pendingClinical.reportVersion!==(c.attachmentVersion||0)){
+   pendingClinical=null;clinicalCase='';
+  }
   const clinicalTurn=clinician?resolveClinicalTurn(q,{pending:pendingClinical,caseQuestion:clinicalCase,preferences:clinicianPreferences}):null;
   if(clinicalTurn){q=clinicalTurn.question;c={...c,clinicalContext:clinicalTurn.context};}
   const clinicalFocused=clinician&&(complexClinicalQuestion(q)||!!clinicalTurn?.caseQuestion);
@@ -215,13 +219,14 @@ export function setupCopilot(browserContext,actions={}){
   }:null;
   const clarification=(symptomStart||symptomRepeat)&&status==='ok'?null:status==='ok'&&!fileMode&&!guidedDeck&&missingDeckTopic?missingDeckTopic:narrativeTopic===''?missingSymptomTopic:status==='ok'&&!general&&!audit&&!guidedDeck&&!fileMode?clarifyQuery(q,{topic:c.topic,context:true}):null;
   if(clarification){renderClarification($('scopeQuestion'),clarification,query=>void ask(query),draft=>{if(draft!==undefined)$('question').value=draft;$('question').focus()});return;}
-  const clinicalQuestionPrompt=status==='ok'&&clinician&&!general&&!audit&&!guidedDeck
-   ?clinicalClarification({question:q,role:'Medical professional',mode:'chat',clinicalContext:c.clinicalContext}):null;
+  const clinicalQuestionPrompt=status==='ok'&&clinician&&!researchActive&&!help&&!general&&!audit&&!guidedDeck
+   ?clinicalClarification({question:q,role:'Medical professional',mode:'chat',topic:c.topic,
+     documentMode:fileMode,clinicalContext:c.clinicalContext}):null;
   if(clinicalQuestionPrompt){
-   pendingClinical=clinicalQuestionPrompt;clinicianPreferences=clinicalPreferences(clinicalQuestionPrompt.clinicalContext);
+   pendingClinical=fileMode?{...clinicalQuestionPrompt,reportVersion:c.attachmentVersion||0}:clinicalQuestionPrompt;clinicianPreferences=clinicalPreferences(clinicalQuestionPrompt.clinicalContext);
    renderClarification($('scopeQuestion'),clinicalQuestionPrompt,query=>void ask(query),()=>{$('question').focus()});return;
   }
-  if(status==='ok'&&clinicalTurn){pendingClinical=null;clinicalCase=clinicalTurn.caseQuestion;clinicianPreferences=clinicalPreferences(clinicalTurn.context);}
+  if(status==='ok'&&clinicalTurn){pendingClinical=null;clinicalCase=fileMode?'':clinicalTurn.caseQuestion;clinicianPreferences=clinicalPreferences(clinicalTurn.context);}
   const choices=narrativeTopic==null&&status==='ok'&&!general&&!audit&&!fileMode&&!guidedDeck?actions.scopeChoice?.(q)||[]:[];
   const previousTopic=c.topic;
   if(status==='ok'&&symptomStart){
