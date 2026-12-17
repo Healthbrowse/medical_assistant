@@ -2,6 +2,18 @@
 'use strict';
 // Only application copy is translated. No page content is sent to a translation service.
 const hindi = {
+  "AI Agents": "एआई एजेंट",
+  "Medical Report Agent": "मेडिकल रिपोर्ट एजेंट",
+  "Clinical Findings Agent": "नैदानिक निष्कर्ष एजेंट",
+  "Licence Verification Agent": "लाइसेंस सत्यापन एजेंट",
+  "Only designated reviewers can verify licences.": "केवल अधिकृत समीक्षक ही लाइसेंस सत्यापित कर सकते हैं।",
+  "No written findings found. Check the attached text.": "लिखित निष्कर्ष नहीं मिले। संलग्न पाठ जाँचें।",
+  "Remove a document in chat to attach another.": "नया दस्तावेज़ जोड़ने के लिए चैट से एक दस्तावेज़ हटाएँ।",
+  "Attach a written report, check its text and prepare a question.": "लिखित रिपोर्ट जोड़ें, उसका पाठ जाँचें और सवाल तैयार करें।",
+  "Review reported, suggested and possible findings.": "दर्ज निष्कर्षों, संकेतों और संभावित निष्कर्षों की समीक्षा करें।",
+  "Attach a written report to review findings. Raw scans and waveforms cannot be read.": "निष्कर्षों की समीक्षा के लिए लिखित रिपोर्ट जोड़ें। मूल स्कैन और तरंगें पढ़ी नहीं जा सकतीं।",
+  "Check registration details against the official register.": "आधिकारिक रजिस्टर से पंजीकरण विवरण का मिलान करें।",
+  "Reviewer access could not be checked. Reopen to retry.": "समीक्षक की अनुमति जाँची नहीं जा सकी। दोबारा खोलें।",
   "HealthBrowse AI · Research atlas": "HealthBrowse AI · शोध संग्रह",
   "Skip to research desk": "शोध डेस्क पर जाएँ",
   "HealthBrowse AI home": "HealthBrowse AI का मुखपृष्ठ",
