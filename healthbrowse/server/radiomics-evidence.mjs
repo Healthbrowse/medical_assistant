@@ -1,5 +1,30 @@
 // Public source summaries only. Never import study records or fit a patient risk model.
 const sources = {
+ censoring: [
+  'Survival studies · Follow-up and censoring',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC7941573/',
+  'Right censoring means that the event has not been observed by the last known follow-up. If follow-up ends before a two-year survival endpoint without a recorded death, the two-year outcome is unknown. That record alone establishes neither death nor survival at two years.'
+ ],
+ separation: [
+  'Medical imaging evaluation · Data leakage',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC10289177/',
+  'Multiple images or regions from one patient can be correlated. In medical imaging studies evaluating performance on new patients, keep all views from each patient together when splitting training and test data. Sharing patients across those sets can make performance look better than it is.'
+ ],
+ refit: [
+  'Stability of clinical prediction models',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC10952221/',
+  'To assess how sensitive estimated risks are to the development sample, draw bootstrap samples of patients with replacement and repeat the model development process. Compare the predictions from these refitted models for the same person. This measures instability across refits, not the chance that a particular prediction is correct.'
+ ],
+ scoring: [
+  'Developing clinical prediction models · Performance measures',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC11369751/',
+  'The Brier score for a binary outcome averages the squared differences between predicted probabilities and observed outcomes coded as zero or one. Lower scores indicate smaller probability errors on the same evaluation sample. The area under the ROC curve (AUC) measures how well a model ranks cases relative to noncases.'
+ ],
+ diffusion: [
+  'Head and neck cancer · Test–retest diffusion MRI',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC12862471/',
+  'A head and neck cancer study examined how reproducible apparent diffusion coefficient (ADC) measurements were on repeated diffusion MRI scans using a 1.5 T MR-linac. That experiment concerns MRI measurement repeatability. It does not validate a lung CT survival model.'
+ ],
  definition: [
   'Radiomics · Image analysis methods and challenges',
   'https://pmc.ncbi.nlm.nih.gov/articles/PMC6234198/',
@@ -46,23 +71,33 @@ export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
  if(attachments?.length)return [];
  const q=String(question).toLowerCase().replace(/[-_]/g,' ');
  const follow=mode==='chat' && /^(?:and |what about |how about |does (?:that|it)|can (?:it|i trust)|why |is (?:that|it)|what does (?:that|it))/.test(q);
- const context=follow && /\b(?:it|that|this|these|those|model|calibration|coverage|survival|prognosis|binning|stability)\b/.test(q)?q+' '+String(topic).toLowerCase().replace(/[-_]/g,' '):q;
+ const context=follow && /\b(?:it|that|this|these|those|model|calibration|coverage|survival|prognosis|binning|stability|bootstrap|brier|auc|censoring|leakage)\b/.test(q)?q+' '+String(topic).toLowerCase().replace(/[-_]/g,' '):q;
  const lung=/\b(?:nsclc|non small cell lung cancer|lung cancer|lung ?1)\b/.test(context);
  const named=/\b(?:oncouq|three views[,]? one scan|lung ?1)\b/.test(q);
  const radio=/\bradiomics?\b/.test(context)||named;
  const risk=/\b(?:prognos\w*|surviv\w*|mortality|death|die|life expectancy|how long|outlook|day 730)\b/.test(q);
  const method=/\b(?:accuracy|accurate|stable|stability|consistent|consistency|uncertainty|model\w*|validat\w*|calibrat\w*|discrimination|auc|brier|predict\w*|bootstrap\w*|reliable|reliability)\b/.test(q);
  const keys=new Set();
- if(lung&&risk){
+ const study=radio||lung||/\b(?:clinical|medical|oncology|cancer|survival analysis|survival study)\b/.test(context);
+ const diffusion=/\b(?:adc|apparent diffusion coefficient)\b/.test(context)&&
+  /\b(?:mri|dwi|diffusion|mr linac|head and neck)\b/.test(context);
+ if(study&&/\b(?:censor(?:ed|ing)|lost to follow ?up|incomplete follow ?up)\b/.test(q))keys.add('censoring');
+ if((radio||lung||/\b(?:imaging|mri|ct scans?)\b/.test(context))&&
+    /\b(?:data leakage|patient level split|train(?:ing)? (?:and )?test|split by patient|patient overlap)\b/.test(q))keys.add('separation');
+ if(study&&/\b(?:bootstrap\w*|refit\w*|resampl\w*)\b/.test(q))keys.add('refit');
+ if(study&&/\b(?:brier|auc|auroc)\b/.test(q))keys.add('scoring');
+ if(diffusion&&/\b(?:repeat\w*|reproducib\w*|test retest|variability|scan rescan|agreement|differ\w*)\b/.test(q)&&
+    !/\b(?:brain|breast|prostate|liver|stroke)\b/.test(q))keys.add('diffusion');
+ if(lung&&risk&&!keys.has('censoring')){
   keys.add('prognosis');
   if(/\b(?:nsclc|non small cell)\b/.test(context))keys.add('nsclc');
  }
  if(/\b(?:mri|adc|ct|imaging|radiomics?)\b/.test(context)&&/\b(?:repeatability|test retest|agreement|bland altman|scan rescan)\b/.test(q))keys.add('agreement');
  if((radio||lung||/\b(?:clinical|medical|oncology|cancer)\b/.test(context))&&/\b(?:conformal|prediction sets?|marginal coverage)\b/.test(q))keys.add('coverage');
- if(named||((radio||lung)&&/\b(?:tcia|lung ?1|nsclc radiomics)\b/.test(q)))keys.add('cohort');
- if(named||((radio||lung)&&/\b(?:bins?|binning|bin width\w*|discreti[sz]\w*|voxel\w*|preprocessing|processing|reproducib\w*|same scan|same ct)\b/.test(q)&&!/\b(?:mri|pet|ultrasound)\b/.test(q)&&
+ if((named&&!keys.size)||/\b(?:lung ?1|nsclc radiomics dataset)\b/.test(q)||(lung&&/\btcia\b/.test(q)))keys.add('cohort');
+ if((named&&keys.has('cohort'))||((radio||lung)&&/\b(?:bins?|binning|bin width\w*|discreti[sz]\w*|voxel\w*|preprocessing|processing|reproducib\w*|same scan|same ct)\b/.test(q)&&!/\b(?:mri|pet|ultrasound)\b/.test(q)&&
    (lung||/\bct\b/.test(q))))keys.add('processing');
- if(named||((radio||lung)&&method))keys.add('validation');
+ if((named&&keys.has('cohort'))||((radio||lung)&&method))keys.add('validation');
  if(!keys.size&&/\bradiomics\b/.test(q)&&/^(?:(?:what (?:is|are)|explain|define|describe|how does) )?(?:ct |lung |cancer |mri )?radiomics(?: work| features)?[?.! ]*$/.test(q))keys.add('definition');
  return [...keys].map(key=>{
   const [title,url,text]=sources[key];
