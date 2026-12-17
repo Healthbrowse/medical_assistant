@@ -63,7 +63,7 @@ export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
  if(named||((radio||lung)&&/\b(?:bins?|binning|bin width\w*|discreti[sz]\w*|voxel\w*|preprocessing|processing|reproducib\w*|same scan|same ct)\b/.test(q)&&!/\b(?:mri|pet|ultrasound)\b/.test(q)&&
    (lung||/\bct\b/.test(q))))keys.add('processing');
  if(named||((radio||lung)&&method))keys.add('validation');
- if(!keys.size&&/\bradiomics\b/.test(q)&&/^(?:(?:what (?:is|are)|explain|define|describe|how does) )?(?:ct |lung |cancer |mri )?radiomics\b/.test(q))keys.add('definition');
+ if(!keys.size&&/\bradiomics\b/.test(q)&&/^(?:(?:what (?:is|are)|explain|define|describe|how does) )?(?:ct |lung |cancer |mri )?radiomics(?: work| features)?[?.! ]*$/.test(q))keys.add('definition');
  return [...keys].map(key=>{
   const [title,url,text]=sources[key];
   return {title,url,text,heading:title,summary:true,sourceType:'HealthBrowse educational summary of '+title,scopeTerms:[],radiomicsKey:key};
