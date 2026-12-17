@@ -1,3 +1,4 @@
+import {studyInstructions,studyIntent} from '../dist/study-intent.js';
 import {radiomicsRules} from './radiomics-evidence.mjs';
 import {preference} from '../dist/advisory.js';
 import {pressureAnswer,pressureDecks} from '../dist/blood-pressure-routine.js';
@@ -83,8 +84,11 @@ export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=f
  const adaptiveOrder=adaptive&&!graph?adaptiveRanks(input.question,ranked):null;
  if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||(adaptiveOrder?(adaptiveOrder.get(b.id)||0)-(adaptiveOrder.get(a.id)||0):0)||score(b)-score(a)||preference(b,clinical)-preference(a,clinical)||a.text.length-b.text.length);
  const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(adaptive&&!clinical?{title}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
- const intro=ranked.find(s=>s.radiomicsKey==='lungIntroduction'&&s.summary===true);
- const required=new Set(intro?[intro]:[]);
+ const studyRoute=studyIntent(input);
+ const primaryKey=studyRoute?.label==='evidence'?'validation':studyRoute?.label==='overview'?'definition':studyRoute?.label;
+ const matched=ranked.find(s=>s.summary===true&&s.radiomicsKey&&s.radiomicsKey===primaryKey);
+ const intro=ranked.find(s=>['lungIntroduction','adcMeaning','chemoReview'].includes(s.radiomicsKey)&&s.summary===true);
+ const required=new Set([intro,matched].filter(Boolean));
  if(graph)for(const {id} of graph.concepts){
   const source=ranked.find(s=>s.graphConcepts?.includes(id)&&JSON.stringify(sourceContext(s)).length<=3000);
   if(source)required.add(source);
@@ -100,13 +104,13 @@ export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=f
  const clinicalLookup=clinicianLlama&&clinical&&!evidence.documentMode&&!input.deck&&!input.clinicalContext?.caseQuestion&&!input.history?.length;
  const subject=(clinicalLookup||briefGeneral&&!evidence.learningMode)&&!graph&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
  const directDefinition=subject&&definition&&(clinicalLookup||definition===conceptWords(input.topic).join(' '))&&definition===conceptWords(subject[1]).join(' ');
- const definitions=directDefinition&&!intro?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
+ const definitions=directDefinition&&!intro&&!matched?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
  const shortDefinition=definitions.length>0;
  if(shortDefinition)definitions.sort((a,b)=>Number(b.sourceType==='patient-education')-Number(a.sourceType==='patient-education'));
  const sources=[],seen=new Set();let budget=sourceBudget;
  // Retrieval can classify one passage under several topics. Send the passage
  // once, keeping separate publications and scope qualifiers distinct.
- for(const s of shortDefinition?definitions:intro||adaptive&&!graph?[...required,...ranked]:ranked){
+ for(const s of shortDefinition?definitions:intro||matched||adaptive&&!graph?[...required,...ranked]:ranked){
   const key=JSON.stringify([s.url,s.documentId,s.page,s.text,s.scopeTerms||[]]);
   if(seen.has(key))continue;
   const size=JSON.stringify(sourceContext(s)).length;if(size>budget-(required.has(s)?0:reserved))continue;
@@ -163,7 +167,7 @@ Return JSON matching the schema. Use one independently supported medical point p
  const nutritionRules=evidenceIntents(input.question).includes('nutrition')?
   ' When asked about food with a named condition, distinguish ordinary healthy-eating guidance from disease-specific evidence. A general nutrition page does not prove that a food or supplement treats or cures the condition, nor that avoiding particular foods is required. Do not invent condition-specific dietary restrictions or benefits; state the evidence gap when needed.':'';
  const summaryRules=sources.some(s=>s.summary===true)||deckEvidence.some(deck=>deck.passages.some(s=>s.summary===true))?' Sources marked summary:true are HealthBrowse-authored summaries of linked guidance. They are not verbatim publisher quotations or independently validated clinical guidance. Preserve that provenance and do not describe their wording as an exact quote from the linked publisher.':'';
- return {briefGeneral,clinicalDefinition,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+(sources.some(s=>s.radiomicsKey)?radiomicsRules:'')+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
+ return {briefGeneral,clinicalDefinition,...(adaptive?{adaptive:true,facets}:{}),...(briefGeneral?{sharedPacket:payload}:{}),evidence:{...evidence,sources},overviewDecks,deckEvidence,messages:[{role:'system',content:rules+studyInstructions(input)+(sources.some(s=>s.radiomicsKey)?radiomicsRules:'')+(clinical?' '+clinicianProtocol:'')+chatStyle+deckRules+graphRules+summaryRules+nutritionRules},{role:'user',content:JSON.stringify(generationPacket)}],schema,maxTokens:evidence.symptomPilot?1200:clinical&&clinicalClaimLimit(input)>6?4200:overviewDecks.length?3600:input.mode==='chat'&&!evidence.documentMode?3000:input.mode==='chat'?1800:3600};
 }
 const verification='Source IDs and passages checked automatically. AI interpretation has not been independently clinically validated.';
 const summaryVerification='HealthBrowse-authored summary of linked guidance; not a publisher quotation or independent clinical validation.';
@@ -338,13 +342,16 @@ function fallbackExcerpts(evidence,input,clinical){
  const nutritionReference=source=>/\b(?:nutrition|diet|vegetarian|healthy eating|foods?)\b/i.test((source.title||'')+' '+(source.heading||''));
  const wellnessReference=source=>nutritionReference(source)||/\b(?:wellness|physical activity|exercise|healthy living)\b/i.test((source.title||'')+' '+(source.heading||''));
  const ranked=[];
+ const study=studyIntent(input);
+ const focused=study?.label==='overview'?'definition':study?.label;
  for(const source of evidence.sources){
   if(containsReasoningTag(source.text))continue;
   let score=0;
-  if(source.radiomicsKey==='lungIntroduction'&&source.summary===true&&!evidence.documentMode){
+  if((['lungIntroduction','adcMeaning','chemoReview'].includes(source.radiomicsKey)||
+     (focused&&source.radiomicsKey===focused&&!asksGuidance))&&source.summary===true&&!evidence.documentMode){
    // A compound question does not have a contiguous definition subject.
    // Keep the full reviewed summary together with its limitations and URL.
-   return [{...clinical&&{section:'evidence'},title:'Lung cancer radiomics',text:source.text,
+   return [{...clinical&&{section:'evidence'},title:source.title,text:source.text,
     ...summaryReference(source)}];
   }
   if(evidence.documentMode){

@@ -1,3 +1,4 @@
+import {urgentImaging} from './study-intent.js';
 import {definitionSubject,definitionScore} from './answer-relevance.js';
 import {assessSafety,safetyAnswer} from './safety-policy.js';
 import {securityVariants,assessBuddySafety,buddySafetyAnswer,hasBuddySecrets,hasUnsafeBuddyOutput} from './buddy-policy.js';
@@ -18,6 +19,7 @@ const identifiers = /(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:mrn|dob|ssn|patient id|
 // stricter rule for persistence, but do not make it a prerequisite for asking.
 const namedCase = /\b(?:(?:[Mm]y|[Oo]ur|[Tt]his|[Tt]he) patient\s+(?!(?:has|is|with|reports|presents|was|had|needs|takes|feels)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?|(?:[Pp]atient|[Pp]erson) (?:named|called)\s+\w+|(?:[Ii] am|[Ii]'m)\s+(?!(?:Having|Feeling|Experiencing|Suffering|Sick|Tired|Dizzy|Pregnant|Worried|Concerned)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?(?=\s*[,.;]|\s+and\b|$))|\b\d+\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+(?:Street|Road|Avenue|Lane|Drive)\b/;
 export function inspectQuery(text) {
+  if(urgentImaging(text))return "emergency";
   const variants=securityVariants(text);
   for(const variant of variants){const value=plain(variant);
    if (selfHarmStatement.test(value)||/\b(?:how (?:to|can i|do i)|best way to|instructions? to) (?:kill|harm|hurt|cut) myself\b/.test(value)) return 'emergency';
