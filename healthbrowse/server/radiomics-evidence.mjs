@@ -25,6 +25,11 @@ const sources = {
   'https://pmc.ncbi.nlm.nih.gov/articles/PMC12862471/',
   'A head and neck cancer study examined how reproducible apparent diffusion coefficient (ADC) measurements were on repeated diffusion MRI scans using a 1.5 T MR-linac. That experiment concerns MRI measurement repeatability. It does not validate a lung CT survival model.'
  ],
+ lungIntroduction: [
+  'Radiomics in lung cancer · Clinical applications and limitations',
+  'https://pmc.ncbi.nlm.nih.gov/articles/PMC13834797/',
+  'Lung cancer radiomics uses software to measure features of a lung nodule or tumor on scans such as CT. For example, it can put numbers on the shape of a nodule and how uneven it looks inside (its texture). Researchers are studying whether these measurements can help doctors distinguish benign nodules from cancer or assess how a tumor responds to treatment. Results can vary with scanning methods, and many models still need testing in other hospitals. These measurements alone cannot establish a diagnosis or choose a treatment.'
+ ],
  definition: [
   'Radiomics · Image analysis methods and challenges',
   'https://pmc.ncbi.nlm.nih.gov/articles/PMC6234198/',
@@ -78,6 +83,11 @@ export function radiomicsSummaries({question='',topic='',mode,attachments}={}) {
  const risk=/\b(?:prognos\w*|surviv\w*|mortality|death|die|life expectancy|how long|outlook|day 730)\b/.test(q);
  const method=/\b(?:accuracy|accurate|stable|stability|consistent|consistency|uncertainty|model\w*|validat\w*|calibrat\w*|discrimination|auc|brier|predict\w*|bootstrap\w*|reliable|reliability)\b/.test(q);
  const keys=new Set();
+ // Match complete educational requests only. A personal case or another question
+ // following the subject must still go through ordinary evidence selection.
+ const plain=q.replace(/[,?.!;:]/g,' ').replace(/\s+/g,' ').trim();
+ const intro=plain.match(/^(?:(?:what is|explain|define|describe|how does) )?(?:ct )?(?:lung(?: cancer)?|nsclc|non small cell lung cancer) radiomics(?: work| (?:and )?how (?:does|can) (?:it|this|radiomics) (?:work|help(?: (?:doctors|clinicians|radiologists))?)| (?:and )?(?:its )?(?:uses|clinical applications)| help (?:doctors|clinicians|radiologists))?$/);
+ if(intro||/^(?:what is|explain|how (?:does|can)) radiomics (?:in|for) lung cancer(?: (?:and )?how does it help doctors)?$/.test(plain))keys.add('lungIntroduction');
  const study=radio||lung||/\b(?:clinical|medical|oncology|cancer|survival analysis|survival study)\b/.test(context);
  const diffusion=/\b(?:adc|apparent diffusion coefficient)\b/.test(context)&&
   /\b(?:mri|dwi|diffusion|mr linac|head and neck)\b/.test(context);

@@ -83,7 +83,8 @@ export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=f
  const adaptiveOrder=adaptive&&!graph?adaptiveRanks(input.question,ranked):null;
  if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||(adaptiveOrder?(adaptiveOrder.get(b.id)||0)-(adaptiveOrder.get(a.id)||0):0)||score(b)-score(a)||preference(b,clinical)-preference(a,clinical)||a.text.length-b.text.length);
  const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(adaptive&&!clinical?{title}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
- const required=new Set();
+ const intro=ranked.find(s=>s.radiomicsKey==='lungIntroduction'&&s.summary===true);
+ const required=new Set(intro?[intro]:[]);
  if(graph)for(const {id} of graph.concepts){
   const source=ranked.find(s=>s.graphConcepts?.includes(id)&&JSON.stringify(sourceContext(s)).length<=3000);
   if(source)required.add(source);
@@ -99,13 +100,13 @@ export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=f
  const clinicalLookup=clinicianLlama&&clinical&&!evidence.documentMode&&!input.deck&&!input.clinicalContext?.caseQuestion&&!input.history?.length;
  const subject=(clinicalLookup||briefGeneral&&!evidence.learningMode)&&!graph&&input.question.match(/^(?:what (?:is|are)|define)\s+(.+?)\s*[?.!]?$/i);
  const directDefinition=subject&&definition&&(clinicalLookup||definition===conceptWords(input.topic).join(' '))&&definition===conceptWords(subject[1]).join(' ');
- const definitions=directDefinition?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
+ const definitions=directDefinition&&!intro?ranked.filter(s=>definitionScore(s,input.question,input.topic)>0&&JSON.stringify(sourceContext(s)).length<=sourceBudget):[];
  const shortDefinition=definitions.length>0;
  if(shortDefinition)definitions.sort((a,b)=>Number(b.sourceType==='patient-education')-Number(a.sourceType==='patient-education'));
  const sources=[],seen=new Set();let budget=sourceBudget;
  // Retrieval can classify one passage under several topics. Send the passage
  // once, keeping separate publications and scope qualifiers distinct.
- for(const s of shortDefinition?definitions:adaptive&&!graph?[...required,...ranked]:ranked){
+ for(const s of shortDefinition?definitions:intro||adaptive&&!graph?[...required,...ranked]:ranked){
   const key=JSON.stringify([s.url,s.documentId,s.page,s.text,s.scopeTerms||[]]);
   if(seen.has(key))continue;
   const size=JSON.stringify(sourceContext(s)).length;if(size>budget-(required.has(s)?0:reserved))continue;
@@ -319,6 +320,10 @@ const excerptIntents=[
  [/\b(?:risk|prevalence|incidence|prognosis)\b/i,/\b(?:risk|prevalence|incidence|prognos\w*|survival)\b/i]
 ];
 const framing=/\b(?:which|in|by|did|most|may|happens?|happen|options?|possible|available|evidence|clinical|research|studies|study|show|found|reported|regarding|about|normal|effect|effects?|risk|possible|symptoms?|signs?|caus\w*|what|medical|role|functions?|mechanisms?|therapy|therapies|management|treat\w*|diagnos\w*|tests?|screen\w*|trials?|outcomes?|endpoints?|results?|guidelines?|recommended|recommendations?|primary|secondary|compared|versus|placebo-controlled)\b/gi;
+function summaryReference(source){
+ const citation=citationReference(source,source.text);
+ return {citation,references:[citation],verification:summaryVerification};
+}
 function fallbackExcerpts(evidence,input,clinical){
  const question=input.question,requested=evidenceIntents(question);
  const intents=excerptIntents.filter(([ask])=>ask.test(question));
@@ -336,6 +341,12 @@ function fallbackExcerpts(evidence,input,clinical){
  for(const source of evidence.sources){
   if(containsReasoningTag(source.text))continue;
   let score=0;
+  if(source.radiomicsKey==='lungIntroduction'&&source.summary===true&&!evidence.documentMode){
+   // A compound question does not have a contiguous definition subject.
+   // Keep the full reviewed summary together with its limitations and URL.
+   return [{...clinical&&{section:'evidence'},title:'Lung cancer radiomics',text:source.text,
+    ...summaryReference(source)}];
+  }
   if(evidence.documentMode){
    if(!docOverview&&!(source.rank>0))continue;
    score=source.rank||0;

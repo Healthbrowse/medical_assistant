@@ -1,4 +1,6 @@
-import {prepareCited} from '../server/model-cited.mjs';
+import {classifyResponseMode} from '../dist/response-mode.js';
+import {clarifyQuery} from '../dist/query-understanding.js';
+import {prepareCited,presentCited} from '../server/model-cited.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {radiomicsSummaries} from '../server/radiomics-evidence.mjs';
@@ -55,5 +57,36 @@ test('cited generation receives prognosis limits and source IDs for search and c
    assert.ok(row?.summary);
    assert.ok(prepared.messages[1].content.includes(row.id));
   }
+ }
+});
+
+test('G01 returns a cited explanation in Browser and Buddy even without approved model claims',()=>{
+ const question='What is lung cancer radiomics, and how does it help doctors?';
+ assert.equal(classifyResponseMode(question),'medical');
+ assert.equal(clarifyQuery(question,{browser:true}),null);
+ for(const mode of ['search','chat']){
+  const input={mode,question,topic:'Lung cancer radiomics help doctors',role:'General reader'};
+  const rows=educationEvidence({},input);
+  assert.ok(rows.some(x=>x.radiomicsKey==='lungIntroduction'));
+  const evidence=addEducation(null,rows,input);
+  evidence.retrieval={strategy:'adaptive-public-evidence-v1'};
+  for(const briefGeneral of [true,false]){
+   const prepared=prepareCited(input,evidence,{briefGeneral});
+   assert.ok(prepared.messages[1].content.includes('help doctors'));
+   const {answer}=presentCited({answer:[],withheldClaims:1},prepared,input,'');
+   assert.match(answer.text,/shape/i);
+   assert.match(answer.text,/responds to treatment/i);
+   assert.equal(answer.blocks[0].citation.url,'https://pmc.ncbi.nlm.nih.gov/articles/PMC13834797/');
+   assert.equal(answer.blocks[0].citation.summary,true);
+   assert.ok(!answer.generation);
+  }
+ }
+});
+test('lung introductions do not replace personal or specialist questions',()=>{
+ for(const q of ['What is lung cancer radiomics?', 'How does lung radiomics help doctors?', 'Explain radiomics in lung cancer']){
+  assert.deepEqual(keys(q),['lungIntroduction']);
+ }
+ for(const q of ['What is lung cancer radiomics and should I stop therapy?', 'Lung cancer radiomics bin width','MRI radiomics bin width']){
+  assert.ok(!keys(q).includes('lungIntroduction'));
  }
 });
