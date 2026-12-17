@@ -1,4 +1,3 @@
-import {studyIntent} from './study-intent.js';
 import {heartIntent} from './heart-visual.js';
 import {studyFollowUp} from './query-understanding.js';
 import {inspectQuery} from './clinical-engine.js';
@@ -26,7 +25,6 @@ const topicFollowup = /^(?:(?:please )?(?:tell me more|go (?:deeper|on)|continue
 export function classifyResponseMode(question, {index, topic, previousMode} = {}) {
   const query = String(question ?? '').normalize('NFKC').trim();
   if (enterpriseTask.test(query) || nonmedicalSense.test(query) || (computingVirus.test(query) && computingContext.test(query))) return 'general';
-  if (studyIntent({question:query,topic,mode:previousMode==='medical'?'chat':'search'}))return 'medical';
   if (heartIntent(query) || clinical.test(query) || lifeScience.test(query) || personalSymptom.test(query) || medicalAbbreviation.test(query) ||
       clinicalResearch.test(query) || drugName.test(query)) return 'medical';
   // Only short, topic-free follow-ups inherit the current card. "Explain this

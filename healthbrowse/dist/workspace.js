@@ -1,4 +1,4 @@
-import {clinicalWorkflow} from './study-intent.js';
+import {clinicalWorkflow,studyIntent} from './study-intent.js';
 import {pilot,toolsFor,sheetButton,reviewButton,intercept,track} from './pilot-ui.js';
 import {asksPressureRoutine,pressureDecks,pressureAnswer,pressureSections,pressureTopic,pressureQuestion} from './blood-pressure-routine.js';
 import {buddyHealthTask,buddyHealthGuide} from './health-questions.js';
@@ -185,11 +185,11 @@ export function setupCopilot(browserContext,actions={}){
   }
   const clinicalTurn=clinician?resolveClinicalTurn(q,{pending:pendingClinical,caseQuestion:clinicalCase,preferences:clinicianPreferences}):null;
   if(clinicalTurn){q=clinicalTurn.question;c={...c,clinicalContext:clinicalTurn.context};}
-  const clinicalFocused=clinician&&(complexClinicalQuestion(q)||!!clinicalTurn?.caseQuestion);
+  const clinicalFocused=clinician&&(clinicalWorkflow({...c,question:q,mode:'chat'})||complexClinicalQuestion(q)||!!clinicalTurn?.caseQuestion);
   const fileMode=!!c.attachments?.length;
   const symptomStart=!fileMode&&!guidedDeck?symptomGuidance({question:q,role:c.role,mode:'chat',topic:'',deck:0},{enabled:c.evidenceGraph===true}):null;
   const audit=!fileMode&&c.directAnswer&&isBrowserAuditQuestion(q);
-  const queryMode=actions.classify?.(q,c)??classifyResponseMode(q,{topic:c.topic,previousMode:c.responseMode||'medical'});
+  const queryMode=studyIntent({question:q,mode:'chat',topic:c.topic})?'medical':actions.classify?.(q,c)??classifyResponseMode(q,{topic:c.topic,previousMode:c.responseMode||'medical'});
   const intent=buddyDeckIntent(q,{...c,queryMode});
   const previousSymptom=history.findLast(turn=>turn.symptomGuidance&&turn.topic===c.topic);
   const symptomRepeat=!symptomStart&&!fileMode&&(guidedDeck||intent.explicit&&!intent.topic)?

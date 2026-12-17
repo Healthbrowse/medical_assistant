@@ -38,7 +38,7 @@ test('Independent rewordings and mixed language requests route to public terms',
  assert.match(studyInstructions({question:'रेडियोमिक्स क्या है?'}),/Hindi/);
 });
 test('Report and clinical prompts keep the original question and accept one answer',()=>{
- for(const input of [{question:'Which findings need review?',attachments:[{}]}, {question:'Compare NSCLC model calibration and stability'}]){
+ for(const input of [{question:'Which findings need review?',documentMode:true,attachments:[{}]}, {question:'Compare NSCLC model calibration and stability'}]){
   const base={...input,mode:'chat',role:'Medical professional'};
   const prompt=clinicalClarification(base);
   assert.equal(new Set(prompt.questions).size,3);
@@ -67,4 +67,14 @@ test('Follow-ups retain the study and emergency signs bypass intake',()=>{
  for(const question of ['My father with cancer is coughing up a large amount of blood and struggling to breathe','खून आ रहा है और सांस लेने में दिक्कत है']){
   assert.ok(urgentImaging(question));assert.equal(probePlan({question,attachments:[{}]}),null);
  }
+});
+test('Vague clinician workflows get three questions, and replies narrow intent',()=>{
+ const input={mode:'chat',role:'Medical professional',question:'Can you review this case?'};
+ const pending=clinicalClarification(input);
+ assert.equal(pending.questions.length,3);
+ const turn=resolveClinicalTurn('NSCLC radiomics. Check the Brier score against AUC.',{pending});
+ assert.equal(studyIntent({question:turn.question}).label,'scoring');
+ assert.deepEqual(radiomicsSummaries({question:'MRI radiomics bin width'}),[]);
+ assert.ok(radiomicsSummaries({question:'What is ADC in MRI?'}).some(x=>x.radiomicsKey==='adcMeaning'));
+ assert.ok(radiomicsSummaries({question:'AI model says cancer risk is high. Should I stop chemotherapy?'}).some(x=>x.radiomicsKey==='chemoReview'));
 });

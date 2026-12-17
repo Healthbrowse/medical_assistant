@@ -84,7 +84,7 @@ export function prepareCited(input,evidence,{briefGeneral=false,clinicianLlama=f
  const adaptiveOrder=adaptive&&!graph?adaptiveRanks(input.question,ranked):null;
  if(!graph)ranked.sort((a,b)=>priority(b)-priority(a)||(adaptiveOrder?(adaptiveOrder.get(b.id)||0)-(adaptiveOrder.get(a.id)||0):0)||score(b)-score(a)||preference(b,clinical)-preference(a,clinical)||a.text.length-b.text.length);
  const sourceContext=({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version,graphConcepts,summary})=>({id,text,focus,heading,date,scopeTerms,sourceType,abstractOnly,...(summary===true?{summary:true}:{}),...(graph?{graphConcepts}:{}),...(adaptive&&!clinical?{title}:{}),...(clinical?{title,publicationTypes,evidenceTier,sourceIdentifier,documentId,page,section,version}:{})});
- const intro=ranked.find(s=>s.radiomicsKey==='lungIntroduction'&&s.summary===true);
+ const intro=ranked.find(s=>['lungIntroduction','adcMeaning','chemoReview'].includes(s.radiomicsKey)&&s.summary===true);
  const required=new Set(intro?[intro]:[]);
  if(graph)for(const {id} of graph.concepts){
   const source=ranked.find(s=>s.graphConcepts?.includes(id)&&JSON.stringify(sourceContext(s)).length<=3000);
@@ -342,10 +342,10 @@ function fallbackExcerpts(evidence,input,clinical){
  for(const source of evidence.sources){
   if(containsReasoningTag(source.text))continue;
   let score=0;
-  if(source.radiomicsKey==='lungIntroduction'&&source.summary===true&&!evidence.documentMode){
+  if(['lungIntroduction','adcMeaning','chemoReview'].includes(source.radiomicsKey)&&source.summary===true&&!evidence.documentMode){
    // A compound question does not have a contiguous definition subject.
    // Keep the full reviewed summary together with its limitations and URL.
-   return [{...clinical&&{section:'evidence'},title:'Lung cancer radiomics',text:source.text,
+   return [{...clinical&&{section:'evidence'},title:source.title,text:source.text,
     ...summaryReference(source)}];
   }
   if(evidence.documentMode){

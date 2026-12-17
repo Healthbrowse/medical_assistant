@@ -1,4 +1,4 @@
-import {clinicalWorkflow} from './study-intent.js';
+import {clinicalWorkflow,studyIntent} from './study-intent.js';
 import {pilot,toolsFor,intercept,track} from './pilot-ui.js';
 import {imagingPanel} from './imaging-buddy.js';
 import {healthQuestions,buddyHealthTask} from './health-questions.js';
@@ -472,7 +472,7 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
   const request=new AbortController();searchRequest=request;
   const priorMode=responseMode,priorTopic=topic;
   displayedEvidence=null;generalResult=null;
-  responseMode=classifyResponseMode(input,{index:lookupIndex,topic:priorTopic,previousMode:activeResearchReady?priorMode:undefined});
+  responseMode=studyIntent({question:input})?'medical':classifyResponseMode(input,{index:lookupIndex,topic:priorTopic,previousMode:activeResearchReady?priorMode:undefined});
   const pilotSymptoms=publicConfig?.evidenceGraph===true&&generalMode(role)&&isSymptomReport(input);
   if(pilotSymptoms)responseMode='medical';
   const screened=screenGeneralQuery(input);

@@ -94,6 +94,7 @@ export function studyIntent({question='',mode,topic='',history=[],attachments,do
  // The answer can narrow a broad original question to a specific method.
  let label=(answer&&rules.find(([,re])=>re.test(answer))?.[0])||rules.find(([,re])=>re.test(q))?.[0];
  if(!label&&lung&&/scan|ct\b/.test(q)&&/how much time|life span|will .*live/.test(q))label='prognosis';
+ if(!label&&mri&&/\bsplit\b.*\b(?:data|training|validation)\b/.test(q))label='separation';
  if(!label&&mri&&/adc|chang|differ|between scans|progress|बदलाव|badal/.test(scope))label='agreement';
  if(!label&&/radiomics|रेडियोमिक्स/.test(q)&&/what is|explain|define|help doctors|क्या|kya hai/.test(q))label='overview';
  if(!label&&research)label=nearestIntent(q);
@@ -104,12 +105,19 @@ export function studyIntent({question='',mode,topic='',history=[],attachments,do
  if(!label||!research&&!mri&&!['decision','prognosis','censoring','coverage'].includes(label))return null;
  if(label==='overview'&&!/radiomics|रेडियोमिक्स|scan features/.test(scope))return null;
  if(label==='agreement'&&!mri&&!/bland altman/.test(q))return null;
- if(label==='processing'&&mri&&!/\bct\b/.test(scope))label='agreement';
+ if(label==='processing'&&mri&&!/\bct\b/.test(scope)){
+  if(/bin width|binning|voxel/.test(q))return null;
+  label='agreement';
+ }
  const terms=(lung?'lung cancer ':'')+(mri&&/\badc\b/.test(scope)?'apparent diffusion coefficient ':'')+publicTopics[label];
  return {label,terms,lung,mri,hindi:/[\u0900-\u097f]|(?:kya hai|kitna samay|badal gaya|chemo band)/i.test(question)};
 }
 
+export function vagueClinical(q){
+ return /^(?:(?:can|could|would) you |please )?(?:help (?:me )?(?:with )?|review |check |interpret |explain |discuss |compare )?(?:(?:my|this|these|the|a) )?(?:clinical case|patient case|case|scan|scans|lab results|clinical findings|patient report|medical report|radiology report|mri report|ct report|oncology case|ward round|clinical workflow)(?: please)?$/.test(norm(q));
+}
 const prompts={
+ intake:['Which clinical problem or finding are you looking into?','What is the setting, and which facts or time points are already confirmed?','Do you need a workflow, a literature review or help interpreting a result?'],
  report:['Which section or finding in the written report should I check?','Should I compare reports, extract documented findings or explain a term?','Which dates, units or uncertainties should I preserve in the summary?'],
  prognosis:['Is this for patient counselling, a cohort estimate or model appraisal?','Which cancer type, stage and treatment setting are confirmed?','Which outcome and time horizon matter, and what remains unknown?'],
  imaging:['Which scan type, body site and measurement are you comparing?','Were the acquisition and processing settings comparable, and how far apart were the scans?','Are you checking repeatability, treatment response or a reporting discrepancy?'],
@@ -128,11 +136,12 @@ const hindi={
 export function probePlan(input){
  const q=input.question||'';
  if(urgentImaging(q)||input.deck>0||q.length>1600)return null;
- const attached=!!(input.attachments?.length||input.documentMode);
+ const attached=!!input.documentMode;
  const intent=studyIntent(input);
- if(!attached&&!intent)return null;
+ if(!attached&&input.attachments?.length)return null;
+ if(!attached&&!intent&&!vagueClinical(q))return null;
  const label=intent?.label;
- const group=attached?'report':['agreement','processing'].includes(label)?'imaging':Object.hasOwn(prompts,label)?label:'study';
+ const group=attached?'report':!intent?'intake':['agreement','processing'].includes(label)?'imaging':Object.hasOwn(prompts,label)?label:'study';
  const hi=intent?.hindi||/[\u0900-\u097f]/.test(q);
  return {title:hi?'सवाल को स्पष्ट करें':'Focus the evidence search',
   text:hi?'एक संदेश में उपलब्ध जानकारी दें। नाम और पहचान साझा न करें।':'Answer in one message. Leave unknown details blank and omit identifying information.',
@@ -149,5 +158,5 @@ export function studyInstructions(input){
 
 // Automatic mode only. An explicit research-only selection keeps its public-topic policy.
 export function clinicalWorkflow(input){
- return !!(input.attachments?.length||input.clinicalContext?.caseQuestion&&studyIntent({question:input.clinicalContext.caseQuestion})||studyIntent(input));
+ return !!(vagueClinical(input.question)||vagueClinical(input.clinicalContext?.caseQuestion)||input.attachments?.length||input.clinicalContext?.caseQuestion&&studyIntent({question:input.clinicalContext.caseQuestion})||studyIntent(input));
 }

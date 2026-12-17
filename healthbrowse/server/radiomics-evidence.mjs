@@ -1,6 +1,16 @@
 import {studyIntent} from '../dist/study-intent.js';
 // Public source summaries only. Never import study records or fit a patient risk model.
 const sources = {
+ adcMeaning: [
+  'QIBA · Apparent diffusion coefficient on diffusion-weighted MRI',
+  'https://pmc.ncbi.nlm.nih.gov/articles/mid/NIHMS2029264/',
+  'The apparent diffusion coefficient (ADC) is a measurement from diffusion-weighted MRI that describes how freely water moves within tissue. When comparing scans, measurement variability and the imaging protocol matter. A change in ADC alone does not establish what caused it.'
+ ],
+ chemoReview: [
+  'National Cancer Institute · Chemotherapy and You',
+  'https://www.cancer.gov/publications/patient-education/chemotherapy-and-you.pdf',
+  'Discuss any change to a chemotherapy schedule with your oncology team before skipping treatment. Your team may recommend adjusting the schedule based on your clinical situation, including side effects.'
+ ],
  censoring: [
   'Survival studies · Follow-up and censoring',
   'https://pmc.ncbi.nlm.nih.gov/articles/PMC7941573/',
@@ -111,9 +121,12 @@ export function radiomicsSummaries({question='',topic='',mode,attachments,histor
  if((named&&keys.has('cohort'))||((radio||lung)&&method))keys.add('validation');
  if(!keys.size&&/\bradiomics\b/.test(q)&&/^(?:(?:what (?:is|are)|explain|define|describe|how does) )?(?:ct |lung |cancer |mri )?radiomics(?: work| features)?[?.! ]*$/.test(q))keys.add('definition');
  const inferred=studyIntent({question,topic,mode,history});
+ if(inferred?.label==='decision'&&/\b(?:chemo(?:therapy)?|कीमो)|कीमो/.test(q))keys.add('chemoReview');
+ if(inferred?.mri&&/\badc\b|apparent diffusion coefficient/.test(q)&&/\b(?:what is|meaning|stand for|define|explain)\b/.test(q))keys.add('adcMeaning');
  if(inferred&&(!keys.size||question.includes('Clinician clarification / current follow-up:'))){
   const {label,lung}=inferred;
-  const key=label==='overview'?'definition':label==='decision'?'validation':label==='evidence'?'validation':label;
+  const educational=lung&&/\bradiomics\b/.test(q)&&!/\b(?:my|patient|therapy|treatment|prognosis|survival|should|dose|bin|width|mri)\b/.test(q)&&/help|use|role|work|explain|what is/.test(q);
+  const key=label==='overview'?(educational?'lungIntroduction':'definition'):label==='decision'?'validation':label==='evidence'?'validation':label;
   if(Object.hasOwn(sources,key)&&!(key==='processing'&&!lung&&!/\bct\b/.test(q)))keys.add(key);
  }
  return [...keys].map(key=>{
