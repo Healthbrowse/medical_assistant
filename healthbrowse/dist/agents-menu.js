@@ -28,8 +28,8 @@ export function renderAgents(pane,showChat){
  const licence='Licence Verification Agent';
  let restricted=entry('shield',licence,'Only designated reviewers can verify licences.');
  const upload=()=>document.querySelector('#ask .attachment-trigger')?.click();
- let local,active=true,controller;
- function stopReview(){controller?.abort();controller=null}
+ let local,active=true,controller,returnToHosted=false;
+ function stopReview(){returnToHosted=false;controller?.abort();controller=null}
  const mobile=mobileReviewDevice(globalThis.navigator);
  function action(label,click){
   return Object.assign(el('button',label),{type:'button',className:'act',onclick:click});
@@ -67,9 +67,11 @@ export function renderAgents(pane,showChat){
   const {signal}=controller=new AbortController();
   display(el('p','Checking clinician access…'));
   const request=(path,method='GET')=>accountRequest(path,{method,signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
+  let owner,available;
   const check=async()=>{
    const access=await request('/api/me/imaging/local-access','POST');
-   if(!access.localReview)throw Error();
+   if(!access.localReview||(owner&&owner!==access.owner))throw Error();
+   owner=access.owner;available=access.hostedAvailable===true;
    return access.revision;
   };
   try{
@@ -84,9 +86,19 @@ export function renderAgents(pane,showChat){
     revision=await check();
    }
    let module;
-   try{module=mobile?await import('./mobile-medgemma.js'):await import('./local-medgemma.js')}
+   try{module=mobile?await import('./hosted-review.js'):await import('./local-medgemma.js')}
    catch{throw {moduleFailed:true}}
-   if(!signal.aborted)display(module.localPanel(getAttachments(),signal,async()=>revision===await check(),{upload,review}));
+   if(signal.aborted)return;
+   const verify=async()=>revision===await check();
+   if(mobile){
+    display(module.hostedPanel(getAttachments(),signal,{
+     available,review,upload:()=>{returnToHosted=true;upload()},
+     send:async(body,task)=>{
+      if(!owner||!await verify()||!available)throw Error();
+      return accountRequest('/api/me/imaging/hosted-review',{method:'POST',body,signal:task,expectedOwner:owner});
+     }
+    }));
+   }else display(module.localPanel(getAttachments(),signal,verify));
   }catch(error){
    if(!signal.aborted)recovery(error);
   }
@@ -109,18 +121,20 @@ export function renderAgents(pane,showChat){
   pane.replaceChildren(attach,findings,...(local?[local]:[]),restricted,result);
  }
  function changed(){
+  const resume=returnToHosted;
   stopReview();
   result.replaceChildren();
   result.hidden=true;
   reports();
-  if(getAttachments().length)review();
+  if(resume&&getAttachments().length===1)void openReview();
+  else if(getAttachments().length)review();
  }
  reports();
  // Never retain reviewer status or excerpts between visits.
  accountRequest('/api/me/clinician-access',{signal:AbortSignal.timeout(5000)}).then(state=>{
   if(!active)return;
   if(publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&state.status==='approved'){
-   local=entry('explore','Local MedGemma review',mobile?'On this device · MedGemma 2 preview for one report or image. Requires WebGPU and model download.':'Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
+   local=entry('explore',mobile?'Report & image review':'Local MedGemma review',mobile?'Cloudflare AI · Review a synthetic report or image without installing a model.':'Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
    restricted.before(local);
   }
   if(state.reviewer===true){
