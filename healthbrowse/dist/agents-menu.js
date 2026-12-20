@@ -28,7 +28,7 @@ export function renderAgents(pane,showChat){
  const licence='Licence Verification Agent';
  let restricted=entry('shield',licence,'Only designated reviewers can verify licences.');
  const upload=()=>document.querySelector('#ask .attachment-trigger')?.click();
- let local,active=true,controller,returnToHosted=false;
+ let local,hosted,active=true,controller,returnToHosted=false;
  function stopReview(){returnToHosted=false;controller?.abort();controller=null}
  const mobile=mobileReviewDevice(globalThis.navigator);
  function action(label,click){
@@ -38,7 +38,7 @@ export function renderAgents(pane,showChat){
   result.hidden=false;result.replaceChildren(...nodes);
   result.tabIndex=-1;result.focus();
  }
- function recovery(error){
+ function recovery(error,retry){
   const issue=reviewIssue(error);
   const nodes=[el('p',issue.message)];
   if(issue.href)nodes.push(Object.assign(el('a',issue.label),{href:issue.href}));
@@ -52,17 +52,17 @@ export function renderAgents(pane,showChat){
     try{
      const saved=await accountRequest('/api/me/desk-agreement',{method:'POST',body:{version:researchAgreementVersion,accepted:true},signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
      if(!saved.accepted)throw Error();
-     if(!signal.aborted)openReview();
-    }catch(err){if(!signal.aborted)recovery(err)}
+     if(!signal.aborted)retry();
+    }catch(err){if(!signal.aborted)recovery(err,retry)}
    });
    submit.disabled=true;
    consent.onchange=()=>{submit.disabled=!consent.checked};
    nodes.push(label,submit);
   }
-  nodes.push(action('Retry',openReview));
+  nodes.push(action('Retry',retry));
   display(...nodes);
  }
- async function openReview(){
+ async function openReview(cloud=true,initialFile=null){
   stopReview();
   const {signal}=controller=new AbortController();
   display(el('p','Checking clinician access…'));
@@ -86,13 +86,13 @@ export function renderAgents(pane,showChat){
     revision=await check();
    }
    let module;
-   try{module=mobile?await import('./hosted-review.js'):await import('./local-medgemma.js')}
+   try{module=cloud?await import('./hosted-review.js'):await import('./local-medgemma.js')}
    catch{throw {moduleFailed:true}}
    if(signal.aborted)return;
    const verify=async()=>revision===await check();
-   if(mobile){
+   if(cloud){
     display(module.hostedPanel(getAttachments(),signal,{
-     available,review,upload:()=>{returnToHosted=true;upload()},
+     initialFile,available,review,upload:()=>{returnToHosted=true;upload()},
      send:async(body,task)=>{
       if(!owner||!await verify()||!available)throw Error();
       return accountRequest('/api/me/imaging/hosted-review',{method:'POST',body,signal:task,expectedOwner:owner});
@@ -100,7 +100,7 @@ export function renderAgents(pane,showChat){
     }));
    }else display(module.localPanel(getAttachments(),signal,verify));
   }catch(error){
-   if(!signal.aborted)recovery(error);
+   if(!signal.aborted)recovery(error,()=>openReview(cloud,initialFile));
   }
  }
  const result=el('div');
@@ -117,8 +117,8 @@ export function renderAgents(pane,showChat){
   const count=getAttachments().length;
   const full=count>=documentLimits.files;
   const attach=entry('add','Medical Report Agent',full?'Remove a document in chat to attach another.':'Attach a written report, check its text and prepare a question.',full?null:upload);
-  const findings=entry('explore','Clinical Findings Agent',count?'Review reported, suggested and possible findings.':'Attach a written report to review findings. Raw scans and waveforms cannot be read.',count?review:upload);
-  pane.replaceChildren(attach,findings,...(local?[local]:[]),restricted,result);
+  const findings=entry('explore','Clinical Findings Agent',count?'Review reported, suggested and possible findings.':'Attach a written report here. For scans or handwriting, choose Report & image review.',count?review:upload);
+  pane.replaceChildren(attach,findings,...(hosted?[hosted]:[]),...(local?[local]:[]),restricted,result);
  }
  function changed(){
   const resume=returnToHosted;
@@ -134,17 +134,27 @@ export function renderAgents(pane,showChat){
  accountRequest('/api/me/clinician-access',{signal:AbortSignal.timeout(5000)}).then(state=>{
   if(!active)return;
   if(publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&state.status==='approved'){
-   local=entry('explore',mobile?'Report & image review':'Local MedGemma review',mobile?'Cloudflare AI · Review a synthetic report or image without installing a model.':'Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
-   restricted.before(local);
+   hosted=entry('explore','Report & image review','Preview handwriting, prescriptions, MRI or X-ray images. Send synthetic examples to Cloudflare only after confirmation.',()=>openReview(true));
+   restricted.before(hosted);
+   if(!mobile){
+    local=entry('explore','Local MedGemma review','Research only · Use the FastFlowLM bridge on this computer.',()=>openReview(false));
+    restricted.before(local);
+   }
   }
   if(state.reviewer===true){
    const link=entry('shield',licence,'Check registration details against the official register.','/account.html#clinician-review');
    restricted.replaceWith(link);restricted=link;
   }
  }).catch(()=>{restricted.querySelector('small').textContent='Reviewer access could not be checked. Reopen to retry.'});
+ function previewRequest(event){
+  if(active&&publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&event.detail instanceof File)
+   void openReview(true,event.detail);
+ }
+ document.addEventListener('healthbrowse-preview-scan',previewRequest);
  document.addEventListener('healthbrowse-documents-changed',changed);
  function dispose(){
   active=false;stopReview();
+  document.removeEventListener('healthbrowse-preview-scan',previewRequest);
   document.removeEventListener('healthbrowse-documents-changed',changed);
   document.removeEventListener('healthbrowse-session-cleared',dispose);
   pane.replaceChildren();
