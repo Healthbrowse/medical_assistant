@@ -160,7 +160,7 @@ export function createAccountRequester({getClient=getAuthClient,fetcher=(...args
     if(response.status===204)return null;
     const data=await response.json().catch(()=>{checkAbort(signal);return {}});
     checkAbort(signal);
-    if(!response.ok)throw Object.assign(new Error(typeof data.error==='string'?data.error:'Account request failed. Try again.'),{status:response.status});
+    if(!response.ok)throw Object.assign(new Error(typeof data.error==='string'?data.error:'Account request failed. Try again.'),{status:response.status,...(path==='/api/me/imaging/local-access'&&response.status===403?{reason:data.reason}:{})});
     return data;
   };
 }

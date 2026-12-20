@@ -1,3 +1,4 @@
+import {isStagingWorkspace} from './staging-schema.mjs';
 import {verifyCredential,needsReview} from './credential-check.mjs';
 import {readApplication,scanLicense,documentWrites,reviewerDocument} from './clinician-license.mjs';
 // Professional registration details belong only to the applicant and designated reviewers.
@@ -58,7 +59,7 @@ export async function hasClinicianAccess(env,user){
  return effectiveStatus(await store(env).read(user.id),user)==='approved';
 }
 
-async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,imagingEnabled){
+async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,imagingEnabled,localEnabled){
  let row=await db.read(user.id);
  // Import existing grants into the review roster. A local decision always wins.
  if(!row&&user.app_metadata?.healthbrowse_clinician===true){
@@ -70,7 +71,7 @@ async function currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,imagi
  }
  const status=effectiveStatus(row,user);
  const needsReviewer=status==='pending'&&!reviewers.some(id=>id!==user.id.toLowerCase());
- return reply({status,revision:row?.revision??0,reviewer,...(uploadsUnavailable?{licenseUploadsAvailable:false}:{}),...(imagingEnabled&&status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(imagingEnabled&&!uploadsUnavailable&&row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
+ return reply({status,revision:row?.revision??0,reviewer,...(uploadsUnavailable?{licenseUploadsAvailable:false}:{}),...((imagingEnabled||localEnabled)&&status==='approved'&&row?.status==='legacy'?{needsImagingCredentials:true}:{}),...(imagingEnabled&&!uploadsUnavailable&&row?.status==='approved'&&row.registration&&row.authority?{imaging:true}:{}),...(needsReviewer?{reviewerSetupRequired:true}:{})});
 }
 
 function validField(value,max){
@@ -159,7 +160,7 @@ export async function clinicianAccessAPI(request,env,user,readBody,ctx){
  if(uploadsUnavailable&&request.method==='POST'&&[base,base+'/license-scan'].includes(pathname))
   return problem(503,'License uploads are unavailable until the private verification service is connected.');
  if(pathname===base){
-  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,openBioEnabled(env));
+  if(request.method==='GET')return currentAccess(db,user,reviewer,reviewers,uploadsUnavailable,openBioEnabled(env),isStagingWorkspace(env)&&env.HOSPITAL_PILOT!=='true');
   if(request.method==='POST')return apply(db,user,request,env,reviewer,reviewers);
   return problem(405,'Method not supported.');
  }
