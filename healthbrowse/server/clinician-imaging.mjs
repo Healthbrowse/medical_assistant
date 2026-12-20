@@ -19,8 +19,10 @@ export async function imagingAPI(request,env,user,assets){
   return needsReview(env,row)?null:row;
  };
  const credential=await read();
+ if(local&&!credential)return privateReply({error:'Approved clinician credentials are required.',reason:'credentials'},403);
  if(!credential)reject(403,'Approved clinician credentials are required.');
  const agreement=await db.prepare('SELECT 1 AS accepted FROM hb_desk_agreements WHERE issuer=? AND user_id=? AND version=?').bind(issuer,user.id,researchAgreementVersion).first();
+ if(local&&!agreement)return privateReply({error:'Research agreement required.',reason:'agreement'},403);
  if(!agreement)reject(403,'Accept the research agreement before using private imaging.');
  const path=new URL(request.url).pathname;
  if(request.method!=='POST')reject(405,'Use the Buddy research workflow.');

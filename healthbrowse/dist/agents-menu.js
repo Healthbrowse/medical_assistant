@@ -1,3 +1,5 @@
+import {researchAgreementVersion} from './agreement-version.js';
+import {mobileReviewDevice,reviewIssue} from './review-access.js';
 import {accountRequest,publicConfig} from './account-client.js';
 import {getAttachments} from './attachments.js';
 import {buddyIcon} from './buddy-layout.js';
@@ -28,22 +30,71 @@ export function renderAgents(pane,showChat){
  const upload=()=>document.querySelector('#ask .attachment-trigger')?.click();
  let local,active=true,controller;
  function stopReview(){controller?.abort();controller=null}
+ const mobile=mobileReviewDevice(globalThis.navigator);
+ function action(label,click){
+  return Object.assign(el('button',label),{type:'button',className:'act',onclick:click});
+ }
+ function display(...nodes){
+  result.hidden=false;result.replaceChildren(...nodes);
+  result.tabIndex=-1;result.focus();
+ }
+ function recovery(error){
+  const issue=reviewIssue(error);
+  const nodes=[el('p',issue.message)];
+  if(issue.href)nodes.push(Object.assign(el('a',issue.label),{href:issue.href}));
+  if(issue.agreement){
+   const consent=el('input'),label=el('label');
+   consent.type='checkbox';
+   label.append(consent,document.createTextNode(' I agree to use this workspace for educational research and to exclude identifying information and patient records.'));
+   const submit=action('Accept and retry',async()=>{
+    submit.disabled=true;
+    const signal=controller.signal;
+    try{
+     const saved=await accountRequest('/api/me/desk-agreement',{method:'POST',body:{version:researchAgreementVersion,accepted:true},signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
+     if(!saved.accepted)throw Error();
+     if(!signal.aborted)openReview();
+    }catch(err){if(!signal.aborted)recovery(err)}
+   });
+   submit.disabled=true;
+   consent.onchange=()=>{submit.disabled=!consent.checked};
+   nodes.push(label,submit);
+  }
+  nodes.push(action('Retry',openReview));
+  display(...nodes);
+ }
  async function openReview(){
   stopReview();
+  if(mobile){
+   const attached=getAttachments().length>0;
+   display(el('p','FastFlowLM needs a compatible Ryzen AI PC running the local bridge. Open HealthBrowse on that PC for image review. On this device you can review written findings without MedGemma.'),
+    action(attached?'Review written findings':'Attach a written report',attached?review:upload));
+   return;
+  }
   const {signal}=controller=new AbortController();
-  result.hidden=false;
-  result.replaceChildren(el('p','Checking clinician access…'));
+  display(el('p','Checking clinician access…'));
+  const request=(path,method='GET')=>accountRequest(path,{method,signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
   const check=async()=>{
-   const access=await accountRequest('/api/me/imaging/local-access',{method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
+   const access=await request('/api/me/imaging/local-access','POST');
    if(!access.localReview)throw Error();
    return access.revision;
   };
   try{
-   const revision=await check();
-   const {localPanel}=await import('./local-medgemma.js');
-   if(!signal.aborted)result.replaceChildren(localPanel(getAttachments(),signal,async()=>revision===await check()));
-  }catch{
-   if(!signal.aborted)result.replaceChildren(el('p','Check clinician credentials and research agreement, then reopen this agent.'));
+   let revision;
+   try{revision=await check()}
+   catch(error){
+    if(error.reason!=='agreement')throw error;
+    // The normal agreement endpoint imports a previously recorded acceptance.
+    const state=await request('/api/me/desk-agreement');
+    if(state.version!==researchAgreementVersion)throw {status:409};
+    if(!state.accepted)throw error;
+    revision=await check();
+   }
+   let module;
+   try{module=await import('./local-medgemma.js')}
+   catch{throw {moduleFailed:true}}
+   if(!signal.aborted)display(module.localPanel(getAttachments(),signal,async()=>revision===await check()));
+  }catch(error){
+   if(!signal.aborted)recovery(error);
   }
  }
  const result=el('div');
@@ -75,7 +126,7 @@ export function renderAgents(pane,showChat){
  accountRequest('/api/me/clinician-access',{signal:AbortSignal.timeout(5000)}).then(state=>{
   if(!active)return;
   if(publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&state.status==='approved'){
-   local=entry('explore','Local MedGemma review','Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
+   local=entry('explore','Local MedGemma review',mobile?'PC required for MedGemma. Review written findings here.':'Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
    restricted.before(local);
   }
   if(state.reviewer===true){
