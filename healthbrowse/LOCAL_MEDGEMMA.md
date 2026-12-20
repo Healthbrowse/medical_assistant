@@ -25,15 +25,12 @@ The bridge expects a non-streaming OpenAI-compatible response with model medgemm
 node --test tests/local-medgemma.test.mjs
 ```
 
-## Mobile browser preview
+## Mobile hosted review
 
-On phones and tablets the same Local MedGemma review entry uses [MedGemma 2 E4B with LiteRT-LM](https://developers.google.com/edge/litert-lm/models/medgemma-2) in a dedicated WebGPU worker. No PC or bridge code is required. Browser support is experimental. WebGPU detection alone cannot guarantee sufficient GPU memory, model compatibility, or speed.
+On staging, open Buddy → AI Agents → Report & image review. No local runtime, model file, PC or access token is required on mobile. The service uses Qwen 3.8 27B via the configured Cloudflare Workers AI binding. This is a general vision model, not MedGemma. The desktop FastFlowLM route remains local.
 
-1. Sign in to staging as a verified clinician with current imaging credentials and a research agreement. Open Buddy, AI Agents, Local MedGemma review.
-2. If WebGPU is available, follow the [gated model link](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm/tree/main). Review the terms yourself. Download the standard medgemma-2-e4b-it.litertlm file (about 4.69 GB) from the official repository. Keep it on your device. The picker checks name and approximate size only. Never open an untrusted model.
-3. For text, attach one synthetic report in Medical Report Agent and check its text before opening local review. For vision, select a single synthetic PNG or JPEG. Select the downloaded model, confirm the input and tap the matching review button. Reopen local review after changing attachments.
-4. Use Stop review to release the worker. Closing the panel also stops the job. Verify the displayed draft against the original. Do not use it for patient care.
+Use synthetic examples only. Do not send patient data. After verifying clinician credentials and research consent, attach one checked report (up to 12,000 characters) or select one PNG/JPEG (up to 5 MiB and 12 MP, subject to encoded size). Confirm the synthetic input and use the matching Send button. Attaching a file alone does not request inference. The existing written findings action remains available without sending the example to a model.
 
-The worker loads the pinned browser runtime from jsDelivr. The app requires network access for that and for authenticated access checks. It passes the selected local model and one synthetic input to the browser worker. There is no cloud model fallback or server upload in this flow. The model is loaded anew for each request. The app does not persist the draft. Other Buddy actions follow their own data policies.
+The Worker limits requests to 12 per hour shared with imaging research, records account, revision, time and outcome in the imaging audit table, and excludes the study and generated text from that record. Cloudflare handles the selected input under the provider's terms. There is no automatic fallback to another provider. Raw DICOM and volumes remain outside this route.
 
-For device acceptance, test a synthetic text report with negation, a nonmedical PNG, cancellation, an incomplete model file and low memory. Inspect network requests to verify that no study content leaves the device. The automated adapter tests use simulated inference and do not establish device compatibility or clinical performance.
+Test with a synthetic report including numbers and negation, a synthetic image, and a nonmedical image. Verify model responses and provider availability on the deployment. The automated tests simulate model responses and do not validate clinical accuracy.

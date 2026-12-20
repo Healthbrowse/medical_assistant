@@ -67,16 +67,6 @@ export async function respond(request,env,assets,ctx) {
   const path=url.pathname==='/'?'/index.html':url.pathname;
   const file=assets[path];
   if(!Object.hasOwn(assets,path))return new Response('Page unavailable.',{status:404,headers});
-  if(path==='/medgemma-device-worker.js'){
-    if(env.HEALTHBROWSE_ENV==='production'||env.HOSPITAL_PILOT==='true'||!browserConfig(env).clinicianValidation)
-      return new Response('Unavailable.',{status:404,headers});
-    // Only the dedicated inference worker needs the runtime and WebAssembly.
-    const runtime='https://cdn.jsdelivr.net/npm/@litert-lm/core@0.21.0/';
-    headers['Content-Security-Policy']=[
-      "default-src 'none'","script-src 'wasm-unsafe-eval' blob: "+runtime,
-      "connect-src blob: "+runtime,"worker-src blob:","img-src blob: data:"
-    ].join('; ');
-  }
   if(file.type?.startsWith('text/html')){
     const config=browserConfig(env),origin=config.supabaseUrl;
     const localReview=config.clinicianValidation===true&&env.HEALTHBROWSE_ENV!=='production'&&env.HOSPITAL_PILOT!=='true'&&path==='/index.html';
