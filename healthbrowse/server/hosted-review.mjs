@@ -45,7 +45,8 @@ function cleanImage(url){
 
 export function prepareHosted(body){
  if(body?.synthetic!==true||body?.consent!=='cloudflare-qwen-v1')reject(400,'Confirm this synthetic upload to Cloudflare.');
- const keys=Object.keys(body).filter(k=>k!=='consent'&&k!=='synthetic');
+ const keys=Object.keys(body).filter(k=>k!=='consent'&&k!=='synthetic'&&k!=='task');
+ if(Object.hasOwn(body,'task')&&(!body.image||!['auto','handwriting','scan'].includes(body.task)))reject(400,'Unsupported task.');
  if(keys.length!==1)reject(400,'Select one input.');
  if(keys[0]==='report'){
   const text=body.report;
@@ -54,8 +55,11 @@ export function prepareHosted(body){
   return {kind:'report',content:'Summarize only what the report states. Preserve negation, uncertainty, units, numbers and supplied reference ranges. Cite the supplied sections.\n'+text};
  }
  if(keys[0]!=='image')reject(400,'Unsupported input.');
+ const transcript='Transcribe clearly legible text line by line, including handwriting. Preserve spelling, numbers and units. Use [unclear] for every uncertain word, medication, dose or frequency. Never guess, expand abbreviations, complete a prescription, normalize doses or advise use. Flag uncertain lines for prescriber verification.';
+ const scan='Describe image quality and directly visible features of this single MRI or X-ray image. Do not diagnose, infer a whole study, or rule out disease.';
+ const task=body.task==='handwriting'?transcript:body.task==='scan'?scan:'First identify whether this is a document or scan. For a document or prescription, '+transcript+' For an imaging example, '+scan;
  return {kind:'image',content:[
-  {type:'text',text:'Describe the quality and directly visible features of this one image. Abstain if no image was received, if nonmedical or unreadable. Do not infer a full study or rule out disease.'},
+  {type:'text',text:'If the image is absent, unreadable, unrelated or mismatched, abstain. '+task},
   {type:'image_url',image_url:{url:cleanImage(body.image)}}
  ]};
 }

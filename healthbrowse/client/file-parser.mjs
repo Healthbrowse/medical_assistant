@@ -45,3 +45,22 @@ export async function extractDocument(file){
  if(pages.reduce((n,p)=>n+p.text.length,0)>documentLimits.characters)throw Error('Use a document with at most 60,000 characters.');
  return {pages,kind:extension==='pdf'?'page':extension==='pptx'?'slide':'section'};
 }
+
+// Separate from text extraction. Only the page explicitly previewed can be submitted.
+export async function renderScanPage(file,number){
+ if(!file.size||file.size>24*1024*1024)throw Error('PDF size');
+ const task=getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
+  useSystemFonts:false,disableFontFace:true,stopAtErrors:true,maxImageSize:32000000});
+ task.onPassword=()=>{void task.destroy()};
+ try{
+  const doc=await task.promise;
+  if(doc.numPages>80||!Number.isInteger(number)||number<1||number>doc.numPages)throw Error('PDF page');
+  const page=await doc.getPage(number),base=page.getViewport({scale:1});
+  const viewport=page.getViewport({scale:Math.min(3,2048/Math.max(base.width,base.height))});
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  if(!canvas.width||!canvas.height)throw Error('Empty page');
+  await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+  return {canvas,pages:doc.numPages};
+ }finally{await task.destroy().catch(()=>{})}
+}

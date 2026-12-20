@@ -230,3 +230,6 @@
 #buddyDialog .device-review button[hidden] { display:none; }
 #buddyDialog .device-review [role=status] { white-space:pre-wrap; overflow-wrap:anywhere; }
 #buddyDialog .device-review a { color:var(--link); text-decoration:underline; }
+#buddyDialog .device-review canvas { display:block; max-width:100%; height:auto; margin:0 auto 6px; }
+#buddyDialog .device-review select { max-width:100%; min-height:44px; font-size:16px; }
+#buddyDialog .device-review select[hidden] { display:none; }

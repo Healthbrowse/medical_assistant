@@ -61,7 +61,9 @@ test('mobile panel does not need a model picker and requires an explicit send',a
  hostedPanel([{pages:[{number:1,text:'Synthetic report'}]}],new AbortController().signal,{available:true,send:async body=>{
   calls.push(body);return {answer:'Mock draft',kind:'report',researchOnly:true,model};
  }});
- assert.deepEqual(elements.filter(e=>e.type==='file').map(e=>e.accept),['image/png,image/jpeg']);
+ const [picker]=elements.filter(e=>e.type==='file');
+ for(const type of ['image/png','image/jpeg','application/pdf','.dcm'])assert.ok(picker.accept.includes(type));
+ assert.ok(!picker.accept.includes('litertlm'));
  const button=elements.find(e=>e.textContent==='Send report to Cloudflare');
  await button.onclick();
  assert.equal(calls.length,0);
