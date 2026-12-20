@@ -24,3 +24,16 @@ The bridge expects a non-streaming OpenAI-compatible response with model medgemm
 ```sh
 node --test tests/local-medgemma.test.mjs
 ```
+
+## Mobile browser preview
+
+On phones and tablets the same Local MedGemma review entry uses [MedGemma 2 E4B with LiteRT-LM](https://developers.google.com/edge/litert-lm/models/medgemma-2) in a dedicated WebGPU worker. No PC or bridge code is required. Browser support is experimental. WebGPU detection alone cannot guarantee sufficient GPU memory, model compatibility, or speed.
+
+1. Sign in to staging as a verified clinician with current imaging credentials and a research agreement. Open Buddy, AI Agents, Local MedGemma review.
+2. If WebGPU is available, follow the [gated model link](https://huggingface.co/litert-community/medgemma-2-e4b-it-litert-lm/tree/main). Review the terms yourself. Download the standard medgemma-2-e4b-it.litertlm file (about 4.69 GB) from the official repository. Keep it on your device. The picker checks name and approximate size only. Never open an untrusted model.
+3. For text, attach one synthetic report in Medical Report Agent and check its text before opening local review. For vision, select a single synthetic PNG or JPEG. Select the downloaded model, confirm the input and tap the matching review button. Reopen local review after changing attachments.
+4. Use Stop review to release the worker. Closing the panel also stops the job. Verify the displayed draft against the original. Do not use it for patient care.
+
+The worker loads the pinned browser runtime from jsDelivr. The app requires network access for that and for authenticated access checks. It passes the selected local model and one synthetic input to the browser worker. There is no cloud model fallback or server upload in this flow. The model is loaded anew for each request. The app does not persist the draft. Other Buddy actions follow their own data policies.
+
+For device acceptance, test a synthetic text report with negation, a nonmedical PNG, cancellation, an incomplete model file and low memory. Inspect network requests to verify that no study content leaves the device. The automated adapter tests use simulated inference and do not establish device compatibility or clinical performance.

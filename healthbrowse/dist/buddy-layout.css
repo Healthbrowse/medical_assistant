@@ -223,3 +223,10 @@
 #buddyDialog .agent-entry:is(:enabled,[href])::after { content:'›'; font-size:22px; color:var(--link); }
 #buddyDialog .agent-entry:is(:enabled,[href]):is(:hover,:focus-visible) { background:var(--hover); border-color:var(--link); }
 #buddyDialog .agent-list .report-summary { max-height:none; overflow:visible; }
+
+#buddyDialog .device-review { display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr); }
+#buddyDialog .device-review input[type=file] { display:block; max-width:100%; margin-top:6px; }
+#buddyDialog .device-review input::file-selector-button { min-height:44px; }
+#buddyDialog .device-review button[hidden] { display:none; }
+#buddyDialog .device-review [role=status] { white-space:pre-wrap; overflow-wrap:anywhere; }
+#buddyDialog .device-review a { color:var(--link); text-decoration:underline; }

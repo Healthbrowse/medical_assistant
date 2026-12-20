@@ -64,12 +64,6 @@ export function renderAgents(pane,showChat){
  }
  async function openReview(){
   stopReview();
-  if(mobile){
-   const attached=getAttachments().length>0;
-   display(el('p','FastFlowLM needs a compatible Ryzen AI PC running the local bridge. Open HealthBrowse on that PC for image review. On this device you can review written findings without MedGemma.'),
-    action(attached?'Review written findings':'Attach a written report',attached?review:upload));
-   return;
-  }
   const {signal}=controller=new AbortController();
   display(el('p','Checking clinician access…'));
   const request=(path,method='GET')=>accountRequest(path,{method,signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
@@ -90,9 +84,9 @@ export function renderAgents(pane,showChat){
     revision=await check();
    }
    let module;
-   try{module=await import('./local-medgemma.js')}
+   try{module=mobile?await import('./mobile-medgemma.js'):await import('./local-medgemma.js')}
    catch{throw {moduleFailed:true}}
-   if(!signal.aborted)display(module.localPanel(getAttachments(),signal,async()=>revision===await check()));
+   if(!signal.aborted)display(module.localPanel(getAttachments(),signal,async()=>revision===await check(),{upload,review}));
   }catch(error){
    if(!signal.aborted)recovery(error);
   }
@@ -126,7 +120,7 @@ export function renderAgents(pane,showChat){
  accountRequest('/api/me/clinician-access',{signal:AbortSignal.timeout(5000)}).then(state=>{
   if(!active)return;
   if(publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&state.status==='approved'){
-   local=entry('explore','Local MedGemma review',mobile?'PC required for MedGemma. Review written findings here.':'Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
+   local=entry('explore','Local MedGemma review',mobile?'On this device · MedGemma 2 preview for one report or image. Requires WebGPU and model download.':'Research only · Review one attached report or select a single PNG/JPEG on this computer.',openReview);
    restricted.before(local);
   }
   if(state.reviewer===true){
