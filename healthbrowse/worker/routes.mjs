@@ -68,10 +68,11 @@ export async function respond(request,env,assets,ctx) {
   const file=assets[path];
   if(!Object.hasOwn(assets,path))return new Response('Page unavailable.',{status:404,headers});
   if(file.type?.startsWith('text/html')){
-    const origin=browserConfig(env).supabaseUrl;
+    const config=browserConfig(env),origin=config.supabaseUrl;
+    const localReview=config.clinicianValidation===true&&env.HEALTHBROWSE_ENV!=='production'&&env.HOSPITAL_PILOT!=='true'&&path==='/index.html';
     headers['Content-Security-Policy']=[
       "default-src 'self'","script-src 'self'","style-src 'self'","img-src 'self' data:",
-      "connect-src 'self'"+(origin?' '+origin:''),
+      "connect-src 'self'"+(origin?' '+origin:'')+(localReview?' http://127.0.0.1:52726':''),
       "object-src 'none'","base-uri 'none'","form-action 'self'","frame-ancestors 'self'"
     ].join('; ');
   }

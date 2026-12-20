@@ -1,0 +1,26 @@
+# Local MedGemma staging trial
+
+Use synthetic material only. The bridge is a single-user research utility. It is independent of the hosted MONAI service and does not implement clinical auditing or clinical output verification. The web app checks approval and the research agreement. The local utility trusts the chosen browser origin and the temporary code. Keep the code private.
+
+On the same compatible Ryzen AI PC as the browser, use Node 24 and [FastFlowLM](https://fastflowlm.com/docs/models/medgemma/). From healthbrowse, open two terminals. Replace the example origin with the exact staging origin from the address bar, without any path or trailing slash.
+
+```powershell
+flm serve medgemma1.5:4b
+```
+
+```powershell
+node scripts/local-medgemma.mjs https://staging.example.org
+```
+
+1. Sign in as an approved clinician with current credentials and accept the research agreement. Open AI Agents. For text, attach one synthetic report with Medical Report Agent, check the extracted text and reopen AI Agents. For an image, skip the report attachment.
+2. Open Local MedGemma review. Enter the code printed in the second terminal. For image review select a single PNG/JPEG. Verify no identifiers remain, including burned-in labels. Confirm and choose the matching review button. Allow browser access to the local network if prompted.
+3. Check that a synthetic CBC with “Hb 13.1 g/dL. No interval change.” retains the number, units and negation. Check a nonmedical phantom for abstention. Discard inaccurate drafts. Do not use for care.
+4. Stop the bridge and repeat. Expect an unavailable message and no cloud retry. Close the panel and remove attachments separately. Stop both processes after the trial.
+
+Only the text or re-encoded pixels selected for a local run go to the loopback bridge. Account checks still use the staging server. Other Buddy actions follow their usual data policies. The app does not control FastFlowLM logging or caches. Raw DICOM, volumes and series are outside this route. No OCR or automatic validation of generated statements is provided.
+
+The bridge expects a non-streaming OpenAI-compatible response with model medgemma1.5:4b and finish reason stop. Verify those fields on your installed version. The tests use simulated completions.
+
+```sh
+node --test tests/local-medgemma.test.mjs
+```

@@ -1,3 +1,4 @@
+import {isStagingWorkspace} from './staging-schema.mjs';
 import {needsReview} from './credential-check.mjs';
 import {imagingQuestions,imagingTopic} from '../dist/imaging-methods.js';
 import {resolveAuthConfig} from './auth-config.mjs';
@@ -10,7 +11,8 @@ import {b64,encrypt,readLimited,privateService,privateUploadsAvailable,privateRe
 const allowed=new Set(['application/dicom','application/nifti','application/zip','image/jpeg','image/png','application/pdf']);
 const verified=`SELECT registration,authority,status,revision,reviewer_id FROM hb_clinician_access WHERE issuer=? AND user_id=? AND status='approved' AND registration<>'' AND authority<>''`;
 export async function imagingAPI(request,env,user,assets){
- if(!openBioEnabled(env)||!env.DB)reject(404,'Unavailable.');
+ const local=new URL(request.url).pathname==='/api/me/imaging/local-access';
+ if(!env.DB||(local?!isStagingWorkspace(env):!openBioEnabled(env)))reject(404,'Unavailable.');
  const db=env.DB.withSession?.('first-primary')??env.DB,issuer=resolveAuthConfig(env).url;
  const read=async()=>{
   const row=await db.prepare(verified).bind(issuer,user.id).first();
@@ -23,6 +25,8 @@ export async function imagingAPI(request,env,user,assets){
  const path=new URL(request.url).pathname;
  if(request.method!=='POST')reject(405,'Use the Buddy research workflow.');
  if(request.headers.get('origin')&&request.headers.get('origin')!==new URL(request.url).origin)reject(403,'Use your research desk.');
+ // Only verify access here. Study bytes never pass through this endpoint.
+ if(local)return privateReply({localReview:true,revision:credential.revision});
  if(path==='/api/me/imaging/explain'){
   const id=request.headers.get('x-study-id')||'';
   const row=await db.prepare('SELECT status FROM hb_imaging_audit WHERE id=? AND issuer=? AND user_id=? AND revision=?').bind(id,issuer,user.id,credential.revision).first();
