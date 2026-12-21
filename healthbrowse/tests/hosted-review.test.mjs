@@ -30,9 +30,11 @@ function fixture(input,{reply=success,limit=false,revoked=false}={}){
  return {calls,audit,run:()=>hostedReview(request,env,db,'issuer',{id:'account'},{revision:7},async()=>revoked&&calls.length?null:{revision:7})};
 }
 for(const input of [{report},{image}])test('single hosted '+Object.keys(input)[0]+' with bounded audit metadata',async()=>{
- const f=fixture(input),response=await f.run();
+ const f=fixture(input,input.image?{reply:mockImage({kind:'prescription',tests:['CBC'],quality:[]})}:{}),response=await f.run();
  assert.match(response.headers.get('cache-control'),/no-store/);
- assert.equal((await response.json()).answer,'Simulated draft');
+ const {answer}=await response.json();
+ if(input.image)assert.match(answer,/Possible test labels: CBC/);
+ else assert.equal(answer,'Simulated draft');
  assert.equal(f.calls.length,1);
  const [id,options]=f.calls[0];
  assert.equal(id,model);
@@ -73,4 +75,62 @@ test('mobile panel does not need a model picker and requires an explicit send',a
  assert.equal(calls.length,1);assert.equal(calls[0].consent,consent.consent);
  assert.ok(elements.some(e=>e.textContent.includes('Mock draft')));
  assert.equal(box.checked,false);
+});
+
+function mockImage(data){
+ return {model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(data)}}]};
+}
+test('prescription output uses only approved labels even if the model adds a drug or identifier',async()=>{
+ const reply=mockImage({kind:'prescription',quality:['blur','Example Person'],tests:['LFT','Drug A 50mg','CBC','CBC'],notes:'Example Person'});
+ const {answer}=await (await fixture({image,task:'handwriting'},{reply}).run()).json();
+ assert.match(answer,/CBC, LFT/);
+ assert.match(answer,/withheld/);
+ assert.match(answer,/blur/);
+ assert.doesNotMatch(answer,/Drug|50|Example/);
+});
+test('scan output drops free text and rejects wrong task, invented values and unstructured prose',async()=>{
+ const data={kind:'scan',modality:'MRI',region:'spine',quality:['glare'],extra:'Example Person'};
+ const reply=mockImage(data);
+ const {answer}=await (await fixture({image},{reply}).run()).json();
+ assert.match(answer,/spine/);assert.doesNotMatch(answer,/Example/);
+ await assert.rejects(fixture({image,task:'handwriting'},{reply}).run(),{status:502});
+ for(const bad of [success,mockImage({...data,region:'Example Person'}),mockImage({kind:'report',lines:['CBC'],quality:[]})])
+  await assert.rejects(fixture({image,task:'scan'},{reply:bad}).run(),{status:502});
+});
+test('printed report preserves measurements and hides suspect lines',async()=>{
+ const reply=mockImage({kind:'report',quality:[],lines:['Mr. Example 40/M','Hb 13.1 g/dL','Tab. Example 50mg','[unclear] 15 days','जाँच']});
+ const {answer}=await (await fixture({image},{reply}).run()).json();
+ assert.match(answer,/Hb 13.1 g\/dL/);assert.match(answer,/जाँच/);
+ assert.doesNotMatch(answer,/Example|50mg|15 days/);
+});
+test('mobile crop resets consent, sends selected canvas only and restores full scan',async t=>{
+ const {document,createImageBitmap}=globalThis;
+ t.after(()=>Object.assign(globalThis,{document,createImageBitmap}));
+ const nodes=[],sent=[];
+ globalThis.createImageBitmap=async()=>({width:320,height:400,close(){}});
+ globalThis.document={createElement(tag){
+  const node={tag,append(){},prepend(){},replaceChildren(){},setAttribute(k,v){this[k]=v},
+   getContext(){return {fillRect(){},drawImage:(_,x,y)=>{node.offset=[x,y]}}},
+   toDataURL(){return 'data:image/png;base64,'+this.width+','+this.offset.join(',')}};
+  nodes.push(node);return node;
+ }};
+ hostedPanel([],new AbortController().signal,{available:true,send:async body=>{
+  sent.push(body.image);
+  return {model,kind:'image',researchOnly:true,answer:'**Test** [unclear] <img src=x>'};
+ }});
+ const file=nodes.find(n=>n.type==='file'),box=nodes.find(n=>n.type==='checkbox');
+ const mode=nodes.find(n=>n['aria-label']==='Review task'),area=nodes.find(n=>n['aria-label']==='Document area to send');
+ const send=nodes.find(n=>n.textContent==='Send image to Cloudflare');
+ file.files=[new File([Uint8Array.of(137,80,78,71)],'sample.png')];await file.onchange();
+ mode.value='handwriting';mode.onchange();assert.equal(area.hidden,false);
+ box.checked=true;box.onchange();area.value='right';area.onchange();
+ assert.equal(box.checked,false);assert.equal(send.disabled,true);
+ box.checked=true;box.onchange();await send.onclick();
+ assert.deepEqual(sent,['data:image/png;base64,160,-160,0']);
+ assert.ok(nodes.some(n=>n.tag==='strong'&&n.textContent==='Test'));
+ assert.ok(nodes.some(n=>n.tag==='mark'&&n.textContent==='[unclear]'));
+ assert.ok(nodes.some(n=>n.tag==='span'&&n.textContent.includes('<img')));
+ mode.value='scan';mode.onchange();assert.equal(area.hidden,true);
+ box.checked=true;box.onchange();await send.onclick();
+ assert.equal(sent[1],'data:image/png;base64,320,0,0');
 });
