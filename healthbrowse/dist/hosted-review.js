@@ -1,3 +1,4 @@
+import {scanPanel} from './scan-review.js';
 import {scanPreview,scanTypes} from './scan-preview.js';
 import {reportText} from './local-medgemma.js';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -13,32 +14,60 @@ const messages={
  503:'Cloudflare review is unavailable. Try again later.'
 };
 
-export function hostedPanel(files,signal,{available,review,upload,send,initialFile,openOncology}){
+// Both agent entries share a single active review. Switching clears any
+// draft and consent, but preserves the selected local file and PDF page.
+export function hostedPanel(files,signal,options){
+ const panel=el('section'),tabs=el('div'),body=el('div');
+ tabs.className='oa-actions scan-tasks';
+ let selected=options.initialFile,page=1,session,active;
+ const choose=(title,scan)=>Object.assign(el('button',title),{type:'button',onclick:()=>open(scan)});
+ const scans=choose('Scan findings',true),documents=choose('Reports & handwriting',false);
+ tabs.append(scans,documents);
+ panel.append(el('h4',options.clinical?'Clinical Findings Agent':'Report & image review'),tabs,body);
+ function open(scan){
+  if(signal.aborted||active===scan)return;
+  active=scan;
+  session?.abort();session=new AbortController();
+  scans.setAttribute('aria-pressed',String(scan));
+  documents.setAttribute('aria-pressed',String(!scan));
+  const settings={...options,initialFile:selected,initialPage:page,
+   remember:(file,number)=>{selected=file;page=number},
+   switchToScan:()=>open(true)};
+  const view=(scan?scanPanel:documentPanel)(files,session.signal,settings);
+  body.replaceChildren(view);
+ }
+ signal.addEventListener('abort',()=>{session?.abort();selected=null;panel.replaceChildren()},{once:true});
+ open(Boolean(options.clinical||selected||!files.length));
+ return panel;
+}
+function documentPanel(files,signal,{available,review,upload,send,initialFile,initialPage,remember,switchToScan}){
  const panel=el('section'),out=el('div');
  panel.className='report-summary device-review';
  out.setAttribute('role','status');
  const button=(title,click)=>Object.assign(el('button',title),{type:'button',onclick:click});
  const fallback=button(files.length?'Review written findings without AI':'Attach a written report',files.length?review:upload);
- panel.append(el('h4','Report & image review'),fallback);
- const image=el('input'),imageLabel=el('label','Photo, scanned PDF or single MRI/X-ray DICOM · up to 24 MiB');
+ panel.append(fallback);
+ const image=el('input'),imageLabel=el('label','Photo or scanned PDF · up to 24 MiB');
  image.type='file';image.accept=scanTypes;imageLabel.append(image);
  const preview=el('div'),page=el('select'),mode=el('select');
  page.hidden=true;page.setAttribute('aria-label','PDF page to preview');
  mode.setAttribute('aria-label','Review task');
- for(const [value,title] of [['auto','Identify document or scan'],['handwriting','Transcribe report or prescription'],['scan','Describe MRI or X-ray image']]){
+ for(const [value,title] of [['handwriting','Transcribe report or prescription'],['auto','Identify document or scan']]){
   mode.append(Object.assign(el('option',title),{value}));
  }
  let selected=null,prepared=null,generation=0,loading=false;
  async function load(file,number=1){
   const version=++generation;
+  remember(file,number);
   selected=file;prepared=null;confirm.checked=false;preview.replaceChildren();
   page.hidden=true;loading=Boolean(file);sync();
   out.textContent=file?'Preparing a local preview…':'';
   if(!file)return;
   try{
-   const result=await scanPreview(file,number);
+   const result=await scanPreview(file,number,{structured:true});
    if(version!==generation||signal.aborted)return;
    const {canvas,pages,note,dicom}=result;
+   if(dicom){out.textContent='Choose Scan findings to review this DICOM, or upload a written page here.';return}
    canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Selected image preview');
    preview.append(canvas,el('small',canvas.width+' × '+canvas.height+' px. '+note));
    if(pages>1){
@@ -46,14 +75,13 @@ export function hostedPanel(files,signal,{available,review,upload,send,initialFi
     for(let i=1;i<=pages;i++)page.append(Object.assign(el('option','Page '+i+' of '+pages),{value:String(i)}));
     page.value=String(number);page.hidden=false;
    }
-   if(dicom)mode.value='scan';
    prepared=result.image;
    out.textContent=available?'Check the preview before sending. Only the displayed image will be shared.':'Local preview only. Hosted review is unavailable.';
   }catch(error){
    if(version===generation&&!signal.aborted)out.textContent=error.message||'Unable to load the selected file.';
   }finally{
    if(version===generation&&!signal.aborted){
-    if(openOncology)preview.append(button('Open in Oncology Imaging Agent',()=>openOncology(file,number)));
+    if(prepared)preview.append(button('Use this image for scan findings',switchToScan));
     loading=false;sync();
    }
   }
@@ -70,7 +98,7 @@ export function hostedPanel(files,signal,{available,review,upload,send,initialFi
   report.disabled=!available||loading||busy||!confirm.checked||files.length!==1;
   scan.disabled=!available||loading||busy||!confirm.checked||!prepared;
  }
- image.onchange=()=>{mode.value='auto';return load(image.files[0])};
+ image.onchange=()=>{mode.value='handwriting';return load(image.files[0])};
  page.onchange=()=>load(selected,Number(page.value));
  mode.onchange=()=>{confirm.checked=false;out.textContent='';sync()};
  confirm.onchange=sync;
@@ -104,6 +132,6 @@ export function hostedPanel(files,signal,{available,review,upload,send,initialFi
  panel.append(scan,out);
  signal.addEventListener('abort',()=>{generation++;prepared=selected=null;image.value='';panel.replaceChildren()},{once:true});
  sync();
- if(initialFile)void load(initialFile);
+ if(initialFile)void load(initialFile,initialPage);
  return panel;
 }

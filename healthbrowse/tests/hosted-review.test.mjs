@@ -54,7 +54,7 @@ test('mobile panel does not need a model picker and requires an explicit send',a
  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document});
  const elements=[];
  globalThis.document={createElement(){
-  const el={files:[],append(){},prepend(){},setAttribute(){}};
+  const el={files:[],append(){},replaceChildren(){},prepend(){},setAttribute(){}};
   elements.push(el);return el;
  }};
  const calls=[];
@@ -94,4 +94,24 @@ test('oncology rejects missing fields, identifiers, diagnosis and lost access',a
  for(const value of [{...findings,result:''},{...findings,deep:'Patient name: Sample'},{...findings,result:'Stage IV carcinoma.'},{...findings,other:'text'}])
   await assert.rejects(fixture(oncology,{reply:structured(value)}).run(),{status:502});
  await assert.rejects(fixture(oncology,{reply:structured(findings),revoked:true}).run(),{status:403});
+});
+
+test('shared scan review accepts every listed modality and preserves all four sections',async()=>{
+ const {modalities,sections}=await import('../dist/scan-contract.js');
+ assert.deepEqual(Object.keys(sections),['deep','superficial','indeterminate','result']);
+ assert.match(sections.indeterminate,/Idiopathic.*indeterminate/);
+ for(const modality of modalities){
+  const f=fixture({image,task:'structured-scan',modality,site:'Spine'},{reply:structured(findings)});
+  assert.deepEqual((await (await f.run()).json()).findings,findings);
+  const [system,user]=f.calls[0][1].messages;
+  assert.match(system.content,/Do not infer etiology/);
+  assert.ok(user.content[0].text.includes(modality));
+  assert.match(user.content[0].text,/Spine/);
+ }
+});
+test('shared scan review fails closed for invalid context, incomplete draft, or revoked clinician',async()=>{
+ const payload={image,task:'structured-scan',modality:'Ultrasound',site:'Cardiac / Vascular'};
+ assert.throws(()=>prepareHosted({...payload,...consent,site:'request arbitrary text'}));
+ await assert.rejects(fixture(payload,{reply:structured({...findings,deep:''})}).run(),{status:502});
+ await assert.rejects(fixture(payload,{reply:structured(findings),revoked:true}).run(),{status:403});
 });
