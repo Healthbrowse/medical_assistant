@@ -1,5 +1,5 @@
 import {scanPreview,scanTypes} from './scan-preview.js';
-import {modalities,sites,sections,notice,validDraft} from './scan-contract.js';
+import {modalities,sites,sections,notice,validDraft,scanErrors,scanErrorMessage} from './scan-contract.js';
 import {documentHasIdentifiers} from './document-policy.js';
 
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -154,14 +154,16 @@ export function scanPanel(files,signal,{initialFile,initialPage=1,remember,avail
   try{
    const response=await send({image:frame.image,modality:modality.value,site:site.value,task:'structured-scan',synthetic:true,consent:'cloudflare-qwen-v1'},task);
    task.throwIfAborted();
-   if(response?.kind!=='image'||response.researchOnly!==true||response.model!=='@cf/qwen/qwen3.8-27b'||!validDraft(response.findings))throw Error();
-   if(pending.some(key=>!(key==='site'?sites:modalities).includes(response.detected?.[key])))throw Error();
+   if(response?.kind!=='image'||response.researchOnly!==true||response.model!=='@cf/qwen/qwen3.8-27b'||!validDraft(response.findings)||
+      pending.some(key=>!(key==='site'?sites:modalities).includes(response.detected?.[key]))){
+    message.textContent=scanErrors.incomplete;return;
+   }
    for(const key of pending)setField(key,response.detected[key],'AI suggestion');
    message.textContent=pending.length?'Verify suggested labels. Change either field and analyze again to correct the review.':'';
    show(response.findings);
    result.tabIndex=-1;result.focus();
   }catch(error){
-   if(!signal.aborted)message.textContent=task.aborted?'Review timed out.':error.status===429?'Hourly review limit reached.':error.status===403?'Clinician access changed. Reopen the agent.':'No usable review returned. Check the image, modality and site before trying again.';
+   if(!signal.aborted)message.textContent=task.aborted?scanErrors.timeout:scanErrorMessage(error);
   }finally{busy=false;confirm.checked=false;sync()}
  }
  function show(original){
