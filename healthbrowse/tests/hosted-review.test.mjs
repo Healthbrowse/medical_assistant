@@ -115,3 +115,27 @@ test('shared scan review fails closed for invalid context, incomplete draft, or 
  await assert.rejects(fixture(payload,{reply:structured({...findings,deep:''})}).run(),{status:502});
  await assert.rejects(fixture(payload,{reply:structured(findings),revoked:true}).run(),{status:403});
 });
+
+test('one consented scan request can infer both labels or just the missing one',async()=>{
+ for(const detected of [{modality:'MRI',site:'Spine'},{site:'Other / Unknown'},{modality:'CT'}]){
+  const body={image,task:'structured-scan',modality:'CT',site:'Spine'};
+  for(const key of Object.keys(detected))body[key]='auto';
+  const f=fixture(body,{reply:structured({...findings,...detected})});
+  const response=await (await f.run()).json();
+  assert.deepEqual(response.detected,detected);
+  assert.deepEqual(response.findings,findings);
+  assert.equal(f.calls.length,1);
+  const prompt=f.calls[0][1].messages[0].content;
+  assert.match(prompt,/Never guess/);
+  for(const key of ['modality','site'])assert.equal(prompt.includes(key+' must equal'),key in detected);
+  assert.doesNotMatch(JSON.stringify(f.audit),/Spine|MRI|Unknown/);
+ }
+});
+test('automatic scan classification rejects invented labels, missing fields and override attempts',async()=>{
+ const body={image,task:'structured-scan',modality:'auto',site:'auto'};
+ for(const detected of [{},{site:'Spine',modality:'CT with name'},{site:'Case 001',modality:'MRI'},{site:'Spine',modality:'CT',text:'extra'}]){
+  await assert.rejects(fixture(body,{reply:structured({...findings,...detected})}).run(),{status:502});
+ }
+ await assert.rejects(fixture({...body,modality:'MRI'},{reply:structured({...findings,modality:'CT',site:'Spine'})}).run(),{status:502});
+ assert.throws(()=>prepareHosted({...body,...consent,synthetic:false}));
+});

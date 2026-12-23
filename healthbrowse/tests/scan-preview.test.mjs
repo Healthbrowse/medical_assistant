@@ -5,7 +5,7 @@ import {scanPreview} from '../dist/scan-preview.js';
 import {prepareHosted} from '../server/hosted-review.mjs';
 const word=x=>{const b=Buffer.alloc(2);b.writeUInt16LE(x);return b};
 const long=x=>{const b=Buffer.alloc(4);b.writeUInt32LE(x);return b};
-function fixture({modality='MR',photo='MONOCHROME2',implicit=false,frames=1,compressed=false,bits=16,signed=0}={}){
+function fixture({modality='MR',bodyPart,photo='MONOCHROME2',implicit=false,frames=1,compressed=false,bits=16,signed=0}={}){
  const chunks=[Buffer.alloc(128),Buffer.from('DICM')];
  function add(g,k,vr,value){
   let data=typeof value==='number'?word(value):Buffer.from(value);
@@ -22,6 +22,7 @@ function fixture({modality='MR',photo='MONOCHROME2',implicit=false,frames=1,comp
  add(2,16,'UI','1.2.840.10008.1.2'+(compressed?'.4.50':implicit?'':'.1'));
  add(8,96,'CS',modality);
  add(16,16,'PN','SYNTHETIC^TEST');
+ if(bodyPart)add(24,21,'CS',bodyPart);
  add(40,2,'US',1);add(40,4,'CS',photo);add(40,8,'IS',String(frames));
  add(40,16,'US',2);add(40,17,'US',2);
  add(40,256,'US',bits);add(40,257,'US',bits);add(40,258,'US',bits-1);add(40,259,'US',signed);
@@ -66,4 +67,23 @@ test('display measurements describe pixels only and mark empty zones unavailable
  assert.equal(displayStats(frame)['Core high signal'],'Unavailable');
  frame.data.fill(255);
  assert.deepEqual(displayStats(frame),{'Mean luminance':'255 / 255','Contrast spread':'SD 0','Core high signal':'100.0%','Rim high signal':'100.0%'});
+});
+test('structured scan derives fixed modality and site labels without disclosing DICOM metadata',()=>{
+ for(const [modality,bodyPart,type,site] of [
+  ['CT','CHEST','CT','Thoracic / Lung'],['MR','BRAIN','MRI','Brain / CNS'],
+  ['CR','KNEE','X-ray','Musculoskeletal'],['US','KIDNEY','Ultrasound','Kidney / Urinary'],
+  ['MG','BREAST','Mammography','Breast / Axilla'],['PT','WHOLEBODY','PET','Whole body'],
+  ['RF','CSPINE','Fluoroscopy','Spine'],['NM','HEART','Nuclear medicine','Cardiac / Vascular']
+ ]){
+  for(const implicit of [true,false]){
+   const frame=dicomPreview(fixture({modality,bodyPart,implicit}),{structured:true});
+   assert.equal(frame.modality,type);assert.equal(frame.site,site);
+   assert.doesNotMatch(JSON.stringify(frame),/SYNTHETIC/);
+  }
+ }
+ for(const bodyPart of [undefined,'UNKNOWN','CHESTABDOMEN','CHEST\\BRAIN','SYNTHETIC^TEST','x'.repeat(300)]){
+  const frame=dicomPreview(fixture({bodyPart}),{structured:true});
+  assert.equal(frame.site,undefined);
+  assert.doesNotMatch(JSON.stringify(frame),/SYNTHETIC/);
+ }
 });
