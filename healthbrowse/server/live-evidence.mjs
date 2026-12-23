@@ -1,3 +1,4 @@
+import {infectiousReference} from './infectious-atlas.mjs';
 import {oncoReference} from './oncoatlas.mjs';
 import {verifiedPage} from './literature-guidelines.mjs';
 import {studyIntent} from '../dist/study-intent.js';
@@ -102,17 +103,18 @@ function publicTerms(input,assets){
  }
  return retrievalTerms(input.question,{topic:input.topic,context:input.mode==='chat'});
 }
-function oncologyLookup(input){
+function atlasLookup(input){
  const question=input.question||'';
  if(inspectQuery(question)!=='ok')return null;
- return oncoReference(question,input.role)||
-  (input.mode==='chat'&&usesActiveTopic(question)&&!retrievalTerms(question)?oncoReference(input.topic,input.role):null);
+ const lookup=text=>oncoReference(text,input.role)||infectiousReference(text,input.role);
+ if([input.topic,input.searchQuery].some(value=>value&&inspectQuery(value)!=='ok'))return null;
+ return lookup(question)||(input.mode==='chat'&&usesActiveTopic(question)&&!retrievalTerms(question)?lookup(input.topic):null);
 }
 async function collect(input,env,signal,fetcher,assets){
  const terms=publicTerms(input,assets);
  if(!terms)return {sources:[],providers:[],terms:''};
- const onco=oncologyLookup(input);
- const key=input.role+'|'+terms+'|'+(onco?.cacheKey||''),existing=cache.get(key);if(existing&&Date.now()-existing.time<ttl)return {...existing.value,cached:true};
+ const atlas=atlasLookup(input);
+ const key=input.role+'|'+terms+'|'+(atlas?.cacheKey||''),existing=cache.get(key);if(existing&&Date.now()-existing.time<ttl)return {...existing.value,cached:true};
  // Single-flight and cache store public keyword queries, never raw personal input or identities.
  if(pending.has(key))return pending.get(key);
  const task=(async()=>{
@@ -134,8 +136,8 @@ async function collect(input,env,signal,fetcher,assets){
   // All audiences can ask beyond patient topics; clinical and educational modes
   // prioritize literature. General can use research only with explicit source limits.
   tasks.push(request('Europe PMC',epmc,text=>parseEuropePMC(JSON.parse(text),terms,now)));
-  if(onco)tasks.push(request('www.cancer.gov',new URL(onco.url),html=>{
-   const source=verifiedPage(html,onco,terms);
+  if(atlas)tasks.push(request(new URL(atlas.url).hostname,new URL(atlas.url),html=>{
+   const source=verifiedPage(html,atlas,terms);
    return source?selectedPassages({retrieved_sources:[source]}):[];
   },'text/html',1200000));
   const rows=await Promise.all(tasks),fulltext=[];
@@ -189,7 +191,7 @@ function packetInputs(input,assets){
  // Neither the narrative nor personal attributes enter this structured packet.
  const subject=current||topics[0]||'';
  const intents=evidenceIntents(question);
- return {terms,meshTerms,personal,subject,intents,onco:oncologyLookup(input)};
+ return {terms,meshTerms,personal,subject,intents,atlas:atlasLookup(input)};
 }
 export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch,assets,{research=false}={}){
  const concepts=pilotConcepts(input,env),queries=concepts.map(concept=>publicSymptomQueries[concept.id]);
@@ -199,12 +201,12 @@ export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch
  if(!args)return emptyPacket('This question needs a public biomedical topic before a literature search can run.');
  if(env.RETRIEVAL_LIVE==='off')return emptyPacket('Live literature retrieval is disabled in this environment.');
  const deterministicOnly=research||!!input.browserModel;
- const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.onco?.cacheKey||'',args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
+ const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.atlas?.cacheKey||'',args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
  const cached=!args.personal&&packetCache.get(key);
  if(cached&&Date.now()-cached.time<30*60*1000)return cached.packet;
  const plan=queries.length?{queries,planner:'symptom-concepts'}:await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
  if(!plan.queries.length)return emptyPacket('The search planner could not form an eligible public biomedical query.');
- const packet=await runLiteratureSearch({onco:args.onco,terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
+ const packet=await runLiteratureSearch({atlas:args.atlas,terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
  if(plan.planner==='deterministic')packet.evidence_gaps.push(research?'Search used public keywords and indexed terms for clinician research.':plan.reason==='explicit_browser_model'?
   'Search used public keywords and indexed terms without an AI planner for the selected Browser model.':
   'Search used public keywords and indexed terms because the model planner was unavailable.');
