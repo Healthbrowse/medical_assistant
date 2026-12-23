@@ -73,7 +73,7 @@ function sourceFacet(record){
  if(/\b(symptoms?|signs)\b/i.test(description))return 'symptoms';
  return 'general';
 }
-function candidates(terms,assets,{subject='',intents=[]}={}){
+function candidates(terms,assets,{subject='',intents=[],onco}={}){
  const {topics,grounded}=assetIndex(assets),selected=new Map();
  const focus=String(subject||'').trim(),requested=new Set(intents);
  const query=new Set(words(terms+' '+focus));
@@ -88,6 +88,7 @@ function candidates(terms,assets,{subject='',intents=[]}={}){
    facet:sourceFacet(record),facetMatch:matched,score:score+relevant(record.title)+(matched?16:0)};
   if(!selected.has(url)||selected.get(url).score<entry.score)selected.set(url,entry);
  }
+ if(onco)add(onco,10);
  for(const row of [...grounded,...academicReferences,...institutionalReferences]){
   if(row.general){
    if(!(requested.has('nutrition')||requested.has('wellness')))continue;
@@ -129,7 +130,7 @@ function attr(tag,name){
  const match=tag.match(re);
  return match?decode(match[1]??match[2]??match[3]):'';
 }
-function verifiedPage(html,record,terms){
+export function verifiedPage(html,record,terms){
  if(typeof html!=='string'||!html||html.length>1200000)return null;
  const head=html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1]||'';
  const canonical=(head.match(/<link\b[^>]{0,1800}>/gi)||[]).find(tag=>attr(tag,'rel').toLowerCase().split(/\s+/).includes('canonical'));
@@ -144,15 +145,20 @@ function verifiedPage(html,record,terms){
  const actualTitle=new Set(words(title)),expected=[...new Set(words(record.title))];
  const matching=expected.filter(w=>actualTitle.has(w)).length;
  if(!title||title.length>350||(!mentions(title,record.topic||record.focus)&&(!expected.length||matching < Math.ceil(expected.length*0.65)))||/page not found|access denied|page unavailable|just a moment/i.test(title))return null;
+ const pdq=record.url.startsWith('https://www.cancer.gov/types/')&&record.url.endsWith('-pdq');
  const known=norm(record.topic||record.focus),termWords=new Set(words(terms)),findings=[];
  let section=title;
  for(const match of region.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
   const value=plain(match[2]);
   if(/^h[1-6]$/i.test(match[1])){section=value||title;continue}
-  if(value.length<35||value.length>1100||boilerplate.test(value)||!/[.!?]$/.test(value)||assessSafety(value).action!=='allow'||hasUnsafeInstructions(value)||hasUnsafeBuddyOutput(value)||assessBuddySafety(match[2]).action!=='allow'||assessBuddySafety(value).action!=='allow')continue;
-  if(!clinicalSection.test(section)&&!words(value).some(w=>termWords.has(w))&&!mentions(value,known))continue;
+  const passage=section+' '+value;
+  if(pdq&&(/^(?:references|bibliography)\b/i.test(section)||record.subtype&&!record.subtype.test(passage)))continue;
+  // PDQ often appends numbered citations and evidence labels after punctuation.
+  const complete=pdq?/[.!?](?:\[(?:[\d, –-]+| *Level of evidence [A-Z]\d? *)\])*$/.test(value):/[.!?]$/.test(value);
+  if(value.length<35||value.length>(pdq?1600:1100)||boilerplate.test(value)||!complete||assessSafety(value).action!=='allow'||hasUnsafeInstructions(value)||hasUnsafeBuddyOutput(value)||assessBuddySafety(match[2]).action!=='allow'||assessBuddySafety(value).action!=='allow')continue;
+  if(!(pdq&&record.subtype)&&!clinicalSection.test(section)&&!words(value).some(w=>termWords.has(w))&&!mentions(value,known))continue;
   const contentWords=words(section+' '+value);
-  const score=contentWords.filter(w=>termWords.has(w)).length+(clinicalSection.test(section)?3:0);
+  const score=(pdq&&record.intent?.test(passage)?10:0)+contentWords.filter(w=>termWords.has(w)).length+(clinicalSection.test(section)?3:0);
   const field=/contraindicat/i.test(value+' '+section)?'contraindications':/class (?:i{1,3}|iv|[123])\b|level of evidence/i.test(value)?'recommendation_grade':'institutional_reference';
   if(!findings.some(x=>x.text===value))findings.push({section,field,text:value,score});
  }
@@ -166,8 +172,8 @@ function verifiedPage(html,record,terms){
   extracted_findings:findings.sort((a,b)=>b.score-a.score).slice(0,3).map(({score,...finding})=>finding)};
 }
 
-export async function guidelineEvidence({terms,assets,request,subject='',intents=[]}){
- const pages=candidates(terms,assets,{subject,intents}),sources=[],gaps=[],searches=[];
+export async function guidelineEvidence({terms,assets,request,subject='',intents=[],onco}){
+ const pages=candidates(terms,assets,{subject,intents,onco}),sources=[],gaps=[],searches=[];
  for(const record of pages){
   searches.push(record.url);
   try{
