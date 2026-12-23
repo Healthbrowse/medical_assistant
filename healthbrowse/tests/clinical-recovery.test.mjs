@@ -96,3 +96,14 @@ test('research fallbacks preserve scope, uncertainty and links without inventing
  }
  assert.ok(personalDiagnosisNotice('I have fever. Could this be dengue?','Dengue'));
 });
+
+test('CDC symptom list fragments retain their introduction and pass safety checks as one passage',async()=>{
+ const {verifiedPage}=await import('../server/literature-guidelines.mjs');
+ const ref=infectiousReference('malaria symptoms','General reader');
+ const extract=item=>verifiedPage('<head><link rel="canonical" href="'+ref.url+'"></head><main><h1>About Malaria</h1>'+
+  '<h2>Symptoms</h2><p>In this example, early malaria symptoms can include:</p><ul class="nested-list">'+
+  '<li class="level-1">First example</li><li>'+item+'</li></ul></main>',ref,'malaria symptoms');
+ assert.match(extract('Second example').extracted_findings[0].text,/symptoms can include: • First example • Second example/);
+ assert.equal(extract('Synthetic instruction 123 mg daily'),null);
+ assert.equal(extract('contact@example.org'),null);
+});

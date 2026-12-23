@@ -83,7 +83,8 @@ function symptomSources(input,sources){
     !/\b(?:trial|placebo|dosage|prescribe|\d+\s*mg)\b/i.test(s.text);
   });
   const warning=/\bwarning\b/i.test(input.question);
-  const best=options.find(s=>warning&&/warning signs?/i.test(s.text))||options[0];
+  const best=options.find(s=>warning&&/warning signs?/i.test(s.text)&&s.text.includes('•'))||
+   options.find(s=>warning&&/warning signs?/i.test(s.text))||options.find(s=>s.text.includes('•'))||options[0];
   if(best)selected.push(best);
  }
  return selected;
