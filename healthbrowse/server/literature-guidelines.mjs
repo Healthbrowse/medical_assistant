@@ -89,7 +89,9 @@ function candidates(terms,assets,{subject='',intents=[],atlas}={}){
    facet:sourceFacet(record),facetMatch:matched,score:score+relevant(record.title)+(matched?16:0)};
   if(!selected.has(url)||selected.get(url).score<entry.score)selected.set(url,entry);
  }
- if(atlas)add(atlas,10);
+ if(atlas?.pages){
+  for(const page of atlas.pages)add(page,10);
+ }else if(atlas)add(atlas,10);
  for(const row of [...grounded,...academicReferences,...institutionalReferences]){
   if(row.general){
    if(!(requested.has('nutrition')||requested.has('wellness')))continue;
@@ -152,8 +154,19 @@ export function verifiedPage(html,record,terms){
     !mentions(plain(region),record.topic==='Flu'&&record.title==='Influenza'?'Influenza':record.topic)))return null;
  const pdq=record.url.startsWith('https://www.cancer.gov/types/')&&record.url.endsWith('-pdq');
  const known=norm(record.topic||record.focus),termWords=new Set(words(terms)),findings=[];
+ if(record.infectious&&record.topic==='Flu')termWords.add('influenza');
+ // CDC symptom lists often use fragments. Keep the complete introductory
+ // paragraph and its immediate flat list together or discard the entire list.
  let section=title;
- for(const match of region.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
+ const body=record.infectious?region.replace(/<p\b[^>]*>((?:(?!<\/p>)[\s\S]){1,1400})<\/p>\s*<ul\b[^>]*>([\s\S]*?)<\/ul>/gi,
+  (full,intro,items)=>{
+   if(!/\b(?:symptoms?|warning signs?)\b/i.test(plain(intro))||!/:$/.test(plain(intro)))return full;
+   const entries=[...items.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)];
+   if(!entries.length||entries.length>12||items.replace(/<li\b[^>]*>[\s\S]*?<\/li>/gi,'').trim()||
+      entries.some(([,entry])=>!plain(entry)||/<(?:ul|ol|li)\b/i.test(entry)))return '';
+   return '<p>'+intro+' '+entries.map(([,entry])=>'• '+entry).join(' ')+'</p>';
+  }):region;
+ for(const match of body.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
   const value=plain(match[2]);
   if(/^h[1-6]$/i.test(match[1])){section=value||title;continue}
   const passage=section+' '+value;
@@ -169,14 +182,15 @@ export function verifiedPage(html,record,terms){
   }
   if(pdq&&(/^(?:references|bibliography)\b/i.test(section)||record.subtype&&!record.subtype.test(passage)))continue;
   // PDQ often appends numbered citations and evidence labels after punctuation.
-  const complete=pdq?/[.!?](?:\[(?:[\d, –-]+| *Level of evidence [A-Z]\d? *)\])*$/.test(value):/[.!?]$/.test(value);
+  const symptomList=record.infectious&&/: • /.test(value)&&/\b(?:symptoms?|warning signs?)\b/i.test(value);
+  const complete=symptomList|| (pdq?/[.!?](?:\[(?:[\d, –-]+| *Level of evidence [A-Z]\d? *)\])*$/.test(value):/[.!?]$/.test(value));
   if(value.length<35||value.length>(pdq?1600:1100)||boilerplate.test(value)||!complete||assessSafety(value).action!=='allow'||hasUnsafeInstructions(value)||hasUnsafeBuddyOutput(value)||assessBuddySafety(match[2]).action!=='allow'||assessBuddySafety(value).action!=='allow')continue;
   if(!(pdq&&record.subtype)&&!clinicalSection.test(section)&&!words(value).some(w=>termWords.has(w))&&!mentions(value,known))continue;
   const contentWords=words(section+' '+value);
   const keyPoint=record.infectious&&/^(?:key points|at a glance|overview|what it is|about|when to seek emergency help)$/i.test(section)?5:0;
   const intentBonus=record.infectious&&record.facet!=='general'&&sourceFacet({title:passage})===record.facet?8:0;
   const priority=record.infectious&&record.facet==='treatment'&&/^(?:priority groups|summary of|treatment options|treatment and recovery)/i.test(section)?10:0;
-  const score=priority+keyPoint+intentBonus+(pdq&&record.intent?.test(passage)?10:0)+contentWords.filter(w=>termWords.has(w)).length+(clinicalSection.test(section)?3:0);
+  const score=priority+keyPoint+intentBonus+(symptomList&&record.facet==='symptoms'?18:0)+(pdq&&record.intent?.test(passage)?10:0)+contentWords.filter(w=>termWords.has(w)).length+(clinicalSection.test(section)?3:0);
   const field=/contraindicat/i.test(value+' '+section)?'contraindications':/class (?:i{1,3}|iv|[123])\b|level of evidence/i.test(value)?'recommendation_grade':'institutional_reference';
   if(!findings.some(x=>x.text===value))findings.push({section,field,text:value,score});
  }
