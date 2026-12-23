@@ -9,11 +9,13 @@ export function validDraft(value){
 
 export const scanErrors={
  incomplete:'The model returned an incomplete review. Try again or set the modality and site manually.',
- withheld:'The review was withheld by safety checks. Verify the synthetic frame and labels before retrying.',
+ refused:'The AI provider declined this frame. No draft was returned.',
+ privacy:'The reply may contain identifiers or restricted content. Use only synthetic images without labels or personal information.',
+ clinical:'The AI reply included a possible clinical claim, recommendation or measurement. The draft was withheld. Only visual descriptions are supported.',
  timeout:'The review timed out. Try again in a moment.'
 };
 export function scanErrorMessage(error){
- if(error?.status===502&&Object.values(scanErrors).includes(error.message))return error.message;
+ if([422,502].includes(error?.status)&&Object.values(scanErrors).includes(error.message))return error.message;
  switch(error?.status){
   case 401:return 'Sign in again and reopen the agent.';
   case 403:case 409:return 'Clinician access changed. Reopen the agent.';

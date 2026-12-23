@@ -92,8 +92,10 @@ test('oncology passes the selected synthetic image and bounded context, not a te
   assert.throws(()=>prepareHosted({...consent,...oncology,...changes}));
 });
 test('oncology rejects missing fields, identifiers, diagnosis and lost access',async()=>{
- for(const value of [{...findings,result:''},{...findings,deep:'Patient name: Sample'},{...findings,result:'Stage IV carcinoma.'},{...findings,other:'text'}])
+ for(const value of [{...findings,result:''},{...findings,other:'text'}])
   await assert.rejects(fixture(oncology,{reply:structured(value)}).run(),{status:502});
+ for(const result of ['Patient name: Sample','Stage IV carcinoma.'])
+  await assert.rejects(fixture(oncology,{reply:structured({...findings,result})}).run(),{status:422});
  await assert.rejects(fixture(oncology,{reply:structured(findings),revoked:true}).run(),{status:403});
 });
 
@@ -168,11 +170,39 @@ test('scan failures expose only safe messages and never use partial drafts',asyn
   {response:'{'},{response:{...response,site:'unknown site'}},{response:{...response,deep:''}}]){
   await assert.rejects(fixture(body,{reply}).run(),{status:502,message:scanErrors.incomplete});
  }
- for(const reply of [{response,refusal:true},{response,finish_reason:'content_filter'},
-  {response:{...response,result:'Stage IV carcinoma.'}},{response:{...response,result:'Patient name: Sample'}}]){
-  await assert.rejects(fixture(body,{reply}).run(),{status:502,message:scanErrors.withheld});
+ for(const [reply,message] of [
+  [{response,refusal:true},scanErrors.refused],
+  [{response,finish_reason:'content_filter'},scanErrors.refused],
+  [{response:{...response,result:'Stage IV carcinoma.'}},scanErrors.clinical],
+  [{response:{...response,result:'Patient name: Sample'}},scanErrors.privacy]]){
+  await assert.rejects(fixture(body,{reply}).run(),{status:422,message});
+  assert.equal(scanErrorMessage({status:422,message}),message);
  }
- assert.equal(scanErrorMessage({status:502,message:scanErrors.withheld}),scanErrors.withheld);
+ assert.doesNotMatch(scanErrorMessage({status:422,message:'private'}),/private/);
  assert.equal(scanErrorMessage({status:504}),scanErrors.timeout);
  assert.doesNotMatch(scanErrorMessage({status:502,message:'private'}),/private/);
+});
+
+test('brain MRI labels and standalone limitations are not clinical claims',async()=>{
+ const labels={modality:'MRI',site:'Brain / CNS'};
+ for(const auto of [true,false]){
+  const body={image,task:'structured-scan',...(auto?{modality:'auto',site:'auto'}:labels)};
+  const response={...findings,...(auto?labels:{}),
+   result:'The image is consistent with a brain MRI. Single frame with limited visibility. No diagnosis can be made.'};
+  const f=fixture(body,{reply:{response}});
+  const review=await (await f.run()).json();
+  assert.deepEqual(review.detected,auto?labels:{});
+  assert.match(review.findings.result,/Single frame with limited visibility/);
+  assert.doesNotMatch(review.findings.result,/consistent with|diagnosis/i);
+  assert.equal(f.calls.length,1);
+  assert.doesNotMatch(f.calls[0][1].messages[0].content,/\d%/);
+ }
+});
+test('clinical assertions near metadata or disclaimers remain blocked',async()=>{
+ for(const result of ['Consistent with a brain MRI showing hemorrhage.', 'No diagnosis can be made. Consistent with infarct.',
+  'The image is consistent with a brain MRI. Stage IV carcinoma.', 'No evidence of disease.', 'Area measures 7 mm.', 'Focus covers 20%.']){
+  const f=fixture({image,task:'structured-scan',modality:'MRI',site:'Brain / CNS'},{reply:structured({...findings,result})});
+  await assert.rejects(f.run(),{status:422,message:scanErrors.clinical});
+  assert.doesNotMatch(JSON.stringify(f.audit),/carcinoma|hemorrhage|infarct/);
+ }
 });
