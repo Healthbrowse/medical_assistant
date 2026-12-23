@@ -1,3 +1,4 @@
+import {scanErrorMessage,scanErrors} from '../dist/scan-contract.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hostedEndpoint,hostedReview,prepareHosted} from '../server/hosted-review.mjs';
@@ -138,4 +139,40 @@ test('automatic scan classification rejects invented labels, missing fields and 
  }
  await assert.rejects(fixture({...body,modality:'MRI'},{reply:structured({...findings,modality:'CT',site:'Spine'})}).run(),{status:502});
  assert.throws(()=>prepareHosted({...body,...consent,synthetic:false}));
+});
+
+test('native Workers AI objects and strings use the exact missing-label schema',async()=>{
+ const body={image,task:'structured-scan',modality:'MRI',site:'auto'};
+ const data={...findings,site:'Spine'};
+ for(const response of [data,JSON.stringify(data)]){
+  const f=fixture(body,{reply:{response}});
+  const output=await (await f.run()).json();
+  assert.deepEqual(output.detected,{site:'Spine'});
+  assert.deepEqual(output.findings,findings);
+  const format=f.calls[0][1].response_format;
+  assert.equal(format.type,'json_schema');
+  const {schema,strict}=format.json_schema;
+  assert.equal(strict,true);
+  assert.equal(schema.additionalProperties,false);
+  assert.deepEqual(schema.required,['site',...Object.keys(findings)]);
+  assert.ok(schema.properties.site.enum.includes('Other / Unknown'));
+  assert.ok(!Object.hasOwn(schema.properties,'modality'));
+  assert.equal(f.calls.length,1);
+ }
+});
+
+test('scan failures expose only safe messages and never use partial drafts',async()=>{
+ const body={image,task:'structured-scan',modality:'auto',site:'auto'};
+ const response={...findings,modality:'MRI',site:'Spine'};
+ for(const reply of [{response,finish_reason:'length'},{response,model:'other'},{response,error:'private'},
+  {response:'{'},{response:{...response,site:'unknown site'}},{response:{...response,deep:''}}]){
+  await assert.rejects(fixture(body,{reply}).run(),{status:502,message:scanErrors.incomplete});
+ }
+ for(const reply of [{response,refusal:true},{response,finish_reason:'content_filter'},
+  {response:{...response,result:'Stage IV carcinoma.'}},{response:{...response,result:'Patient name: Sample'}}]){
+  await assert.rejects(fixture(body,{reply}).run(),{status:502,message:scanErrors.withheld});
+ }
+ assert.equal(scanErrorMessage({status:502,message:scanErrors.withheld}),scanErrors.withheld);
+ assert.equal(scanErrorMessage({status:504}),scanErrors.timeout);
+ assert.doesNotMatch(scanErrorMessage({status:502,message:'private'}),/private/);
 });
