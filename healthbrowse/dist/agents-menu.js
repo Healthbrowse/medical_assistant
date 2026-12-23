@@ -28,7 +28,7 @@ export function renderAgents(pane,showChat){
  const licence='Licence Verification Agent';
  let restricted=entry('shield',licence,'Only designated reviewers can verify licences.');
  const upload=()=>document.querySelector('#ask .attachment-trigger')?.click();
- let local,hosted,oncology,active=true,controller,returnToHosted=false;
+ let local,hosted,active=true,controller,returnToHosted=false;
  function stopReview(){returnToHosted=false;controller?.abort();controller=null}
  const mobile=mobileReviewDevice(globalThis.navigator);
  function action(label,click){
@@ -62,7 +62,7 @@ export function renderAgents(pane,showChat){
   nodes.push(action('Retry',retry));
   display(...nodes);
  }
- async function openReview(cloud=true,initialFile=null,onco=false,initialPage=1){
+ async function openReview(cloud=true,initialFile=null,clinical=false){
   stopReview();
   const {signal}=controller=new AbortController();
   display(el('p','Checking clinician access…'));
@@ -86,13 +86,13 @@ export function renderAgents(pane,showChat){
     revision=await check();
    }
    let module;
-   try{module=onco?await import('./oncology-review.js'):cloud?await import('./hosted-review.js'):await import('./local-medgemma.js')}
+   try{module=cloud?await import('./hosted-review.js'):await import('./local-medgemma.js')}
    catch{throw {moduleFailed:true}}
    if(signal.aborted)return;
    const verify=async()=>revision===await check();
    if(cloud){
-    display((onco?module.oncologyPanel:module.hostedPanel)(getAttachments(),signal,{
-     verify,initialPage,openOncology:(file,page)=>openReview(true,file,true,page),
+    display(module.hostedPanel(getAttachments(),signal,{
+     verify,clinical,
      initialFile,available,review,upload:()=>{returnToHosted=true;upload()},
      send:async(body,task)=>{
       if(!owner||!await verify()||!available)throw Error();
@@ -101,7 +101,7 @@ export function renderAgents(pane,showChat){
     }));
    }else display(module.localPanel(getAttachments(),signal,verify));
   }catch(error){
-   if(!signal.aborted)recovery(error,()=>openReview(cloud,initialFile,onco,initialPage));
+   if(!signal.aborted)recovery(error,()=>openReview(cloud,initialFile,clinical));
   }
  }
  const result=el('div');
@@ -110,6 +110,7 @@ export function renderAgents(pane,showChat){
   stopReview();
   const panel=reportPanel(getAttachments(),document.getElementById('question'),()=>showChat({focus:false}));
   result.replaceChildren(panel||el('p','No written findings found. Check the attached text.'));
+  if(hosted)result.append(action('Review a scan',()=>openReview(true,null,true)));
   result.hidden=false;
   result.tabIndex=-1;
   result.focus();
@@ -118,8 +119,8 @@ export function renderAgents(pane,showChat){
   const count=getAttachments().length;
   const full=count>=documentLimits.files;
   const attach=entry('add','Medical Report Agent',full?'Remove a document in chat to attach another.':'Attach a written report, check its text and prepare a question.',full?null:upload);
-  const findings=entry('explore','Clinical Findings Agent',count?'Review reported, suggested and possible findings.':'Attach a written report here. For scans or handwriting, choose Report & image review.',count?review:upload);
-  pane.replaceChildren(attach,findings,...(hosted?[hosted,oncology]:[]),...(local?[local]:[]),restricted,result);
+  const findings=entry('explore','Clinical Findings Agent',count?'Review written findings or inspect a scan.':'Review written findings or a single scan. Scan review requires approved clinician access.',()=>count?review():hosted?openReview(true,null,true):upload());
+  pane.replaceChildren(attach,findings,...(hosted?[hosted]:[]),...(local?[local]:[]),restricted,result);
  }
  function changed(){
   const resume=returnToHosted;
@@ -135,9 +136,8 @@ export function renderAgents(pane,showChat){
  accountRequest('/api/me/clinician-access',{signal:AbortSignal.timeout(5000)}).then(state=>{
   if(!active)return;
   if(publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&state.status==='approved'){
-   hosted=entry('explore','Report & image review','Preview handwriting, prescriptions, MRI or X-ray images. Send synthetic examples to Cloudflare only after confirmation.',()=>openReview(true));
-   oncology=entry('explore','Oncology Imaging Agent','Inspect one synthetic scan, review structured observations and export a Word or PDF report.',()=>openReview(true,null,true));
-   restricted.before(hosted,oncology);
+   hosted=entry('explore','Report & image review','Review scans, handwriting, prescriptions and reports. Send synthetic examples to Cloudflare only after confirmation.',()=>openReview(true));
+   restricted.before(hosted);
    if(!mobile){
     local=entry('explore','Local MedGemma review','Research only · Use the FastFlowLM bridge on this computer.',()=>openReview(false));
     restricted.before(local);

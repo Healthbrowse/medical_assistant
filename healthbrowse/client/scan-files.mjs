@@ -71,7 +71,7 @@ function pdf(rows){
 export function downloadReport(rows,format){
  const link=document.createElement('a');
  link.href=URL.createObjectURL(format==='Word'?word(rows):pdf(rows));
- link.download='HealthBrowse-Oncology.'+(format==='Word'?'docx':'pdf');
+ link.download='HealthBrowse-Scan-Review.'+(format==='Word'?'docx':'pdf');
  document.body.append(link);link.click();link.remove();
  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }

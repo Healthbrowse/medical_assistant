@@ -273,3 +273,6 @@
 #buddyDialog .oa-card p {white-space:pre-wrap;color:#192b43;margin:8px 0 0}
 @container (max-width:390px){.oa-grid,.oa-fields{grid-template-columns:minmax(0,1fr)}}
 @container (min-width:580px){.oa-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+#buddyDialog .scan-tasks button {flex:1 1 125px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:600 14px system-ui;padding:8px}
+#buddyDialog .scan-tasks button[aria-pressed=true] {background:#08776f;color:white}

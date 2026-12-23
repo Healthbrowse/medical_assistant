@@ -1,5 +1,5 @@
 import {scanPreview,scanTypes} from './scan-preview.js';
-import {modalities,sites,sections,notice,validDraft} from './oncology-contract.js';
+import {modalities,sites,sections,notice,validDraft} from './scan-contract.js';
 import {documentHasIdentifiers} from './document-policy.js';
 
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -36,7 +36,7 @@ function viewer(frame,stats){
  const guides=el('div','','oa-guides'),focus=el('div','','oa-focus');
  focus.hidden=true;guides.append(focus);
  viewport.append(stage);stage.append(frame,guides);
- frame.setAttribute('aria-label','Synthetic oncology frame');frame.setAttribute('role','img');
+ frame.setAttribute('aria-label','Synthetic scan frame');frame.setAttribute('role','img');
  const controls=el('div','','oa-grid'),legend=el('div','','oa-legend');
  legend.append(el('span','● Central zone'),el('span','● Outer band'),el('span','● Manual focus'));
  function range(name,min,max,initial,suffix){
@@ -85,19 +85,19 @@ function viewer(frame,stats){
  return box;
 }
 
-export function oncologyPanel(files,signal,{initialFile,initialPage=1,available,verify,send}){
+export function scanPanel(files,signal,{initialFile,initialPage=1,remember,available,verify,send}){
  const panel=el('section','','report-summary device-review oa-panel');
  const file=Object.assign(el('input'),{type:'file',accept:scanTypes});
  const page=el('select'),preview=el('div'),result=el('section'),message=el('div');
  message.setAttribute('role','status');page.hidden=true;page.setAttribute('aria-label','PDF frame');
  const modality=choice(modalities),site=choice(sites),fields=el('div','','oa-fields');
- fields.append(label('Oncology modality',modality),label('Anatomical site',site));
+ fields.append(label('Scan modality',modality),label('Anatomical site',site));
  const confirm=Object.assign(el('input'),{type:'checkbox'});
  const consent=el('label',' I confirm this is a synthetic example without identifiers and agree to send the original preview, modality and site to Cloudflare Workers AI.');
  consent.prepend(confirm);
  const analyze=button('Analyze scan findings',run);analyze.className='oa-primary';
- panel.append(el('h4','Oncology Imaging Agent'),el('small','Research only · One synthetic frame, up to 24 MiB. Never upload patient records.'),
-  label('Upload scan',file),page,preview,fields,consent,analyze,message,result);
+ panel.append(el('h4','Structured scan review'),el('small','Research only · One synthetic frame, up to 24 MiB. Never upload patient records.'),
+  el('small','CT, MRI, X-ray, ultrasound or another image · photo, PDF page or supported single-frame grayscale DICOM.'),label('Upload scan',file),page,preview,fields,consent,analyze,message,result);
  let frame,selected,stats,busy=false,version=0;
  function sync(){
   file.disabled=page.disabled=site.disabled=busy;modality.disabled=busy||!!frame?.modality;
@@ -108,12 +108,13 @@ export function oncologyPanel(files,signal,{initialFile,initialPage=1,available,
   version++;confirm.checked=false;result.replaceChildren();message.textContent=available?'':'Local preview only. Hosted review is unavailable.';sync();
  }
  async function load(input,num=1){
+  remember(input,num);
   frame=null;selected=input;page.hidden=true;preview.replaceChildren();modality.value=site.value='';
   invalidate();const id=version;
   if(!input)return;
   busy=true;sync();message.textContent='Preparing a local preview…';
   try{
-   const data=await scanPreview(input,num,{oncology:true});
+   const data=await scanPreview(input,num,{structured:true});
    if(signal.aborted||id!==version)return;
    const {canvas,pages,note}=data;
    stats=displayStats(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height));
@@ -134,7 +135,7 @@ export function oncologyPanel(files,signal,{initialFile,initialPage=1,available,
   result.replaceChildren();busy=true;sync();message.textContent='Reviewing this frame with Qwen…';
   const task=AbortSignal.any([signal,AbortSignal.timeout(75000)]);
   try{
-   const response=await send({image:frame.image,modality:modality.value,site:site.value,task:'oncology',synthetic:true,consent:'cloudflare-qwen-v1'},task);
+   const response=await send({image:frame.image,modality:modality.value,site:site.value,task:'structured-scan',synthetic:true,consent:'cloudflare-qwen-v1'},task);
    task.throwIfAborted();
    if(response?.kind!=='image'||response.researchOnly!==true||response.model!=='@cf/qwen/qwen3.8-27b'||!validDraft(response.findings))throw Error();
    message.textContent='';
@@ -164,12 +165,13 @@ export function oncologyPanel(files,signal,{initialFile,initialPage=1,available,
    const status=edited?'Clinician-edited draft':'AI draft';
    const actions=el('div','','oa-actions'),feedback=el('small');
    feedback.setAttribute('role','status');
-   result.replaceChildren(el('h4','Structured oncology imaging findings'),el('p',context),el('small',status+' · '+notice),actions,feedback);
+   result.replaceChildren(el('h4','Structured imaging findings'),el('p',context),el('small',status+' · '+notice),actions,feedback);
    const inputs={};
    for(const [key,title] of Object.entries(sections)){
     const card=el('article','','oa-card oa-'+key);
     card.append(el('strong',title));
     if(key==='deep'||key==='superficial')card.append(el('small',key==='deep'?'Core high signal · '+stats['Core high signal']:'Rim high signal · '+stats['Rim high signal']));
+    if(key==='indeterminate')card.append(el('small','Uncertain observations only. One frame cannot establish the cause.'));
     if(editing){
      inputs[key]=Object.assign(el('textarea'),{value:draft[key],maxLength:1000,rows:4});
      inputs[key].setAttribute('aria-label',title);card.append(inputs[key]);
@@ -185,14 +187,14 @@ export function oncologyPanel(files,signal,{initialFile,initialPage=1,available,
     feedback.textContent='Local edits only. Closing the agent or changing the scan clears this draft.';
     return;
    }
-   const rows=[['HealthBrowse AI','Oncology imaging review'],[status,notice],['Frame',context],
+   const rows=[['HealthBrowse AI','Imaging review'],[status,notice],['Frame',context],
     ...Object.entries(sections).map(([key,title])=>[title,draft[key]]),
     ['Display statistics',Object.entries(stats).map(([k,v])=>k+' · '+v).join('\n')+'\n'+method]];
    actions.append(button('Edit',()=>guarded(()=>render(true))),button('Copy',()=>guarded(async()=>{
     await navigator.clipboard.writeText(rows.map(row=>row.join('\n')).join('\n\n'));feedback.textContent='Copied';
    })));
    for(const format of ['Word','PDF'])actions.append(button(format,()=>guarded(async()=>{
-    const {downloadReport}=await import('./oncology-files.js');
+    const {downloadReport}=await import('./scan-files.js');
     if(current())downloadReport(rows,format);
    })));
    if(edited)actions.append(button('Restore AI draft',()=>guarded(()=>{draft={...original};edited=false;render()})));
