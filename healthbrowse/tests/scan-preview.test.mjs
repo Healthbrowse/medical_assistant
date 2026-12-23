@@ -53,3 +53,17 @@ test('handwriting has transcription rules and scan instructions cannot be suppli
  assert.match(prompt('auto'),/prescription/);
  assert.throws(()=>prompt('invent medication'));
 });
+
+test('oncology supports native single grayscale CT and ultrasound only with explicit opt-in',()=>{
+ for(const [modality,label] of [['CT','CT'],['US','Ultrasound'],['MG','Mammography']]){
+  assert.equal(dicomPreview(fixture({modality}),{oncology:true}).modality,label);
+  assert.throws(()=>dicomPreview(fixture({modality,frames:2}),{oncology:true}));
+ }
+});
+test('display measurements describe pixels only and mark empty zones unavailable',async()=>{
+ const {displayStats}=await import('../dist/oncology-review.js');
+ const frame={width:20,height:20,data:new Uint8ClampedArray(1600)};
+ assert.equal(displayStats(frame)['Core high signal'],'Unavailable');
+ frame.data.fill(255);
+ assert.deepEqual(displayStats(frame),{'Mean luminance':'255 / 255','Contrast spread':'SD 0','Core high signal':'100.0%','Rim high signal':'100.0%'});
+});

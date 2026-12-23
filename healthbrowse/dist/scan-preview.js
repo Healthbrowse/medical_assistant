@@ -14,17 +14,18 @@ function fit(source,limit){
  ctx.drawImage(source,0,0,canvas.width,canvas.height);
  return canvas;
 }
-export async function scanPreview(file,page=1){
+export async function scanPreview(file,page=1,{oncology=false}={}){
  if(!file?.size||file.size>24*1024*1024)throw Error('Choose one nonempty file up to 24 MiB.');
  const header=new Uint8Array(await file.slice(0,132).arrayBuffer());
  const signature=String.fromCharCode(...header);
- let canvas,pages=1,note='',dicom=false;
+ let canvas,modality,pages=1,note='',dicom=false;
  if(signature.startsWith('%PDF-')||file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
   try{({canvas,pages}=await (await import('./file-parser.js')).renderScanPage(file,page))}
   catch{throw Error('Use an unlocked PDF up to 80 pages or export the selected page as a PNG.')}
   note='Only page '+page+' of '+pages+' will be sent.';
  }else if(signature.slice(128)==='DICM'||file.type==='application/dicom'||/\.(dcm|dicom)$/i.test(file.name)){
-  const frame=dicomPreview(await file.arrayBuffer());
+  const frame=dicomPreview(await file.arrayBuffer(),{oncology});
+  modality=frame.modality;
   dicom=true;
   canvas=make(frame.width,frame.height);
   const ctx=canvas.getContext('2d'),rgba=ctx.createImageData(frame.width,frame.height);
@@ -51,5 +52,5 @@ export async function scanPreview(file,page=1){
   image=canvas.toDataURL('image/png');
  }
  if(!image.startsWith('data:image/png;base64,')||image.length>7800000)throw Error('Unable to prepare the preview. Export a smaller image.');
- return {image,canvas,pages,note,dicom};
+ return {image,canvas,pages,note,dicom,modality};
 }

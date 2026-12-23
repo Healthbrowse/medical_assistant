@@ -74,3 +74,24 @@ test('mobile panel does not need a model picker and requires an explicit send',a
  assert.ok(elements.some(e=>e.textContent.includes('Mock draft')));
  assert.equal(box.checked,false);
 });
+
+const oncology={image,task:'oncology',modality:'CT',site:'Thoracic / Lung'};
+const findings={deep:'Central variation in brightness.',superficial:'Outer edges are cropped.',indeterminate:'Motion blur limits detail.',result:'Single frame with limited visibility.'};
+const structured=value=>({model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]});
+test('oncology passes the selected synthetic image and bounded context, not a template',async()=>{
+ const f=fixture(oncology,{reply:structured(findings)});
+ const response=await f.run();
+ assert.deepEqual((await response.json()).findings,findings);
+ const [system,user]=f.calls[0][1].messages;
+ assert.match(system.content,/not anatomical depth/);
+ assert.match(user.content[0].text,/CT.*Thoracic/);
+ assert.match(user.content[1].image_url.url,/^data:image\/png/);
+ assert.doesNotMatch(JSON.stringify(f.audit),/Thoracic|Central variation/);
+ for(const changes of [{site:'arbitrary text'},{modality:'unknown'},{image:undefined},{extra:true},{synthetic:false}])
+  assert.throws(()=>prepareHosted({...consent,...oncology,...changes}));
+});
+test('oncology rejects missing fields, identifiers, diagnosis and lost access',async()=>{
+ for(const value of [{...findings,result:''},{...findings,deep:'Patient name: Sample'},{...findings,result:'Stage IV carcinoma.'},{...findings,other:'text'}])
+  await assert.rejects(fixture(oncology,{reply:structured(value)}).run(),{status:502});
+ await assert.rejects(fixture(oncology,{reply:structured(findings),revoked:true}).run(),{status:403});
+});

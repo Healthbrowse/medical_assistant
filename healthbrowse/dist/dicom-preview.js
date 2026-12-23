@@ -1,7 +1,7 @@
 // Narrow Part 10 preview for one native grayscale image. Never return header fields.
 const fail=message=>{throw Error(message||'Invalid or incomplete DICOM image. Export one synthetic frame as PNG.')};
 const longVR=new Set(['OB','OD','OF','OL','OV','OW','SQ','SV','UC','UN','UR','UT','UV']);
-export function dicomPreview(buffer){
+export function dicomPreview(buffer,{oncology=false}={}){
  const v=new DataView(buffer),length=v.byteLength;
  const u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true);
  const ascii=(p,n)=>new TextDecoder().decode(new Uint8Array(buffer,p,n)).replaceAll('\0','').trim();
@@ -44,7 +44,7 @@ export function dicomPreview(buffer){
   return ascii(f.p,f.n).split('\\')[0];
  };
  const modality=text(0x80060),photo=text(0x280004);
- if(!['MR','DX','CR','XR','DR','MG'].includes(modality))fail('This preview accepts MRI or X-ray DICOM. Use the dedicated workflow for CT.');
+ if(!(oncology&&['CT','US'].includes(modality))&&!['MR','DX','CR','XR','DR','MG'].includes(modality))fail('This preview accepts MRI or X-ray DICOM. Use the dedicated workflow for CT.');
  if(Number(text(0x280008,'1'))!==1)fail('Select a single DICOM frame. Multi-frame studies are unsupported.');
  if(!['MONOCHROME1','MONOCHROME2'].includes(photo)||number(2)!==1)fail('Only grayscale DICOM is supported.');
  const height=number(16),width=number(17),pixels=width*height;
@@ -78,5 +78,5 @@ export function dicomPreview(buffer){
   const tone=highValue===low?(z>low?255:0):255*(z-low)/(highValue-low);
   gray[y*w+x]=photo==='MONOCHROME1'?255-tone:tone;
  }
- return {gray,width:w,height:h,windowed};
+ return {gray,width:w,height:h,windowed,...(oncology?{modality:({MR:'MRI',CT:'CT',MG:'Mammography',US:'Ultrasound'})[modality]||'X-ray'}:{})};
 }

@@ -13,7 +13,7 @@ const messages={
  503:'Cloudflare review is unavailable. Try again later.'
 };
 
-export function hostedPanel(files,signal,{available,review,upload,send,initialFile}){
+export function hostedPanel(files,signal,{available,review,upload,send,initialFile,openOncology}){
  const panel=el('section'),out=el('div');
  panel.className='report-summary device-review';
  out.setAttribute('role','status');
@@ -51,7 +51,12 @@ export function hostedPanel(files,signal,{available,review,upload,send,initialFi
    out.textContent=available?'Check the preview before sending. Only the displayed image will be shared.':'Local preview only. Hosted review is unavailable.';
   }catch(error){
    if(version===generation&&!signal.aborted)out.textContent=error.message||'Unable to load the selected file.';
-  }finally{if(version===generation){loading=false;sync()}}
+  }finally{
+   if(version===generation&&!signal.aborted){
+    if(openOncology)preview.append(button('Open in Oncology Imaging Agent',()=>openOncology(file,number)));
+    loading=false;sync();
+   }
+  }
  }
  const confirm=el('input'),label=el('label',' I confirm the selected example is synthetic and contains no personal details, including visible labels.');
  confirm.type='checkbox';label.prepend(confirm);
