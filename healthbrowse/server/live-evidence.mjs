@@ -1,4 +1,4 @@
-import {infectiousReference} from './infectious-atlas.mjs';
+import {infectiousReference,infectionPair} from './infectious-atlas.mjs';
 import {oncoReference} from './oncoatlas.mjs';
 import {verifiedPage} from './literature-guidelines.mjs';
 import {studyIntent} from '../dist/study-intent.js';
@@ -95,6 +95,8 @@ export function medicalTopicIndex(assets){
  return index;
 }
 function publicTerms(input,assets){
+ const pair=infectionPair(input);
+ if(pair)return pair.terms;
  if(input.role==='General reader'&&assets){
   const index=medicalTopicIndex(assets);
   const current=input.mode==='chat'?index.get((input.topic||'').toLowerCase()):'';
@@ -108,6 +110,8 @@ function atlasLookup(input){
  if(inspectQuery(question)!=='ok')return null;
  const lookup=text=>oncoReference(text,input.role)||infectiousReference(text,input.role);
  if([input.topic,input.searchQuery].some(value=>value&&inspectQuery(value)!=='ok'))return null;
+ const pair=infectionPair(input);
+ if(pair)return {pages:pair.pages,cacheKey:JSON.stringify([pair.terms,input.role])};
  return lookup(question)||(input.mode==='chat'&&usesActiveTopic(question)&&!retrievalTerms(question)?lookup(input.topic):null);
 }
 async function collect(input,env,signal,fetcher,assets){
@@ -136,7 +140,8 @@ async function collect(input,env,signal,fetcher,assets){
   // All audiences can ask beyond patient topics; clinical and educational modes
   // prioritize literature. General can use research only with explicit source limits.
   tasks.push(request('Europe PMC',epmc,text=>parseEuropePMC(JSON.parse(text),terms,now)));
-  if(atlas)tasks.push(request(new URL(atlas.url).hostname,new URL(atlas.url),html=>{
+  const pages=atlas?.pages||(atlas?[atlas]:[]);
+  for(const atlas of pages)tasks.push(request(new URL(atlas.url).hostname,new URL(atlas.url),html=>{
    const source=verifiedPage(html,atlas,terms);
    return source?selectedPassages({retrieved_sources:[source]}):[];
   },'text/html',1200000));
@@ -153,7 +158,7 @@ async function collect(input,env,signal,fetcher,assets){
    providers.push({name:'Europe PMC full text',status:article.paragraphs.length?'available':'no_matches'});
   }catch(error){providers.push(providerFailure('Europe PMC full text',error))}}
   const ranked=input.role==='General reader'?[...rows[0],...fulltext,...rows[1]]:[...fulltext,...rows[1],...rows[0]];
-  const sources=[...(rows[2]||[]),...ranked];
+  const sources=[...rows.slice(2).flat(),...ranked];
   const value={sources,providers,terms,retrievedAt:now};
   if(sources.length){cache.set(key,{time:Date.now(),value});while(cache.size>40)cache.delete(cache.keys().next().value)}
   return value;
@@ -170,6 +175,8 @@ function pilotConcepts(input,env){
 function packetInputs(input,assets){
  const question=input.question||'';
  if([question,input.topic,input.searchQuery].filter(Boolean).some(value=>inspectQuery(value)!=='ok'))return null;
+ const pair=infectionPair(input);
+ if(pair)return {terms:pair.terms,meshTerms:[],personal:true,subject:'',intents:evidenceIntents(question),atlas:atlasLookup(input)};
  const intent=studyIntent(input);
  // Emit only fixed public vocabulary for these intents, never case details.
  if(intent)return {terms:intent.terms,meshTerms:[],personal:true,subject:'',intents:evidenceIntents(input.question)};
@@ -234,7 +241,7 @@ export function scopedLocalEvidence(input,base){
  // Keep an unrelated active browser topic out of a new, explicit Buddy question.
  const q=String(input.question||''),followup=usesActiveTopic(q)||(input.role==='General reader'&&contextCareQuestion(q));
  const subjectWords=retrievalTerms(input.topic).split(' '),questionWords=new Set(retrievalTerms(q).split(' '));
- const newSubject=input.mode==='chat'&&!followup&&questionWords.size>0&&subjectWords.every(w=>!questionWords.has(w))&&!/^(?:symptoms?|treatment|causes?|diagnosis|tests?)\W*$/i.test(q);
+ const newSubject=input.mode==='chat'&&!infectionPair(input)&&!followup&&questionWords.size>0&&subjectWords.every(w=>!questionWords.has(w))&&!/^(?:symptoms?|treatment|causes?|diagnosis|tests?)\W*$/i.test(q);
  if(!newSubject && base)return base;
  return {topic:input.topic,role:input.role,style:readingProfile(input.role).style,sources:[],
   domains:domains.slice(0,6).map((d,i)=>({id:i+1,title:d.title,question:faqQuestions[i],scope:d.scope}))};

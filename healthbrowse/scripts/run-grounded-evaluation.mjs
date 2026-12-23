@@ -15,7 +15,7 @@ const key=process.env.INFERENCE_API_KEY;if(!key||key.length<32)throw Error('Miss
 const out=resolve(outputArg),dir=resolve(out,'cases');mkdirSync(dir,{recursive:true});
 const file=resolve(root,'inference/evaluation-v2/cases.json'),raw=readFileSync(file,'utf8'),fixtures=JSON.parse(raw);
 // Use the current code checkpoint without changing the historical fixture manifests.
-const fixtureManifestRaw=readFileSync(resolve(root,'inference/evaluation-v7/manifest.json'),'utf8');
+const fixtureManifestRaw=readFileSync(resolve(root,'inference/evaluation-v8/manifest.json'),'utf8');
 const fixtureManifest=JSON.parse(fixtureManifestRaw);
 const hash=value=>createHash('sha256').update(value).digest('hex');
 if(hash(raw)!==fixtureManifest.sha256)throw Error('Fixture hash mismatch');

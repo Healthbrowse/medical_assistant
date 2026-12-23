@@ -1,5 +1,9 @@
+import {infectiousTopic} from './infectious-topics.js';
 // Public research topics only. Never forward a free-text clinical query upstream.
 const topicTerms = new Map(Object.entries({
+  'flu':['influenza'], 'covid-19':[], 'babesiosis':[],
+  'clostridioides difficile':['clostridium difficile','c difficile'],
+  'community-acquired pneumonia':[],
   'breast cancer': [], 'prostate cancer': [], 'stroke': [], 'skin cancer': [],
   "alzheimer's disease": ['Alzheimer disease'], 'colorectal cancer': [],
   'lung cancer': [], 'high blood cholesterol': ['hypercholesterolemia'],
@@ -73,7 +77,7 @@ export function rankEvidence(rows, terms, queriedAt, query) {
 }
 
 export async function retrieveEvidence(topic, signal, discovery = false, focusTerms = []) {
-  const name = String(topic).trim().toLowerCase().replace(/[’‘]/g, "'");
+  const name = infectiousTopic(topic)||String(topic).trim().toLowerCase().replace(/[’‘]/g, "'");
   if (!topicTerms.has(name) && !(discovery && /^[a-z0-9][a-z0-9 '-]{0,83}$/.test(name))) throw new Error('Choose a supported catalog topic for literature retrieval.');
   const terms = [name, ...(topicTerms.get(name) || [])];
   const titles = terms.map(term => 'TITLE:"' + term + '"').join(' OR ');

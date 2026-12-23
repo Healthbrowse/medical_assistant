@@ -89,7 +89,9 @@ function candidates(terms,assets,{subject='',intents=[],atlas}={}){
    facet:sourceFacet(record),facetMatch:matched,score:score+relevant(record.title)+(matched?16:0)};
   if(!selected.has(url)||selected.get(url).score<entry.score)selected.set(url,entry);
  }
- if(atlas)add(atlas,10);
+ if(atlas?.pages){
+  for(const page of atlas.pages)add(page,10);
+ }else if(atlas)add(atlas,10);
  for(const row of [...grounded,...academicReferences,...institutionalReferences]){
   if(row.general){
    if(!(requested.has('nutrition')||requested.has('wellness')))continue;
@@ -152,6 +154,7 @@ export function verifiedPage(html,record,terms){
     !mentions(plain(region),record.topic==='Flu'&&record.title==='Influenza'?'Influenza':record.topic)))return null;
  const pdq=record.url.startsWith('https://www.cancer.gov/types/')&&record.url.endsWith('-pdq');
  const known=norm(record.topic||record.focus),termWords=new Set(words(terms)),findings=[];
+ if(record.infectious&&record.topic==='Flu')termWords.add('influenza');
  let section=title;
  for(const match of region.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
   const value=plain(match[2]);
