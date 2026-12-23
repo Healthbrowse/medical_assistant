@@ -7,7 +7,8 @@ const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',oncl
 const label=(name,control)=>{const wrap=el('label',name);wrap.append(control);return wrap};
 function choice(options){
  const select=el('select');
- for(const item of ['',...options])select.append(new Option(item||'Choose…',item));
+ select.append(new Option('Auto-detect','auto'));
+ for(const item of options)select.append(new Option(item,item));
  return select;
 }
 const percentage=(high,total)=>total?(100*high/total).toFixed(1)+'%':'Unavailable';
@@ -91,16 +92,25 @@ export function scanPanel(files,signal,{initialFile,initialPage=1,remember,avail
  const page=el('select'),preview=el('div'),result=el('section'),message=el('div');
  message.setAttribute('role','status');page.hidden=true;page.setAttribute('aria-label','PDF frame');
  const modality=choice(modalities),site=choice(sites),fields=el('div','','oa-fields');
- fields.append(label('Scan modality',modality),label('Anatomical site',site));
+ const sources={modality:'',site:''},hints={modality:el('small'),site:el('small')};
+ const controls={modality,site};
+ function setField(key,value,source){
+  controls[key].value=value||'auto';
+  sources[key]=value?source:'';
+  hints[key].textContent=!value?'Detected during analysis':value==='Other / Unknown'?'Uncertain · verify manually':source;
+ }
+ for(const [key,title] of [['modality','Scan modality'],['site','Anatomical site']]){
+  const wrap=label(title,controls[key]);wrap.append(hints[key]);fields.append(wrap);
+ }
  const confirm=Object.assign(el('input'),{type:'checkbox'});
  const consent=el('label',' I confirm this is a synthetic example without identifiers and agree to send the original preview, modality and site to Cloudflare Workers AI.');
  consent.prepend(confirm);
  const analyze=button('Analyze scan findings',run);analyze.className='oa-primary';
  panel.append(el('h4','Structured scan review'),el('small','Research only · One synthetic frame, up to 24 MiB. Never upload patient records.'),
-  el('small','CT, MRI, X-ray, ultrasound or another image · photo, PDF page or supported single-frame grayscale DICOM.'),label('Upload scan',file),page,preview,fields,consent,analyze,message,result);
+  el('small','CT, MRI, X-ray, ultrasound or another image · photo, PDF page or supported single-frame grayscale DICOM.'),label('Upload scan',file),page,preview,fields,el('small','DICOM tags are read on this device. Missing details are estimated during analysis. Verify both fields before using the draft.'),consent,analyze,message,result);
  let frame,selected,stats,busy=false,version=0;
  function sync(){
-  file.disabled=page.disabled=site.disabled=busy;modality.disabled=busy||!!frame?.modality;
+  file.disabled=page.disabled=site.disabled=busy;modality.disabled=busy;
   confirm.disabled=busy||!available||!frame;
   analyze.disabled=confirm.disabled||!confirm.checked||!site.value||!modality.value;
  }
@@ -109,7 +119,7 @@ export function scanPanel(files,signal,{initialFile,initialPage=1,remember,avail
  }
  async function load(input,num=1){
   remember(input,num);
-  frame=null;selected=input;page.hidden=true;preview.replaceChildren();modality.value=site.value='';
+  frame=null;selected=input;page.hidden=true;preview.replaceChildren();setField('modality');setField('site');
   invalidate();const id=version;
   if(!input)return;
   busy=true;sync();message.textContent='Preparing a local preview…';
@@ -119,7 +129,9 @@ export function scanPanel(files,signal,{initialFile,initialPage=1,remember,avail
    const {canvas,pages,note}=data;
    stats=displayStats(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height));
    preview.append(viewer(canvas,stats),el('small',note));
-   frame=data;modality.value=data.modality||'';
+   frame=data;
+   setField('modality',data.modality,'DICOM tag');
+   setField('site',data.site,'DICOM tag');
    if(pages>1){
     page.replaceChildren(...Array.from({length:pages},(_,i)=>new Option('Page '+(i+1),String(i+1))));
     page.value=String(num);page.hidden=false;
@@ -129,16 +141,23 @@ export function scanPanel(files,signal,{initialFile,initialPage=1,remember,avail
   finally{busy=false;sync()}
  }
  file.onchange=()=>load(file.files[0]);page.onchange=()=>load(selected,Number(page.value));
- modality.onchange=site.onchange=invalidate;confirm.onchange=sync;
+ for(const [key,control] of Object.entries(controls))control.onchange=()=>{
+  setField(key,control.value==='auto'?'':control.value,'Manual selection');
+  invalidate();
+ };
+ confirm.onchange=sync;
  async function run(){
   if(signal.aborted||busy||analyze.disabled||!confirm.checked)return;
-  result.replaceChildren();busy=true;sync();message.textContent='Reviewing this frame with Qwen…';
+  result.replaceChildren();busy=true;sync();const pending=Object.keys(controls).filter(key=>controls[key].value==='auto');
+  message.textContent=pending.length?'Detecting scan details and reviewing this frame…':'Reviewing this frame with Qwen…';
   const task=AbortSignal.any([signal,AbortSignal.timeout(75000)]);
   try{
    const response=await send({image:frame.image,modality:modality.value,site:site.value,task:'structured-scan',synthetic:true,consent:'cloudflare-qwen-v1'},task);
    task.throwIfAborted();
    if(response?.kind!=='image'||response.researchOnly!==true||response.model!=='@cf/qwen/qwen3.8-27b'||!validDraft(response.findings))throw Error();
-   message.textContent='';
+   if(pending.some(key=>!(key==='site'?sites:modalities).includes(response.detected?.[key])))throw Error();
+   for(const key of pending)setField(key,response.detected[key],'AI suggestion');
+   message.textContent=pending.length?'Verify suggested labels. Change either field and analyze again to correct the review.':'';
    show(response.findings);
    result.tabIndex=-1;result.focus();
   }catch(error){
@@ -147,7 +166,7 @@ export function scanPanel(files,signal,{initialFile,initialPage=1,remember,avail
  }
  function show(original){
   const id=version;
-  const context=[modality.value,site.value,'Page '+(page.value&&!page.hidden?page.value:1),frame.canvas.width+' × '+frame.canvas.height+' px'].join(' · ');
+  const context=[modality.value+' ('+sources.modality+')',site.value+' ('+sources.site+')','Page '+(page.value&&!page.hidden?page.value:1),frame.canvas.width+' × '+frame.canvas.height+' px'].join(' · ');
   let draft={...original},edited=false;
   const current=()=>!signal.aborted&&version===id&&panel.contains(result)&&result.childElementCount>0;
   async function guarded(action){
