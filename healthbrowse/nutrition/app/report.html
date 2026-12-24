@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>{{ title }}</title>
+<style>
+@page {size:A4; margin:15mm 15mm 26mm;
+ @bottom-left {content:element(credit);width:93%}
+ @bottom-right {content:counter(page);font:9pt sans-serif;color:#09635a}}
+body{margin:0;font:9pt/1.35 "DejaVu Sans",sans-serif;color:#19354a;overflow-wrap:anywhere}
+footer{position:running(credit);font-size:8pt;border-top:1pt solid #8fc7bc;padding-top:4pt}
+strong,h2,header{color:#00695e}
+header{white-space:pre-wrap;font-weight:bold;border-left:4pt solid #18ac98;padding-left:7pt}
+h1{font-size:20pt;margin:7pt 0} h2{font-size:12pt;margin:11pt 0 4pt;break-after:avoid}
+table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:8.5pt}
+tr{break-inside:avoid;background:#f7fafb} tr:nth-child(even){background:#edf4f6}
+th,td{text-align:left;padding:4pt;border-bottom:.6pt solid white}
+.pairs td:nth-child(odd){background:#dcf2ed;font-weight:bold}
+.meals{font-size:8pt}.meals td,.meals th{padding:4pt 2pt}
+th{background:#095d59;color:white}p{margin:5pt 0;font-size:8pt}
+.warn{background:#fff1e2;padding:6pt;color:#833713}
+</style>
+<footer><strong>{{ footer }}</strong><br>{{ disclaimer }}</footer>
+<header>{{ stamp }}</header>
+<h1>{{ title }}</h1>
+{% for heading, rows, widths in tables %}
+<h2>{{ heading }}</h2>
+<table class="{{ 'meals' if loop.last else 'pairs' }}">
+<colgroup>{% for w in widths %}<col style="width:{{ w }}%">{% endfor %}</colgroup>
+{% if loop.last %}<thead><tr>{% for cell in rows[0] %}<th>{{ cell }}</th>{% endfor %}</tr></thead>{% endif %}
+<tbody>{% for row in (rows[1:] if loop.last else rows) %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+{% if loop.first %}<p>{{ note }}</p>
+<div class="warn">{% for warning in warnings %}<b>{{ warning }}</b><br>{% endfor %}{{ review }}</div>{% endif %}
+{% endfor %}
+</html>

@@ -13,3 +13,6 @@ deploy
 **/*.key
 gha-creds-*.json
 *.log
+
+# Separate nutrition service has its own Docker build context
+nutrition/

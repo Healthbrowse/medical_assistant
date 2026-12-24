@@ -1,0 +1,8 @@
+apple|apples|banana|bananas|bananas, raw|orange|oranges|mango|grapes|pear|watermelon|melon|pineapple|kiwi|avocado|papaya|lemon|pomegranate|guava|blueberries|strawberries|raspberries|dates|raisins|coconut|cherries|peach|plum|figs|apricot|grapefruit
+rice|white rice|brown rice|rice, white, long-grain, regular, enriched, cooked|basmati rice|cooked rice|quinoa|oat|oats|oatmeal|rolled oats|wheat|whole wheat flour|whole wheat bread|bread|pasta|barley|millet|corn|corn flour|chapati|roti|tortilla|noodles|cereals|buckwheat
+lentils|red lentils|lentils, mature seeds, cooked, boiled, without salt|chickpeas|beans|kidney beans|black beans|peas|tofu|soy milk|soybeans|soy sauce|tempeh|edamame|hummus|dal|mung beans|green beans
+potato|potatoes|sweet potato|onion|tomato|tomatoes|spinach|carrot|carrots|broccoli|cauliflower|kale|peas|cabbage|beetroot|beets|garlic|ginger|cucumber|zucchini|pumpkin|lettuce|celery|okra|eggplant|mushrooms|bell pepper|asparagus|radish|green pepper|capsicum
+milk|whole milk|skim milk|cheese|cottage cheese|cheddar cheese|paneer|butter|yogurt|greek yogurt|plain yogurt|curd|cream|buttermilk|ghee|egg|eggs|egg white|egg yolk|boiled egg
+peanuts|peanut butter|almond|almonds|nuts, almonds|almond milk|walnuts|cashews|pistachios|hazelnuts|sesame seeds|chia seeds|pumpkin seeds|flaxseed|sunflower seeds|olive oil|coconut oil|canola oil|mustard oil|sunflower oil
+chicken|chicken breast|turkey|salmon|tuna|fish|sardines|shrimp|crab|beef|pork|lamb|mutton|cod|tilapia|trout
+sugar|salt|honey|syrup|coffee|tea|green tea|water|orange juice|apple juice|coconut water|cocoa|dark chocolate|chocolate|cinnamon|black pepper|turmeric|cumin|coriander|mint|basil|parsley|chili powder|mustard

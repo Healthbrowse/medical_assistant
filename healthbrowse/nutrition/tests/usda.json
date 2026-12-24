@@ -1,0 +1,534 @@
+{
+  "172421": {
+    "fdcId": 172421,
+    "description": "Lentils, mature seeds, cooked, boiled, without salt",
+    "dataType": "SR Legacy",
+    "foodNutrients": [
+      {
+        "amount": 116.0,
+        "nutrient": {
+          "id": 1008,
+          "unitName": "kcal"
+        }
+      },
+      {
+        "amount": 9.02,
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 0.38,
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 20.13,
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 7.9,
+        "nutrient": {
+          "id": 1079,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 1.8,
+        "nutrient": {
+          "id": 2000,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 19.0,
+        "nutrient": {
+          "id": 1087,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 3.33,
+        "nutrient": {
+          "id": 1089,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 36.0,
+        "nutrient": {
+          "id": 1090,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 180.0,
+        "nutrient": {
+          "id": 1091,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 369.0,
+        "nutrient": {
+          "id": 1092,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 2.0,
+        "nutrient": {
+          "id": 1093,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 1.27,
+        "nutrient": {
+          "id": 1095,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 1.5,
+        "nutrient": {
+          "id": 1162,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 181.0,
+        "nutrient": {
+          "id": 1177,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1178,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1106,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1114,
+          "unitName": "\u00b5g"
+        }
+      }
+    ]
+  },
+  "173944": {
+    "fdcId": 173944,
+    "description": "Bananas, raw",
+    "dataType": "SR Legacy",
+    "foodNutrients": [
+      {
+        "amount": 89.0,
+        "nutrient": {
+          "id": 1008,
+          "unitName": "kcal"
+        }
+      },
+      {
+        "amount": 1.09,
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 0.33,
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 22.84,
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 2.6,
+        "nutrient": {
+          "id": 1079,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 12.23,
+        "nutrient": {
+          "id": 2000,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 5.0,
+        "nutrient": {
+          "id": 1087,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 0.26,
+        "nutrient": {
+          "id": 1089,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 27.0,
+        "nutrient": {
+          "id": 1090,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 22.0,
+        "nutrient": {
+          "id": 1091,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 358.0,
+        "nutrient": {
+          "id": 1092,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 1.0,
+        "nutrient": {
+          "id": 1093,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 0.15,
+        "nutrient": {
+          "id": 1095,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 8.7,
+        "nutrient": {
+          "id": 1162,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 20.0,
+        "nutrient": {
+          "id": 1177,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1178,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 3.0,
+        "nutrient": {
+          "id": 1106,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1114,
+          "unitName": "\u00b5g"
+        }
+      }
+    ]
+  },
+  "170567": {
+    "fdcId": 170567,
+    "description": "Nuts, almonds",
+    "dataType": "SR Legacy",
+    "foodNutrients": [
+      {
+        "amount": 579.0,
+        "nutrient": {
+          "id": 1008,
+          "unitName": "kcal"
+        }
+      },
+      {
+        "amount": 21.15,
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 49.93,
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 21.55,
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 12.5,
+        "nutrient": {
+          "id": 1079,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 4.35,
+        "nutrient": {
+          "id": 2000,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 269.0,
+        "nutrient": {
+          "id": 1087,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 3.71,
+        "nutrient": {
+          "id": 1089,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 270.0,
+        "nutrient": {
+          "id": 1090,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 481.0,
+        "nutrient": {
+          "id": 1091,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 733.0,
+        "nutrient": {
+          "id": 1092,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 1.0,
+        "nutrient": {
+          "id": 1093,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 3.12,
+        "nutrient": {
+          "id": 1095,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1162,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 44.0,
+        "nutrient": {
+          "id": 1177,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1178,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1106,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1114,
+          "unitName": "\u00b5g"
+        }
+      }
+    ]
+  },
+  "168878": {
+    "fdcId": 168878,
+    "description": "Rice, white, long-grain, regular, enriched, cooked",
+    "dataType": "SR Legacy",
+    "foodNutrients": [
+      {
+        "amount": 130.0,
+        "nutrient": {
+          "id": 1008,
+          "unitName": "kcal"
+        }
+      },
+      {
+        "amount": 2.69,
+        "nutrient": {
+          "id": 1003,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 0.28,
+        "nutrient": {
+          "id": 1004,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 28.17,
+        "nutrient": {
+          "id": 1005,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 0.4,
+        "nutrient": {
+          "id": 1079,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 0.05,
+        "nutrient": {
+          "id": 2000,
+          "unitName": "g"
+        }
+      },
+      {
+        "amount": 10.0,
+        "nutrient": {
+          "id": 1087,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 1.2,
+        "nutrient": {
+          "id": 1089,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 12.0,
+        "nutrient": {
+          "id": 1090,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 43.0,
+        "nutrient": {
+          "id": 1091,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 35.0,
+        "nutrient": {
+          "id": 1092,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 1.0,
+        "nutrient": {
+          "id": 1093,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 0.49,
+        "nutrient": {
+          "id": 1095,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1162,
+          "unitName": "mg"
+        }
+      },
+      {
+        "amount": 58.0,
+        "nutrient": {
+          "id": 1177,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1178,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1106,
+          "unitName": "\u00b5g"
+        }
+      },
+      {
+        "amount": 0.0,
+        "nutrient": {
+          "id": 1114,
+          "unitName": "\u00b5g"
+        }
+      }
+    ]
+  }
+}
