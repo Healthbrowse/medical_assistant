@@ -1,3 +1,4 @@
+import {lingSantePilot} from '../server/lingsante-pilot.mjs';
 import {sensitive,privacyNotice} from '../dist/advisory.js';
 import {inspectQuery} from '../dist/clinical-engine.js';
 import {assessSafety,safetyAnswer} from '../dist/safety-policy.js';
@@ -17,6 +18,7 @@ export async function respond(request,env,assets,ctx) {
     return new Response('TLS 1.3 is required.',{status:426});
   const url=new URL(request.url);
   const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Strict-Transport-Security':'max-age=31536000'};
+  if(url.pathname.startsWith('/api/evaluation/lingsante/'))return lingSantePilot(request,env,headers);
   if([...url.searchParams].some(([key,v])=>['term','topic','q','query'].includes(key)&&sensitive(v)))return Response.json({error:privacyNotice},{status:422,headers});
   if(url.pathname==='/healthz'||url.pathname==='/readyz'){
     const ready=Boolean(assets['/index.html']&&assets['/medline-topics.json']&&assets['/app.js']);
