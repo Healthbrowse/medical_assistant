@@ -3,6 +3,7 @@ import {inspectQuery} from '../dist/clinical-engine.js';
 import {assessSafety,safetyAnswer} from '../dist/safety-policy.js';
 import {browserConfig,buddyModelNames} from '../server/public-config.mjs';
 import {browserModelRoutes} from '../server/model-provider.mjs';
+import {nutritionAPI} from '../server/nutrition-api.mjs';
 import {accountAPI} from '../server/account-api.mjs';
 import {lookupTerminology,patientEducationForCode} from './terminology.mjs';
 import {researchRoute} from './research-routes.mjs';
@@ -25,6 +26,7 @@ export async function respond(request,env,assets,ctx) {
   if(url.pathname==='/api/config'){
     return Response.json({...browserConfig(env),hospitalPilot:env.HOSPITAL_PILOT==='true',hospitalName:env.HOSPITAL_PILOT==='true'?String(env.HOSPITAL_NAME||'Teaching hospital').slice(0,80):'',buddyModels:buddyModelNames(env),browserModels:[...browserModelRoutes(env).keys()]},{headers});
   }
+  if(url.pathname.startsWith('/api/v1/foods/')||url.pathname.startsWith('/api/v1/diet-plan/'))return nutritionAPI(request,env,headers);
   if(url.pathname.startsWith('/api/ai/'))return modelAPI(request,env,assets);
   if(url.pathname==='/api/browser/general')return generalBrowser(request,assets);
   if(url.pathname==='/api/browser/public-figure')return publicFigureResponse(request,fetch,assets);

@@ -1,0 +1,7 @@
+*
+!app/
+!app/*.py
+!app/*.html
+!app/ingredients.txt
+!requirements.txt
+app/__pycache__/

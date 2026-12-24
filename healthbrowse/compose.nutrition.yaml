@@ -1,0 +1,28 @@
+# Opt in with docker compose -f compose.yaml -f compose.nutrition.yaml up --build
+services:
+  healthbrowse:
+    environment:
+      NUTRITION_ORIGIN: http://nutrition:8080
+      NUTRITION_LOCAL_COMPOSE: "true"
+      NUTRITION_GATEWAY_KEY: ${NUTRITION_GATEWAY_KEY:?Set the private gateway key}
+    depends_on:
+      nutrition:
+        condition: service_healthy
+  nutrition:
+    build: ./nutrition
+    env_file: ./nutrition/.env
+    environment:
+      AUTH_MODE: supabase
+      NUTRITION_GATEWAY_KEY: ${NUTRITION_GATEWAY_KEY:?Set the private gateway key}
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
