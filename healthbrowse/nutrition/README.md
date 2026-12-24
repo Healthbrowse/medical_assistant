@@ -1,13 +1,21 @@
 # HealthBrowse AI · Nutrition API
 
-HealthBrowse exposes the four /api/v1 routes below through worker/routes.mjs and server/nutrition-api.mjs. The Node server also uses this router. The FastAPI container runs separately. These routes require a signed-in General or Clinician user and are disabled in hospital pilot mode. No frontend or database changes are required.
+HealthBrowse exposes the four /api/v1 routes below through worker/routes.mjs and server/nutrition-api.mjs. The Node server also uses this router. The Worker can run independently or delegate to a separately deployed FastAPI container. These routes require a signed-in General or Clinician user and are disabled in hospital pilot mode. No frontend or database changes are required.
 
-## Connect the HealthBrowse backend
+## Default Worker deployment
+
+Leave both NUTRITION_ORIGIN and NUTRITION_GATEWAY_KEY unset to use the built-in Worker path with HealthBrowse Supabase and D1. Users must sign in. A partial gateway configuration fails closed. A configured service outage never silently switches data sources.
+
+The embedded implementation searches 7,793 foods from [USDA SR Legacy April 2018](https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip). It makes no external food requests. It excludes newer Foundation records and Edamam labels. Source edition is shown in results and both reports. Use DOCX for Unicode outside the embedded PDF character set. Supply PLAN_SIGNING_KEY through a Worker secret for managed rotation. Otherwise the first authenticated plan creates a single random signing secret in D1 table nutrition_signing. No patient records are stored there. Protect database backups as secrets. A key change or switching backends requires regenerating plans.
+
+To rebuild the embedded index from healthbrowse with the nutrition dependencies installed run `python nutrition/build_snapshot.py /path/to/FoodData_Central_sr_legacy_food_csv_2018-04.zip`. The script checks the archive digest and uses the FastAPI nutrient normalizer. Test with `node --test tests/nutrition*.test.mjs`. This includes Miniflare with an empty local D1 and mocked authentication. For an actual deployment use the curl commands below with a signed-in user's access token and the HealthBrowse origin. Never use a service secret in a browser.
+
+## Optional live USDA and Edamam service
 
 1. Copy nutrition/.env.example to nutrition/.env. Configure AUTH_MODE=supabase, SUPABASE_URL and SUPABASE_ANON_KEY for the same project used by HealthBrowse. Set FDC_API_KEY and a private PLAN_SIGNING_KEY only in this service.
 2. Generate an independent 64-character lowercase hex NUTRITION_GATEWAY_KEY with Python secrets.token_hex(32). Set it in the HealthBrowse server environment and on the nutrition service. Keep credentials out of browser configuration.
 3. For local Compose put NUTRITION_GATEWAY_KEY in healthbrowse/.env. From healthbrowse run `docker compose -f compose.yaml -f compose.nutrition.yaml up --build`. The override supplies the key and private address to the containers. Only the HealthBrowse port is published. For the curl examples below use your signed-in HealthBrowse access token instead of SERVICE_TOKEN.
-4. For a hosted installation deploy nutrition/Dockerfile from the nutrition context behind TLS. Set NUTRITION_ORIGIN on the Worker to the trusted service HTTPS origin without a path or trailing slash. Leave NUTRITION_LOCAL_COMPOSE unset. The Worker sends the user bearer token and the gateway credential exclusively to this operator-controlled origin. Missing settings return 503. The existing Worker deployment alone does not provision Python or secrets.
+4. For a hosted installation deploy nutrition/Dockerfile from the nutrition context behind TLS. Set NUTRITION_ORIGIN on the Worker to the trusted service HTTPS origin without a path or trailing slash. Leave NUTRITION_LOCAL_COMPOSE unset. The Worker sends the user bearer token and the gateway credential exclusively to this operator-controlled origin. Incomplete gateway settings return 503. The existing Worker deployment alone does not provision Python or secrets.
 5. From healthbrowse run `node --test tests/nutrition-api.test.mjs` for gateway coverage. Run the Python tests below separately. For standalone local testing only, use service mode as described below.
 
 ## Layout
@@ -92,4 +100,4 @@ GET /openapi.json requires authentication. The health endpoint checks process av
 2. For per-user export binding set AUTH_MODE=supabase, SUPABASE_URL to the HTTPS project origin without a trailing slash and SUPABASE_ANON_KEY to its public key. Forward the user's Bearer access token. The service verifies it against /auth/v1/user. Never expose SERVICE_TOKEN to a browser. Service mode shares one identity and requires the calling backend to enforce ownership and role permissions.
 3. Disable request body, query string, response, authorization and outbound URL logging in proxies and tracing. Use aggregate metrics. Keep patient data out of analytics and client persistence. Verify privacy obligations, access controls and clinical sign-off before real patient use.
 4. The cache holds up to 512 food-only entries per process, with a default TTL of 3600 seconds. Concurrent duplicate lookups share a lock. Configure FDC_CALLS_PER_HOUR across replicas within the provider quota or add a shared limiter. A 429 pauses new lookups while cached data remains usable.
-5. Run the offline tests, then smoke-test with synthetic data and your own credentials in an isolated environment. Confirm correct fonts for supported languages and review both documents. No staging or production routes are enabled automatically.
+5. Run the offline tests, then smoke-test with synthetic data and your own credentials in an isolated environment. Confirm correct fonts for supported languages and review both documents. The built-in routes are enabled on authenticated Worker deployments with D1.
