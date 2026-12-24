@@ -1,3 +1,4 @@
+import {localNutrition} from './nutrition-local.mjs';
 // Same-origin facade. The private FastAPI service verifies the HealthBrowse
 // Supabase access token and binds each signed plan to that user's UUID.
 const endpoints = new Map([
@@ -42,9 +43,10 @@ export async function nutritionAPI(request, env, baseHeaders = {}, send = fetch)
   const origin = env.NUTRITION_ORIGIN || '';
   const key = env.NUTRITION_GATEWAY_KEY || '';
   const local = origin === 'http://nutrition:8080' && env.NUTRITION_LOCAL_COMPOSE === 'true' && !request.cf;
-  if ((!local && !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) || !/^[a-f0-9]{64}$/.test(key))
+  const embedded = !origin && !key && (env.DB || env.PLAN_SIGNING_KEY);
+  if (!embedded && ((!local && !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) || !/^[a-f0-9]{64}$/.test(key)))
     return error(503, 'Nutrition service is not configured.');
-  const target = new URL(pathname, origin);
+  const target = new URL(pathname, origin || 'https://local.invalid');
   const field = pathname.endsWith('/search') ? 'query' : pathname.endsWith('/export') ? 'format' : null;
   if (searchParams.size !== (field ? 1 : 0) || (field && !searchParams.has(field)))
     return error(422, 'Check nutrition request parameters.');
@@ -63,8 +65,9 @@ export async function nutritionAPI(request, env, baseHeaders = {}, send = fetch)
       if (!body) return error(413, 'Plan exceeds 1 MiB.');
       outgoing['Content-Type'] = 'application/json';
     }
+    if (embedded) return localNutrition(env,bearer,pathname,searchParams,body,headers,send);
     const response = await send(target.href, {
-      method:request.method, headers:outgoing, body, redirect:'error',
+      method:request.method, headers:outgoing, body, redirect:'manual',
       signal:AbortSignal.timeout(55000)
     });
     const type = response.headers.get('content-type')?.split(';')[0];
