@@ -43,12 +43,22 @@ export function setupAttachments(){
   }
   for(const t of triggers)t.disabled=reading||files.length>=documentLimits.files;
  }
- function reviewFile(file,isNew,preview){
+ function offerScan(file){
+  if(!enabled()||publicConfig.hospitalPilot||!file)return;
+  body.append(button('Preview original in Report & image review',()=>{
+   queue=[];advance=false;dialog.close();
+   const agents=$('buddyAgents');
+   if(agents?.getAttribute('aria-expanded')!=='true')agents?.click();
+   document.dispatchEvent(new CustomEvent('healthbrowse-preview-scan',{detail:file}));
+  },'attachment-primary'),el('small','Verified clinicians only. Select synthetic files without personal information. Previewing does not send the file.'));
+ }
+ function reviewFile(file,isNew,preview,original){
   title.textContent=isNew?'Review before attaching':'Review attached document';body.replaceChildren();
   body.append(el('p',file.name,'attachment-name'),el('p','Use only documents you are authorized to share with the AI provider. Remove personal details, patient records and confidential material before attaching. Text is extracted on your device; when you ask a question, the reviewed text goes to HealthBrowse and selected passages go to its AI provider. HealthBrowse does not save files or document chats to your account or use them for training. The AI provider has its own retention terms.','attachment-note'));
   if(preview){
    body.append(preview,el('p','Only the text you confirm is sent when you ask a question. Check any detected words or type the written findings. For an unlabeled scan, use the radiologist’s written report.','attachment-note'));
   }
+  if(preview||original?.type==='application/pdf'||/\.pdf$/i.test(original?.name||''))offerScan(original);
   const pages=el('select');pages.setAttribute('aria-label','Document page or section');for(const p of file.pages)pages.append(new Option((file.kind==='page'?'Page ':file.kind==='slide'?'Slide ':'Section ')+p.number,String(p.number)));
   const label=el('label',preview?'Written report text to review':'Extracted text — check accuracy and remove identifying information');label.htmlFor='attachmentText';
   const area=el('textarea');area.id='attachmentText';area.spellcheck=false;area.maxLength=documentLimits.characters;
@@ -67,12 +77,19 @@ export function setupAttachments(){
   if(!file)return;const run=++generation;reading=true;render();title.textContent='Reading document';body.replaceChildren(el('p','Extracting text on your device…'));if(!dialog.open)dialog.showModal();
   try{
    const image=/\.(?:png|jpe?g|webp)$/i.test(file.name);
-   const {preview,...parsed}=image?await readReportImage(file):await (await import('./file-parser.js')).extractDocument(file);if(run!==generation)return;const bytes=crypto.getRandomValues(new Uint8Array(8));const id='doc-'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');reviewFile({id,name:file.name.slice(0,180),...parsed},true,preview)}
-  catch{if(run===generation){title.textContent='Unable to read this file';body.replaceChildren(el('p','Use a readable, unlocked PDF (up to 80 pages), PPTX, DOCX, CSV, TSV, TXT or Markdown file under 10 MB and 60,000 characters. For a report image, choose PNG, JPEG or WebP and review its written text.'))}}
+   const {preview,...parsed}=image?await readReportImage(file):await (await import('./file-parser.js')).extractDocument(file);if(run!==generation)return;const bytes=crypto.getRandomValues(new Uint8Array(8));const id='doc-'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');reviewFile({id,name:file.name.slice(0,180),...parsed},true,preview,file)}
+  catch{if(run===generation){
+    if(enabled()&&!publicConfig.hospitalPilot&&(/\.(?:pdf|dcm|dicom|heic|heif|png|jpe?g|webp)$/i.test(file.name)||/^(image\/|application\/(pdf|dicom))/.test(file.type))){
+     title.textContent='Preview a scan or handwritten page';
+     body.replaceChildren(el('p','Text extraction could not read this file. You can review one image or PDF page instead.'));
+     offerScan(file);return;
+    }
+    title.textContent='Unable to read this file';body.replaceChildren(el('p','Use a readable, unlocked PDF (up to 80 pages), PPTX, DOCX, CSV, TSV, TXT or Markdown file under 10 MB and 60,000 characters. For a report image, choose PNG, JPEG or WebP and review its written text.'))}}
   finally{if(run===generation){reading=false;render()}}
  }
  const container=$('ask');
- const fileInput=el('input');fileInput.type='file';fileInput.accept='.pdf,.docx,.pptx,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp';fileInput.hidden=true;
+ const fileInput=el('input');fileInput.type='file';fileInput.accept='.pdf,.docx,.pptx,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp';if(enabled()&&!publicConfig.hospitalPilot)fileInput.accept+=',.dcm,.dicom,.heic,.heif,application/dicom';
+ fileInput.hidden=true;
  fileInput.multiple=enabled();
  fileInput.addEventListener('change',()=>{
   const selected=Array.from(fileInput.files||[]);fileInput.value='';

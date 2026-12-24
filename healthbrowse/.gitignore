@@ -17,3 +17,4 @@ __pycache__/
 /dist/desk-icons.svg
 /dist/desk-asset-licenses.txt
 /dist/*.woff2
+/dist/scan-files.js

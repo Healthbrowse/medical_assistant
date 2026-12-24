@@ -1,3 +1,4 @@
+import {clinicalWorkflow} from '../dist/study-intent.js';
 import {advised,disrespect} from './advisory-prompts.mjs';
 import {sensitive,privacyNotice} from '../dist/advisory.js';
 import {abortable} from '../dist/request-deadline.js';
@@ -251,7 +252,11 @@ async function runModel(request,env,assets){
   if(checkAccess){
    try{clinicianVerified=await hasClinicianAccess(env,user)}
    catch{fail(503,'clinician_access_unavailable','Clinician access could not be verified.')}
-   research=researchEnabled&&route==='professional'&&(!userSelected||requestedResearch)&&clinicianVerified;
+   // Only the staging local-excerpt path can handle a clarified agent upload.
+   // Keep unclarified documents and explicit public research selections restricted.
+   const privateReview=documentMode&&isStagingWorkspace(env)&&b.clinicalContext?.clarified&&b.clinicalContext.caseQuestion;
+   const automaticClinical=documentMode?privateReview:clinicalWorkflow(b);
+   research=researchEnabled&&route==='professional'&&((!userSelected&&!automaticClinical)||requestedResearch)&&clinicianVerified;
   }
   if(requestedResearch&&!researchEnabled)fail(503,'model_not_configured','The clinician research Space is unavailable.');
   if(requestedResearch&&!research)fail(403,'clinician_required','OpenBioLLM research requires a verified clinician account in clinician mode.');

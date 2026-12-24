@@ -73,7 +73,7 @@ function sourceFacet(record){
  if(/\b(symptoms?|signs)\b/i.test(description))return 'symptoms';
  return 'general';
 }
-function candidates(terms,assets,{subject='',intents=[]}={}){
+function candidates(terms,assets,{subject='',intents=[],atlas}={}){
  const {topics,grounded}=assetIndex(assets),selected=new Map();
  const focus=String(subject||'').trim(),requested=new Set(intents);
  const query=new Set(words(terms+' '+focus));
@@ -83,11 +83,15 @@ function candidates(terms,assets,{subject='',intents=[]}={}){
   requested.has('wellness')&&sourceFacet(record)==='nutrition';
  function add(record,score){
   const url=approvedURL(record.url);if(!url||!record.title)return;
+  if(selected.get(url)?.infectious)return;
   const matched=facetMatch(record);
   const entry={...record,url,national:nationalGuideline(url,record.title),
    facet:sourceFacet(record),facetMatch:matched,score:score+relevant(record.title)+(matched?16:0)};
   if(!selected.has(url)||selected.get(url).score<entry.score)selected.set(url,entry);
  }
+ if(atlas?.pages){
+  for(const page of atlas.pages)add(page,10);
+ }else if(atlas)add(atlas,10);
  for(const row of [...grounded,...academicReferences,...institutionalReferences]){
   if(row.general){
    if(!(requested.has('nutrition')||requested.has('wellness')))continue;
@@ -116,7 +120,7 @@ function candidates(terms,assets,{subject='',intents=[]}={}){
 }
 
 function decode(text){
- const codes={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'–',mdash:'—',ge:'≥',le:'≤',times:'×',plusmn:'±',percnt:'%'};
+ const codes={ldquo:'“',rdquo:'”',rsquo:'’',lsquo:'‘',amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'–',mdash:'—',ge:'≥',le:'≤',times:'×',plusmn:'±',percnt:'%'};
  return String(text).replace(/&(#(?:x[\da-f]+|\d+)|[a-z]+);/gi,(m,v)=>{
   if(v[0]!=='#')return codes[v.toLowerCase()]??m;
   const value=v[1].toLowerCase()==='x'?parseInt(v.slice(2),16):Number(v.slice(1));
@@ -129,7 +133,7 @@ function attr(tag,name){
  const match=tag.match(re);
  return match?decode(match[1]??match[2]??match[3]):'';
 }
-function verifiedPage(html,record,terms){
+export function verifiedPage(html,record,terms){
  if(typeof html!=='string'||!html||html.length>1200000)return null;
  const head=html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1]||'';
  const canonical=(head.match(/<link\b[^>]{0,1800}>/gi)||[]).find(tag=>attr(tag,'rel').toLowerCase().split(/\s+/).includes('canonical'));
@@ -144,15 +148,49 @@ function verifiedPage(html,record,terms){
  const actualTitle=new Set(words(title)),expected=[...new Set(words(record.title))];
  const matching=expected.filter(w=>actualTitle.has(w)).length;
  if(!title||title.length>350||(!mentions(title,record.topic||record.focus)&&(!expected.length||matching < Math.ceil(expected.length*0.65)))||/page not found|access denied|page unavailable|just a moment/i.test(title))return null;
+ // Require the curated CDC heading and canonical URL. The COVID clinical
+ // overview uses a generic heading, so also confirm the topic in its body.
+ if(record.infectious&&(!canonical||!mentions(title,record.title)||
+    !mentions(plain(region),record.topic==='Flu'&&record.title==='Influenza'?'Influenza':record.topic)))return null;
+ const pdq=record.url.startsWith('https://www.cancer.gov/types/')&&record.url.endsWith('-pdq');
  const known=norm(record.topic||record.focus),termWords=new Set(words(terms)),findings=[];
+ if(record.infectious&&record.topic==='Flu')termWords.add('influenza');
+ // CDC symptom lists often use fragments. Keep the complete introductory
+ // paragraph and its immediate flat list together or discard the entire list.
  let section=title;
- for(const match of region.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
+ const body=record.infectious?region.replace(/<p\b[^>]*>((?:(?!<\/p>)[\s\S]){1,1400})<\/p>\s*<ul\b[^>]*>([\s\S]*?)<\/ul>/gi,
+  (full,intro,items)=>{
+   if(!/\b(?:symptoms?|warning signs?)\b/i.test(plain(intro))||!/:$/.test(plain(intro)))return full;
+   const entries=[...items.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)];
+   if(!entries.length||entries.length>12||items.replace(/<li\b[^>]*>[\s\S]*?<\/li>/gi,'').trim()||
+      entries.some(([,entry])=>!plain(entry)||/<(?:ul|ol|li)\b/i.test(entry)))return '';
+   return '<p>'+intro+' '+entries.map(([,entry])=>'• '+entry).join(' ')+'</p>';
+  }):region;
+ for(const match of body.matchAll(/<(h[1-6]|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)){
   const value=plain(match[2]);
   if(/^h[1-6]$/i.test(match[1])){section=value||title;continue}
-  if(value.length<35||value.length>1100||boilerplate.test(value)||!/[.!?]$/.test(value)||assessSafety(value).action!=='allow'||hasUnsafeInstructions(value)||hasUnsafeBuddyOutput(value)||assessBuddySafety(match[2]).action!=='allow'||assessBuddySafety(value).action!=='allow')continue;
-  if(!clinicalSection.test(section)&&!words(value).some(w=>termWords.has(w))&&!mentions(value,known))continue;
+  const passage=section+' '+value;
+  if(record.infectious){
+   if(match[1].toLowerCase()==='li'&&/^[a-z]/.test(value))continue;
+   if(/\b(?:pediatric|paediatric|children|infants?)\b/i.test(section)&&!/\b(?:pa?ediatric|child\w*|infants?)\b/i.test(terms))continue;
+   if(/\b(?:pregnan\w*|breastfeed\w*|lactation)\b/i.test(passage)&&!/\b(?:pregnan\w*|breastfeed\w*|lactation)\b/i.test(terms))continue;
+   if(/\b(?:hotline|treatment tables?|911|9-1-1|either of the two regimens)\b/i.test(passage))continue;
+   if(/^(?:these (?:findings|results|data)|this (?:study|table)|see (?:above|below))\b/i.test(value))continue;
+   if(/^(?:references|sources|related pages|more information|for more information|resources)\b/i.test(section))continue;
+   if(/\b(?:united states|u\.s\b|this page was|tables? below|table \d|click here)\b/i.test(value))continue;
+   if(record.general&&/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|tablets?|capsules?)\b/i.test(value))continue;
+  }
+  if(pdq&&(/^(?:references|bibliography)\b/i.test(section)||record.subtype&&!record.subtype.test(passage)))continue;
+  // PDQ often appends numbered citations and evidence labels after punctuation.
+  const symptomList=record.infectious&&/: • /.test(value)&&/\b(?:symptoms?|warning signs?)\b/i.test(value);
+  const complete=symptomList|| (pdq?/[.!?](?:\[(?:[\d, –-]+| *Level of evidence [A-Z]\d? *)\])*$/.test(value):/[.!?]$/.test(value));
+  if(value.length<35||value.length>(pdq?1600:1100)||boilerplate.test(value)||!complete||assessSafety(value).action!=='allow'||hasUnsafeInstructions(value)||hasUnsafeBuddyOutput(value)||assessBuddySafety(match[2]).action!=='allow'||assessBuddySafety(value).action!=='allow')continue;
+  if(!(pdq&&record.subtype)&&!clinicalSection.test(section)&&!words(value).some(w=>termWords.has(w))&&!mentions(value,known))continue;
   const contentWords=words(section+' '+value);
-  const score=contentWords.filter(w=>termWords.has(w)).length+(clinicalSection.test(section)?3:0);
+  const keyPoint=record.infectious&&/^(?:key points|at a glance|overview|what it is|about|when to seek emergency help)$/i.test(section)?5:0;
+  const intentBonus=record.infectious&&record.facet!=='general'&&sourceFacet({title:passage})===record.facet?8:0;
+  const priority=record.infectious&&record.facet==='treatment'&&/^(?:priority groups|summary of|treatment options|treatment and recovery)/i.test(section)?10:0;
+  const score=priority+keyPoint+intentBonus+(symptomList&&record.facet==='symptoms'?18:0)+(pdq&&record.intent?.test(passage)?10:0)+contentWords.filter(w=>termWords.has(w)).length+(clinicalSection.test(section)?3:0);
   const field=/contraindicat/i.test(value+' '+section)?'contraindications':/class (?:i{1,3}|iv|[123])\b|level of evidence/i.test(value)?'recommendation_grade':'institutional_reference';
   if(!findings.some(x=>x.text===value))findings.push({section,field,text:value,score});
  }
@@ -166,8 +204,8 @@ function verifiedPage(html,record,terms){
   extracted_findings:findings.sort((a,b)=>b.score-a.score).slice(0,3).map(({score,...finding})=>finding)};
 }
 
-export async function guidelineEvidence({terms,assets,request,subject='',intents=[]}){
- const pages=candidates(terms,assets,{subject,intents}),sources=[],gaps=[],searches=[];
+export async function guidelineEvidence({terms,assets,request,subject='',intents=[],atlas}){
+ const pages=candidates(terms,assets,{subject,intents,atlas}),sources=[],gaps=[],searches=[];
  for(const record of pages){
   searches.push(record.url);
   try{

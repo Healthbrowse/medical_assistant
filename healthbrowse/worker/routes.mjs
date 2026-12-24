@@ -3,6 +3,7 @@ import {inspectQuery} from '../dist/clinical-engine.js';
 import {assessSafety,safetyAnswer} from '../dist/safety-policy.js';
 import {browserConfig,buddyModelNames} from '../server/public-config.mjs';
 import {browserModelRoutes} from '../server/model-provider.mjs';
+import {nutritionAPI} from '../server/nutrition-api.mjs';
 import {accountAPI} from '../server/account-api.mjs';
 import {lookupTerminology,patientEducationForCode} from './terminology.mjs';
 import {researchRoute} from './research-routes.mjs';
@@ -25,6 +26,7 @@ export async function respond(request,env,assets,ctx) {
   if(url.pathname==='/api/config'){
     return Response.json({...browserConfig(env),hospitalPilot:env.HOSPITAL_PILOT==='true',hospitalName:env.HOSPITAL_PILOT==='true'?String(env.HOSPITAL_NAME||'Teaching hospital').slice(0,80):'',buddyModels:buddyModelNames(env),browserModels:[...browserModelRoutes(env).keys()]},{headers});
   }
+  if(url.pathname.startsWith('/api/v1/foods/')||url.pathname.startsWith('/api/v1/diet-plan/'))return nutritionAPI(request,env,headers);
   if(url.pathname.startsWith('/api/ai/'))return modelAPI(request,env,assets);
   if(url.pathname==='/api/browser/general')return generalBrowser(request,assets);
   if(url.pathname==='/api/browser/public-figure')return publicFigureResponse(request,fetch,assets);
@@ -68,10 +70,11 @@ export async function respond(request,env,assets,ctx) {
   const file=assets[path];
   if(!Object.hasOwn(assets,path))return new Response('Page unavailable.',{status:404,headers});
   if(file.type?.startsWith('text/html')){
-    const origin=browserConfig(env).supabaseUrl;
+    const config=browserConfig(env),origin=config.supabaseUrl;
+    const localReview=config.clinicianValidation===true&&env.HEALTHBROWSE_ENV!=='production'&&env.HOSPITAL_PILOT!=='true'&&path==='/index.html';
     headers['Content-Security-Policy']=[
       "default-src 'self'","script-src 'self'","style-src 'self'","img-src 'self' data:",
-      "connect-src 'self'"+(origin?' '+origin:''),
+      "connect-src 'self'"+(origin?' '+origin:'')+(localReview?' http://127.0.0.1:52726':''),
       "object-src 'none'","base-uri 'none'","form-action 'self'","frame-ancestors 'self'"
     ].join('; ');
   }

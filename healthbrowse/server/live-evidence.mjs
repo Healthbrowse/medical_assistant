@@ -1,3 +1,7 @@
+import {infectiousReference,infectionPair} from './infectious-atlas.mjs';
+import {oncoReference} from './oncoatlas.mjs';
+import {verifiedPage} from './literature-guidelines.mjs';
+import {studyIntent} from '../dist/study-intent.js';
 import {topicIndex,resolveSearch} from '../dist/discovery.js';
 import {inspectInput,inspectQuery} from '../dist/clinical-engine.js';
 import {decode,plainText} from './retrieval-text.mjs';
@@ -91,6 +95,8 @@ export function medicalTopicIndex(assets){
  return index;
 }
 function publicTerms(input,assets){
+ const pair=infectionPair(input);
+ if(pair)return pair.terms;
  if(input.role==='General reader'&&assets){
   const index=medicalTopicIndex(assets);
   const current=input.mode==='chat'?index.get((input.topic||'').toLowerCase()):'';
@@ -99,10 +105,20 @@ function publicTerms(input,assets){
  }
  return retrievalTerms(input.question,{topic:input.topic,context:input.mode==='chat'});
 }
+function atlasLookup(input){
+ const question=input.question||'';
+ if(inspectQuery(question)!=='ok')return null;
+ const lookup=text=>oncoReference(text,input.role)||infectiousReference(text,input.role);
+ if([input.topic,input.searchQuery].some(value=>value&&inspectQuery(value)!=='ok'))return null;
+ const pair=infectionPair(input);
+ if(pair)return {pages:pair.pages,cacheKey:JSON.stringify([pair.terms,input.role])};
+ return lookup(question)||(input.mode==='chat'&&usesActiveTopic(question)&&!retrievalTerms(question)?lookup(input.topic):null);
+}
 async function collect(input,env,signal,fetcher,assets){
  const terms=publicTerms(input,assets);
  if(!terms)return {sources:[],providers:[],terms:''};
- const key=input.role+'|'+terms,existing=cache.get(key);if(existing&&Date.now()-existing.time<ttl)return {...existing.value,cached:true};
+ const atlas=atlasLookup(input);
+ const key=input.role+'|'+terms+'|'+(atlas?.cacheKey||''),existing=cache.get(key);if(existing&&Date.now()-existing.time<ttl)return {...existing.value,cached:true};
  // Single-flight and cache store public keyword queries, never raw personal input or identities.
  if(pending.has(key))return pending.get(key);
  const task=(async()=>{
@@ -112,18 +128,23 @@ async function collect(input,env,signal,fetcher,assets){
   const publicQuery=terms.split(' ').map(t=>'"'+t+'"').join(' AND ');
   const profile=input.role==='General reader'?' AND PUB_TYPE:Review':'';
   epmc.search=new URLSearchParams({query:'('+publicQuery+') AND SRC:MED AND HAS_ABSTRACT:Y NOT PUB_TYPE:"Retracted Publication"'+profile,resultType:'core',pageSize:'4',format:'json'}).toString();
-  const request=async(name,url,parse)=>{try{
+  const request=async(name,url,parse,accept,max)=>{try{
    if(!await providerBudget(env,name,name==='MedlinePlus'?70:90))throw new RetrievalFailure('rate_limit');
    const timeout=AbortSignal.timeout(9000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
    // Workers rejects redirect:"error" before sending a request. Manual mode
    // plus readBounded's !ok check rejects redirects without following them.
-   const res=await fetcher(url.href,{headers:{Accept:name==='MedlinePlus'?'application/xml':'application/json'},redirect:'manual',signal:combined});
-   const text=await readBounded(res),sources=parse(text);providers.push({name,status:sources.length?'available':'no_matches'});return sources;
+   const res=await fetcher(url.href,{headers:{Accept:accept||(name==='MedlinePlus'?'application/xml':'application/json')},redirect:'manual',signal:combined});
+   const text=await readBounded(res,max),sources=parse(text);providers.push({name,status:sources.length?'available':'no_matches'});return sources;
   }catch(error){providers.push(providerFailure(name,error));return []}};
   const tasks=[request('MedlinePlus',medline,text=>parseMedline(text,terms,now))];
   // All audiences can ask beyond patient topics; clinical and educational modes
   // prioritize literature. General can use research only with explicit source limits.
   tasks.push(request('Europe PMC',epmc,text=>parseEuropePMC(JSON.parse(text),terms,now)));
+  const pages=atlas?.pages||(atlas?[atlas]:[]);
+  for(const atlas of pages)tasks.push(request(new URL(atlas.url).hostname,new URL(atlas.url),html=>{
+   const source=verifiedPage(html,atlas,terms);
+   return source?selectedPassages({retrieved_sources:[source]}):[];
+  },'text/html',1200000));
   const rows=await Promise.all(tasks),fulltext=[];
   // Only two eligible articles per request, sequentially. Never scrape publisher pages.
   const candidates=[...new Map(rows[1].filter(s=>s.openAccess&&s.pmcid).map(s=>[s.pmcid,s])).values()].slice(0,2);
@@ -136,7 +157,8 @@ async function collect(input,env,signal,fetcher,assets){
    for(const p of article.paragraphs)fulltext.push(...sourcePassages(p.text,{...source,heading:p.heading,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+source.pmcid+'/',abstractOnly:false,license:article.license,attribution:(source.authors?source.authors+' · ':'')+article.license+' · Extracted passages; no changes to source wording',sourceType:'open-access research full text · not independently appraised'}));
    providers.push({name:'Europe PMC full text',status:article.paragraphs.length?'available':'no_matches'});
   }catch(error){providers.push(providerFailure('Europe PMC full text',error))}}
-  const sources=input.role==='General reader'?[...rows[0],...fulltext,...rows[1]]:[...fulltext,...rows[1],...rows[0]];
+  const ranked=input.role==='General reader'?[...rows[0],...fulltext,...rows[1]]:[...fulltext,...rows[1],...rows[0]];
+  const sources=[...rows.slice(2).flat(),...ranked];
   const value={sources,providers,terms,retrievedAt:now};
   if(sources.length){cache.set(key,{time:Date.now(),value});while(cache.size>40)cache.delete(cache.keys().next().value)}
   return value;
@@ -153,6 +175,11 @@ function pilotConcepts(input,env){
 function packetInputs(input,assets){
  const question=input.question||'';
  if([question,input.topic,input.searchQuery].filter(Boolean).some(value=>inspectQuery(value)!=='ok'))return null;
+ const pair=infectionPair(input);
+ if(pair)return {terms:pair.terms,meshTerms:[],personal:true,subject:'',intents:evidenceIntents(question),atlas:atlasLookup(input)};
+ const intent=studyIntent(input);
+ // Emit only fixed public vocabulary for these intents, never case details.
+ if(intent)return {terms:intent.terms,meshTerms:[],personal:true,subject:'',intents:evidenceIntents(input.question)};
  const index=medicalTopicIndex(assets);
  const current=index.get((input.topic||'').toLowerCase());
  // Only catalogued public concepts leave the app when working from a personal narrative.
@@ -171,7 +198,7 @@ function packetInputs(input,assets){
  // Neither the narrative nor personal attributes enter this structured packet.
  const subject=current||topics[0]||'';
  const intents=evidenceIntents(question);
- return {terms,meshTerms,personal,subject,intents};
+ return {terms,meshTerms,personal,subject,intents,atlas:atlasLookup(input)};
 }
 export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch,assets,{research=false}={}){
  const concepts=pilotConcepts(input,env),queries=concepts.map(concept=>publicSymptomQueries[concept.id]);
@@ -181,12 +208,12 @@ export async function retrieveLiteraturePacket(input,env={},signal,fetcher=fetch
  if(!args)return emptyPacket('This question needs a public biomedical topic before a literature search can run.');
  if(env.RETRIEVAL_LIVE==='off')return emptyPacket('Live literature retrieval is disabled in this environment.');
  const deterministicOnly=research||!!input.browserModel;
- const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
+ const key=JSON.stringify([env.MODEL_PROVIDER||'',input.buddyModel||'',deterministicOnly,args.atlas?.cacheKey||'',args.terms,args.subject||'',args.intents||[],args.meshTerms.map(m=>m.id||m.label)]);
  const cached=!args.personal&&packetCache.get(key);
  if(cached&&Date.now()-cached.time<30*60*1000)return cached.packet;
  const plan=queries.length?{queries,planner:'symptom-concepts'}:await planLiterature({...args,env,buddyModel:input.buddyModel,deterministicOnly,signal,fetcher});
  if(!plan.queries.length)return emptyPacket('The search planner could not form an eligible public biomedical query.');
- const packet=await runLiteratureSearch({terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
+ const packet=await runLiteratureSearch({atlas:args.atlas,terms:args.terms,queries:plan.queries,subject:args.subject||'',intents:args.intents||[],assets,signal,fetcher,reserve:host=>providerBudget(env,host,90)});
  if(plan.planner==='deterministic')packet.evidence_gaps.push(research?'Search used public keywords and indexed terms for clinician research.':plan.reason==='explicit_browser_model'?
   'Search used public keywords and indexed terms without an AI planner for the selected Browser model.':
   'Search used public keywords and indexed terms because the model planner was unavailable.');
@@ -214,7 +241,7 @@ export function scopedLocalEvidence(input,base){
  // Keep an unrelated active browser topic out of a new, explicit Buddy question.
  const q=String(input.question||''),followup=usesActiveTopic(q)||(input.role==='General reader'&&contextCareQuestion(q));
  const subjectWords=retrievalTerms(input.topic).split(' '),questionWords=new Set(retrievalTerms(q).split(' '));
- const newSubject=input.mode==='chat'&&!followup&&questionWords.size>0&&subjectWords.every(w=>!questionWords.has(w))&&!/^(?:symptoms?|treatment|causes?|diagnosis|tests?)\W*$/i.test(q);
+ const newSubject=input.mode==='chat'&&!infectionPair(input)&&!followup&&questionWords.size>0&&subjectWords.every(w=>!questionWords.has(w))&&!/^(?:symptoms?|treatment|causes?|diagnosis|tests?)\W*$/i.test(q);
  if(!newSubject && base)return base;
  return {topic:input.topic,role:input.role,style:readingProfile(input.role).style,sources:[],
   domains:domains.slice(0,6).map((d,i)=>({id:i+1,title:d.title,question:faqQuestions[i],scope:d.scope}))};

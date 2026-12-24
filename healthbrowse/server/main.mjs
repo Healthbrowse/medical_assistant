@@ -1,4 +1,6 @@
 // Standalone HTTP entry point for Docker, Cloud Run and Kubernetes. TLS terminates at ingress.
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
 import worker from '../dist/server/index.js';
@@ -12,12 +14,13 @@ const server=http.createServer(async (incoming,outgoing)=>{
   let status=500,route='other';
   try{
     const url=new URL(incoming.url,'http://localhost');
-    route=['/healthz','/readyz','/api/care','/api/contact','/api/feedback'].includes(url.pathname)?url.pathname:
+    const nutrition=['/api/v1/diet-plan/generate','/api/v1/diet-plan/export'].includes(url.pathname);
+    route=nutrition?'personal-api':['/healthz','/readyz','/api/care','/api/contact','/api/feedback'].includes(url.pathname)?url.pathname:
       url.pathname.startsWith('/api/me/')?'personal-api':url.pathname.startsWith('/api/')?'public-api':'asset';
     if(draining&&route==='/readyz'){status=503;outgoing.writeHead(status);outgoing.end();return}
     const chunks=[];let bytes=0;
     const chatTurn=/^\/api\/me\/chats\/[0-9a-f-]+\/turns$/i.test(url.pathname);
-    const maxBytes=url.pathname==='/api/ai/answer'?450000:chatTurn?96000:32768;
+    const maxBytes=nutrition?1048576:url.pathname==='/api/ai/answer'?450000:chatTurn?96000:32768;
     for await(const chunk of incoming){
       bytes+=chunk.length;
       if(bytes>maxBytes){status=413;outgoing.writeHead(status);outgoing.end('Request too large');return}
@@ -32,6 +35,10 @@ const server=http.createServer(async (incoming,outgoing)=>{
     const result=await worker.fetch(request,runtime);status=result.status;
     const responseHeaders=Object.fromEntries(result.headers);responseHeaders['x-request-id']=requestId;
     outgoing.writeHead(status,responseHeaders);
+    if(nutrition && result.body && incoming.method!=='HEAD'){
+      await pipeline(Readable.fromWeb(result.body),outgoing);
+      return;
+    }
     outgoing.end(incoming.method==='HEAD'?undefined:Buffer.from(await result.arrayBuffer()));
   }catch{
     if(!outgoing.headersSent)outgoing.writeHead(status,{'content-type':'application/json'});

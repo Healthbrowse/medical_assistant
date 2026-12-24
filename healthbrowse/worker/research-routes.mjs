@@ -1,3 +1,4 @@
+import {infectiousTopic} from '../dist/infectious-topics.js';
 import {catalogFigures} from './figure-search.mjs';
 import {searchEvidence} from '../dist/evidence.js';
 import {attachRegistrationStatus} from './linked-studies.mjs';
@@ -7,12 +8,14 @@ import {searchResearchPapers} from '../dist/research-papers.js';
 let researchTerms;
 const researchCache=new Map();
 export async function researchRoute(url,assets,headers){
-  const kind=url.pathname.split('/').at(-1),topic=url.searchParams.get('topic')||'',focus=url.searchParams.get('focus')||'general';
+  const kind=url.pathname.split('/').at(-1),rawTopic=url.searchParams.get('topic')||'',focus=url.searchParams.get('focus')||'general';
+  const alias=kind==='evidence'?infectiousTopic(rawTopic):'';
+  const topic=alias||rawTopic;
   if(!researchTerms){
     const read=path=>JSON.parse(assets[path].text);
     researchTerms=new Set([...Object.keys(read('/catalog.json')),...read('/topic-list.json'),...(assets['/taxonomy.json']?read('/taxonomy.json').entities.flatMap(e=>[e.name,...e.aliases]):[]),...read('/medline-topics.json').topics.map(t=>t.title)].map(t=>t.toLowerCase()));
   }
-  if(!researchTerms.has(topic.toLowerCase())||!['general','genetics','treatments'].includes(focus)||!['papers','activity','evidence','figures'].includes(kind))
+  if((!alias&&!researchTerms.has(topic.toLowerCase()))||!['general','genetics','treatments'].includes(focus)||!['papers','activity','evidence','figures'].includes(kind))
     return Response.json({error:'Select a recognized research topic.'},{status:400,headers});
   const key=JSON.stringify([kind,topic.toLowerCase(),focus]);
   const cached=researchCache.get(key);

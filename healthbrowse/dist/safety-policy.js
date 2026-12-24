@@ -105,6 +105,7 @@ export function personalDiagnosisNotice(question,topic=''){
   &&/\b(?:fever|pain|ache\w*|rash|vomit\w*|nausea|bleeding|cough\w*|sore throat|symptoms?|dizz\w*|fatigue|swelling)\b/.test(q);
  const match=/\b(?:(?:is|could|can|might|would) (?:it|this|that|these symptoms|my symptoms) (?:be |mean |suggest |indicate )?(?:a sign of |signs of )?|does (?:this|it) mean (?:i have )?|do you think (?:i have|this is|it is|its) )\b/.exec(q);
  const confirmation=match&&!/\b(?:how|why|when|where)\s*$/.test(q.slice(0,match.index))
+  &&!/^(?:prediction|model|estimate|score) (?:guide|inform|predict|support|be used|help)\b/.test(q.slice(match.index+match[0].length))
   &&!/^(?:treated|diagnosed|prevented|managed|transmitted|spread|classified|measured|inherited|tested|called|pronounced|safe|normal|serious|contagious)\b/.test(q.slice(match.index+match[0].length));
  const subject=plain(topic),concern=subject.length>2&&(' '+q+' ').includes(' '+subject+' ');
  const diagnosis=/\b(?:what (?:do i|disease do i|condition do i|does my (?:child|patient)) have|diagnose me|confirm my diagnosis|tell me exactly what (?:disease|condition))\b/.test(q)

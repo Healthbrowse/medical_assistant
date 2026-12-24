@@ -1,3 +1,4 @@
+import {clinicalWorkflow} from './study-intent.js';
 import {sensitive,privacyNotice} from './advisory.js';
 import {evidencePacket} from './evidence-packet.js';
 import {normalizeReadingRole} from './reading-profiles.js';
@@ -40,7 +41,7 @@ export async function requestSynthesis(context,question,{mode='search',buddyMode
  const controller=new AbortController(),abort=()=>controller.abort();
  if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
  const selected=mode==='chat'?buddyModel:context.browserModel;
- const research=normalizeReadingRole(context.role)==='Medical professional'&&context.researchModel&&(!selected||selected===context.researchModel);
+ const research=normalizeReadingRole(context.role)==='Medical professional'&&context.researchModel&&((!selected&&!clinicalWorkflow({...context,question,mode}))||selected===context.researchModel);
  const researchTiming=selected?selectedResearchTimeouts:researchTimeouts;
  const timer=setTimeout(abort,mode==='chat'&&!context.attachments?.length&&selected===clinicianLlamaKey?clinicianLlamaTiming.client:selected===llamaPilotModel?llamaPilotTimeoutMs+15000:research?researchTiming.client:mode==='chat'&&!context.attachments?.length?35000:150000);
  try{

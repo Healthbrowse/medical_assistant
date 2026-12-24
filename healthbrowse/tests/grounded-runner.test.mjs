@@ -36,7 +36,7 @@ test('loopback runner completes and resumes atomic case files without leaking it
  });
  await run();let summary=JSON.parse(readFileSync(join(out,'summary.json')));
  const runManifest=JSON.parse(readFileSync(join(out,'evaluation-manifest.json')));
- const currentFixture=readFileSync(new URL('../inference/evaluation-v7/manifest.json',import.meta.url));
+ const currentFixture=readFileSync(new URL('../inference/evaluation-v8/manifest.json',import.meta.url));
  assert.equal(runManifest.fixture_version,JSON.parse(currentFixture).version);
  assert.equal(runManifest.fixture_manifest_sha256,createHash('sha256').update(currentFixture).digest('hex'));
  assert.equal(summary.completed,22);assert.ok(summary.groups.every(g=>g.gateway_accepted===8));assert.ok(summary.groups.every(g=>g.declared_question_gaps>0));assert.equal(summary.controls.false_acceptances,0);assert.equal(summary.controls.false_rejections,0);
