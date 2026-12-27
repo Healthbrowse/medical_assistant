@@ -17,6 +17,7 @@ const messages={
 // Both agent entries share a single active review. Switching clears any
 // draft and consent, but preserves the selected local file and PDF page.
 export function hostedPanel(files,signal,options){
+ if(options.scanOnly)return scanPanel(files,signal,{...options,remember:()=>{}});
  const panel=el('section'),tabs=el('div'),body=el('div');
  tabs.className='oa-actions scan-tasks';
  let selected=options.initialFile,page=1,session,active;
