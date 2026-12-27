@@ -352,7 +352,7 @@ function render(){
     if(clinicalReport)direct={...direct,clinicalSynthesis:true};
     if(clinicalReport&&state?.status!=='loading')renderClinicalFeedback(overview,state?.answer||direct);
     const renderDirect=clinicalReport?renderClinicalSynthesis:renderAnswer;
-    renderDirect(overview,{...direct,code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
+    renderDirect(overview,{...direct,localOnly:!!(direct.localOnly||context.private||isSymptomReport(activeQuery)),code:state?.code,retryAt:state?.retryAt},renderCheck,()=>{if(synthesis?.key!==synthesisKey(context))return;synthesis=null;render()});
 
     if(state?.code==='provider_model_mismatch'&&browserPicker.options.length>1)
       overview.append(button('Choose another model',openBrowserModels));
@@ -484,7 +484,7 @@ async function performSearch(input,chosenTopic,confirmed,clearSubmitted){
     copilot.sync();research.reset();
     const message=el('div',undefined,'overview-note search-answer');
     message.setAttribute('role','alert');message.append(el('h2',prepared.safety?.title||(status==='emergency'?'Get urgent help now':'Remove identifying details to continue')));
-    renderAnswer(message,prepared.safety||{text:guardMessage(status)},renderCheck);
+    renderAnswer(message,{...(prepared.safety||{text:guardMessage(status)}),localOnly:true},renderCheck);
     if(status!=='emergency')message.append(button('Edit question',()=>{$('query').focus();$('query').scrollIntoView({block:'center'})}));
     $('card').hidden=false;$('card').replaceChildren(message);$('card').focus({preventScroll:true});$('card').scrollIntoView({block:'start'});
     return;

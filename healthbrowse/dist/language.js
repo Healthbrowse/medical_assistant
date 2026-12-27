@@ -1,7 +1,36 @@
 (()=>{
 'use strict';
-// Only application copy is translated. No page content is sent to a translation service.
+// Static labels only. Answer translation is scoped separately in hindi-answer.js.
 const hindi = {
+  "Insufficient clinical context available to verify this claim.": "इस दावे की पुष्टि के लिए पर्याप्त नैदानिक जानकारी उपलब्ध नहीं है।",
+  "Six decks": "छह खंड",
+  "View six decks": "छह खंड देखें",
+  "Looking for a supporting passage…": "समर्थन में स्रोत का अंश खोजा जा रहा है…",
+  "No supporting passage was found for this deck.": "इस खंड के समर्थन में कोई अंश नहीं मिला।",
+  "An individual diagnosis cannot be established from this chat.": "इस बातचीत से किसी व्यक्ति का निदान तय नहीं किया जा सकता।",
+  "No verified synthesis is available. See the cited passages under Evidence Breakdown.": "सत्यापित सारांश उपलब्ध नहीं है। साक्ष्य के विवरण में उद्धृत अंश देखें।",
+  "The retrieved passages do not establish a direct answer to this question.": "मिले हुए अंशों से इस प्रश्न का सीधा उत्तर नहीं मिलता।",
+  "No additional source-supported detail was available beyond the synthesis.": "सारांश के अलावा स्रोतों से कोई और जानकारी नहीं मिली।",
+  "No additional claim could be linked to an identified source.": "किसी अन्य दावे का स्रोत नहीं मिला।",
+  "Some statements were withheld because their supporting passages could not be identified.": "कुछ कथनों के समर्थन में अंश नहीं मिले, इसलिए उन्हें नहीं दिखाया गया है।",
+  "This answer has no source-supported assessment of contraindications for this question.": "इस उत्तर में इस प्रश्न से जुड़ी उपयोग की मनाही का स्रोतों पर आधारित आकलन उपलब्ध नहीं है।",
+  "Language for menus and answers": "मेनू और उत्तरों की भाषा",
+  "Applies to menus and answers in this browser. Machine translations can contain errors. Sources and unavailable translations stay in the original language.": "इस ब्राउज़र के मेनू और उत्तरों पर लागू होता है। मशीन अनुवाद में गलतियाँ हो सकती हैं। स्रोत और जिन अंशों का अनुवाद उपलब्ध नहीं है, वे मूल भाषा में दिखेंगे।",
+  "Clinical Synthesis": "नैदानिक सारांश",
+  "Evidence Breakdown": "साक्ष्य का विवरण",
+  "Limitations & Contraindications": "सीमाएँ और उपयोग की मनाही",
+  "Sources & verification": "स्रोत और सत्यापन",
+  "A few questions to understand your situation": "आपकी स्थिति समझने के लिए कुछ सवाल",
+  "A safer way to proceed": "आगे बढ़ने का सुरक्षित तरीका",
+  "Matching clinical sources": "संबंधित नैदानिक स्रोत",
+  "Relevant clinical visual": "संबंधित नैदानिक चित्र",
+  "If this may be an emergency, contact local emergency services now. This research browser cannot assess someone’s condition.": "यदि यह आपात स्थिति हो सकती है, तो अभी स्थानीय आपातकालीन सेवाओं से संपर्क करें। यह शोध ब्राउज़र किसी की स्थिति का आकलन नहीं कर सकता।",
+  "If these symptoms or immediate danger are happening now, contact local emergency services now or ask someone nearby to call. Do not wait for a search response.": "यदि ये लक्षण अभी हैं या तत्काल खतरा है, तो अभी स्थानीय आपातकालीन सेवाओं से संपर्क करें या पास के किसी व्यक्ति से कॉल करने को कहें। खोज के उत्तर की प्रतीक्षा न करें।",
+  "Please remove identifying details, passwords, tokens, contact information, birth dates or record numbers. You can still describe symptoms in your own words. This input was not sent for retrieval.": "पहचान संबंधी विवरण, पासवर्ड, टोकन, संपर्क जानकारी, जन्मतिथि और रिकॉर्ड नंबर हटा दें। आप अपने शब्दों में लक्षण बता सकते हैं। यह जानकारी खोज के लिए नहीं भेजी गई।",
+  "Professional research reference. Check current guidelines, patient context and local protocols before clinical use. This tool is not clinically validated.": "यह पेशेवर शोध के लिए संदर्भ है। नैदानिक उपयोग से पहले मौजूदा दिशानिर्देश, रोगी की स्थिति और स्थानीय प्रोटोकॉल जाँचें। इस उपकरण का नैदानिक सत्यापन नहीं हुआ है।",
+  "HealthBrowse provides general education, not a diagnosis or an individual treatment plan. Discuss care with a licensed healthcare professional.": "HealthBrowse सामान्य जानकारी देता है। यह निदान या व्यक्तिगत उपचार योजना नहीं है। अपनी देखभाल के बारे में किसी पंजीकृत स्वास्थ्य पेशेवर से बात करें।",
+  "Fetching medical evidence and generating your answer…": "चिकित्सीय साक्ष्य खोजकर आपका उत्तर तैयार किया जा रहा है…",
+  "Reading the attached documents…": "संलग्न दस्तावेज़ पढ़े जा रहे हैं…",
   "AI Agents": "एआई एजेंट",
   "Medical Report Agent": "मेडिकल रिपोर्ट एजेंट",
   "Clinical Findings Agent": "नैदानिक निष्कर्ष एजेंट",
@@ -412,8 +441,6 @@ const hindi = {
   "First, public-topic research with source inspection. Second, reviewed pack plus ingestion and reproducibility with a bounded pilot. Third, institution-specific clinical evaluation in shadow mode after security and jurisdictional review. Expand clinical permissions only after signed clinical, governance and operational acceptance criteria; audit and re-evaluate after each model or source change.": "पहले स्रोत जाँच सहित सार्वजनिक शोध। फिर सीमित पायलट में समीक्षित संग्रह, आयात और परिणामों की पुनरावृत्ति। सुरक्षा और क्षेत्रीय समीक्षा के बाद बिना निर्णय प्रभावित किए संस्थागत नैदानिक मूल्यांकन करें। चिकित्सकीय, प्रशासनिक और संचालन स्वीकृति पर हस्ताक्षर के बाद ही अनुमति बढ़ाएँ। मॉडल या स्रोत में हर बदलाव पर फिर जाँचें।",
   ", pp. 1–6. B —": ", पृष्ठ 1–6। B —",
   ", v1.0, especially §§1–10 and Appendices A–C. C — supplied MedBrowse screenshot, “Every answer, the same seven sections.” These source labels distinguish release documentation from independently observed implementation.": ", संस्करण 1.0, विशेषकर खंड 1–10 और परिशिष्ट A–C। C — दिए गए MedBrowse स्क्रीनशॉट में हर उत्तर के वही सात अनुभाग दिखते हैं। ये संकेत संस्करण के दस्तावेज़ और स्वतंत्र रूप से देखे गए कार्यान्वयन में अंतर बताते हैं।",
-  "Interface language": "इंटरफ़ेस की भाषा",
-  "Applies immediately on this browser. Answers and sources stay in their original language.": "इस ब्राउज़र में तुरंत लागू होगा। उत्तर और स्रोत अपनी मूल भाषा में रहेंगे।",
   "Other preferences are saved to your account.": "अन्य प्राथमिकताएँ आपके खाते में सहेजी जाती हैं।",
   "Sign in": "साइन इन करें",
   "Sign up": "साइन अप करें",
@@ -777,6 +804,8 @@ function label(value){
   if(language!=='hi'||!value)return value;
   const text=value.trim().replace(/\s+/g,' ');
   let result=Object.hasOwn(hindi,text)?hindi[text]:null;
+  if(/^Deck [1-6]$/.test(text))result='खंड '+text.slice(-1);
+  if(/^Six decks · [1-6] with sources$/.test(text))result='छह खंड · '+text.match(/\d/)[0]+' में स्रोत दिए गए हैं';
   if(!result&&text.startsWith('Current email: '))result='वर्तमान ईमेल: '+text.slice(15);
   if(!result&&text.startsWith('Account last sign-in: '))result='अंतिम साइन इन: '+text.slice(22);
   if(!result&&text.startsWith('Email requested for '))result='ईमेल का अनुरोध किया गया — '+text.slice(20);

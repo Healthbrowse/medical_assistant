@@ -1,9 +1,6 @@
 import {sensitive} from '../dist/advisory.js';
 
-function numbers(text){
-  return (text.replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406))
-    .match(/[<>≤≥±+-]?\s*\d+(?:[.,]\d+)*%?/g)||[]).map(n=>n.replace(/\s/g,'')).join('|');
-}
+import {validHindi} from '../dist/translation-check.js';
 
 export async function translateAnswer(ai,body){
   const texts=body?.texts;
@@ -16,7 +13,7 @@ export async function translateAnswer(ai,body){
     try{
       const result=await ai.run('@cf/meta/m2m100-1.2b',{text,source_lang:'english',target_lang:'hindi'});
       const hindi=result?.translated_text?.trim();
-      if(!hindi||!/[ऀ-ॿ]/u.test(hindi)||numbers(text)!==numbers(hindi)||sensitive(hindi))return null;
+      if(!validHindi(text,hindi)||sensitive(hindi))return null;
       return hindi;
     }catch{return null}
   }));
