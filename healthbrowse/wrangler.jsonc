@@ -8,6 +8,7 @@
   "vars": {
     "HEALTHBROWSE_ENV": "production",
     "SYNTHETIC_SCAN_REVIEW": "true",
+    "MODEL_DISABLED_TEXT_MODELS": "@cf/qwen/qwen3.8-27b",
     "OPENBIOLLM_ENABLED": "true",
     "CLINICIAN_MODEL_PROVIDER": "huggingface-space",
     "CLINICIAN_MODEL": "aaditya/Llama3-OpenBioLLM-8B",

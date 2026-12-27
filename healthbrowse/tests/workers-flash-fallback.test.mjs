@@ -16,7 +16,7 @@ test('Qwen is offered for staging Browser and Buddy while production keeps both 
  for(const [scope,vars] of scopes){
   assert.equal(vars.MODEL_PROVIDER,'sarvam',scope);
   assert.ok(vars.MODEL_DISABLED_MODELS.split(',').includes(workersModels.general),scope);
-  assert.equal(vars.MODEL_DISABLED_MODELS.split(',').includes(workersModels.professional),scope==='production',scope);
+  assert.equal(([vars.MODEL_DISABLED_MODELS,vars.MODEL_DISABLED_TEXT_MODELS].join(',')).split(',').includes(workersModels.professional),scope==='production',scope);
   const env={...vars,AI,SARVAM_API_KEY:'synthetic-fixture-only'};
   assert.equal(modelEndpoint(env,'general')?.model,SARVAM_FLASH_MODEL,scope);
   assert.equal(modelEndpoint(env,'professional')?.model,SARVAM_FLASH_MODEL,scope);

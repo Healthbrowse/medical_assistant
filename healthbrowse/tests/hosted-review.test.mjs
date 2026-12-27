@@ -215,6 +215,7 @@ test('production allows only consented synthetic structured scans and keeps Qwen
  const f=fixture(input,{reply:{response:findings}});
  Object.assign(f.env,vars);
  assert.equal(workersEndpoint(f.env,'professional'),null);
+ assert.equal(workersEndpoint({...f.env,SYNTHETIC_SCAN_REVIEW:'false'},'professional'),null);
  assert.deepEqual((await (await f.run()).json()).findings,findings);
  assert.equal(f.calls.length,1);
  for(const options of [{HOSPITAL_PILOT:'true'},{MODEL_DISABLED_MODELS:model},{SYNTHETIC_SCAN_REVIEW:'false'},{AI:null}])

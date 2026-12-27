@@ -10,8 +10,7 @@ const buildBranch=typeof HEALTHBROWSE_BUILD_BRANCH==='undefined'?'':HEALTHBROWSE
 export function isStagingModelPilot(env){
  return env.HEALTHBROWSE_ENV==='staging'||(env.HEALTHBROWSE_ENV==='preview'&&buildBranch==='staging');
 }
-// Production Qwen is reserved for consented synthetic scans, never chat or retrieval.
-const workersModelAllowed=(env,model)=>!(env.HEALTHBROWSE_ENV==='production'&&env.SYNTHETIC_SCAN_REVIEW==='true'&&model===qwen)&&!isModelDisabled(env,model)&&
+const workersModelAllowed=(env,model)=>!isModelDisabled(env,model)&&
  (model!==qwen||env.HEALTHBROWSE_ENV!=='preview'||buildBranch==='staging');
 
 export const workersModels=Object.freeze({general:gemma,professional:qwen,agent:gemma});

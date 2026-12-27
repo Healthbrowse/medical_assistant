@@ -13,7 +13,7 @@ const policy=basePolicy+'Use concise plain text under 250 words.';
 export function hostedEndpoint(env){
  if(env.HOSPITAL_PILOT==='true')return null;
  if(env.HEALTHBROWSE_ENV==='production'){
-  if(env.SYNTHETIC_SCAN_REVIEW!=='true'||isModelDisabled(env,model)||typeof env.AI?.run!=='function')return null;
+  if(env.SYNTHETIC_SCAN_REVIEW!=='true'||isModelDisabled(env,model,'synthetic-scan')||typeof env.AI?.run!=='function')return null;
   return {model,ai:env.AI};
  }
  if(!isStagingModelPilot(env))return null;
