@@ -15,7 +15,8 @@ export async function imagingAPI(request,env,user,assets){
  const path=new URL(request.url).pathname;
  const hosted=path==='/api/me/imaging/hosted-review';
  const local=path==='/api/me/imaging/local-access';
- if(!env.DB||((local||hosted)?!isStagingWorkspace(env):!openBioEnabled(env)))reject(404,'Unavailable.');
+ const productionScan=env.HEALTHBROWSE_ENV==='production'&&Boolean(hostedEndpoint(env));
+ if(!env.DB||((local||hosted)?!(isStagingWorkspace(env)||productionScan):!openBioEnabled(env)))reject(404,'Unavailable.');
  const db=env.DB.withSession?.('first-primary')??env.DB,issuer=resolveAuthConfig(env).url;
  const read=async()=>{
   const row=await db.prepare(verified).bind(issuer,user.id).first();

@@ -32,6 +32,7 @@ export function setupAttachments(){
  const body=el('div','','attachment-body');dialog.append(head,body);document.body.append(dialog);
  let reading=false,generation=0,queue=[],advance=false;
  const enabled=()=>publicConfig?.clinicianValidation===true;
+ const scansEnabled=()=>(enabled()||publicConfig?.syntheticScanReview===true)&&!publicConfig.hospitalPilot;
  function render(){
   for(const host of hosts){host.replaceChildren();host.hidden=!files.length;
    for(const [i,f] of files.entries()){const chip=el('div','','attachment-chip');const review=button('Document '+(i+1)+' · '+f.name,()=>reviewFile(f,false));review.title='Review '+f.name;chip.append(review,button('×',()=>{files=files.filter(x=>x.id!==f.id);emit()},'attachment-remove'));chip.lastChild.setAttribute('aria-label','Remove '+f.name);host.append(chip)}
@@ -44,8 +45,8 @@ export function setupAttachments(){
   for(const t of triggers)t.disabled=reading||files.length>=documentLimits.files;
  }
  function offerScan(file){
-  if(!enabled()||publicConfig.hospitalPilot||!file)return;
-  body.append(button('Preview original in Report & image review',()=>{
+  if(!scansEnabled()||!file)return;
+  body.append(button('Preview scan in AI Agents',()=>{
    queue=[];advance=false;dialog.close();
    const agents=$('buddyAgents');
    if(agents?.getAttribute('aria-expanded')!=='true')agents?.click();
@@ -79,7 +80,7 @@ export function setupAttachments(){
    const image=/\.(?:png|jpe?g|webp)$/i.test(file.name);
    const {preview,...parsed}=image?await readReportImage(file):await (await import('./file-parser.js')).extractDocument(file);if(run!==generation)return;const bytes=crypto.getRandomValues(new Uint8Array(8));const id='doc-'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');reviewFile({id,name:file.name.slice(0,180),...parsed},true,preview,file)}
   catch{if(run===generation){
-    if(enabled()&&!publicConfig.hospitalPilot&&(/\.(?:pdf|dcm|dicom|heic|heif|png|jpe?g|webp)$/i.test(file.name)||/^(image\/|application\/(pdf|dicom))/.test(file.type))){
+    if(scansEnabled()&&(/\.(?:pdf|dcm|dicom|heic|heif|png|jpe?g|webp)$/i.test(file.name)||/^(image\/|application\/(pdf|dicom))/.test(file.type))){
      title.textContent='Preview a scan or handwritten page';
      body.replaceChildren(el('p','Text extraction could not read this file. You can review one image or PDF page instead.'));
      offerScan(file);return;
@@ -88,7 +89,7 @@ export function setupAttachments(){
   finally{if(run===generation){reading=false;render()}}
  }
  const container=$('ask');
- const fileInput=el('input');fileInput.type='file';fileInput.accept='.pdf,.docx,.pptx,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp';if(enabled()&&!publicConfig.hospitalPilot)fileInput.accept+=',.dcm,.dicom,.heic,.heif,application/dicom';
+ const fileInput=el('input');fileInput.type='file';fileInput.accept='.pdf,.docx,.pptx,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp';if(scansEnabled())fileInput.accept+=',.dcm,.dicom,.heic,.heif,application/dicom';
  fileInput.hidden=true;
  fileInput.multiple=enabled();
  fileInput.addEventListener('change',()=>{

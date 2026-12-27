@@ -28,7 +28,7 @@ function fixture(input,{reply=success,limit=false,revoked=false}={}){
  const db={prepare:()=>({bind:(...values)=>({run:async()=>{audit.push(values);return {meta:{changes:limit?0:1}}}})})};
  const request=new Request('https://staging.example/api/me/imaging/hosted-review',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...consent,...input})});
  const env={HEALTHBROWSE_ENV:'staging',AI:{run:async(...args)=>{calls.push(args);return reply}}};
- return {calls,audit,run:()=>hostedReview(request,env,db,'issuer',{id:'account'},{revision:7},async()=>revoked&&calls.length?null:{revision:7})};
+ return {env,calls,audit,run:()=>hostedReview(request,env,db,'issuer',{id:'account'},{revision:7},async()=>revoked&&calls.length?null:{revision:7})};
 }
 for(const input of [{report},{image}])test('single hosted '+Object.keys(input)[0]+' with bounded audit metadata',async()=>{
  const f=fixture(input),response=await f.run();
@@ -204,5 +204,26 @@ test('clinical assertions near metadata or disclaimers remain blocked',async()=>
   const f=fixture({image,task:'structured-scan',modality:'MRI',site:'Brain / CNS'},{reply:structured({...findings,result})});
   await assert.rejects(f.run(),{status:422,message:scanErrors.clinical});
   assert.doesNotMatch(JSON.stringify(f.audit),/carcinoma|hemorrhage|infarct/);
+ }
+});
+
+test('production allows only consented synthetic structured scans and keeps Qwen out of chat',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {vars}=JSON.parse(await readFile(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const {workersEndpoint}=await import('../server/workers-ai.mjs');
+ const input={image,task:'structured-scan',modality:'MRI',site:'Brain / CNS'};
+ const f=fixture(input,{reply:{response:findings}});
+ Object.assign(f.env,vars);
+ assert.equal(workersEndpoint(f.env,'professional'),null);
+ assert.equal(workersEndpoint({...f.env,SYNTHETIC_SCAN_REVIEW:'false'},'professional'),null);
+ assert.deepEqual((await (await f.run()).json()).findings,findings);
+ assert.equal(f.calls.length,1);
+ for(const options of [{HOSPITAL_PILOT:'true'},{MODEL_DISABLED_MODELS:model},{SYNTHETIC_SCAN_REVIEW:'false'},{AI:null}])
+  assert.equal(hostedEndpoint({...f.env,...options}),null);
+ for(const data of [{report},{image},{...input,synthetic:false},{...input,consent:null}]){
+  const rejected=fixture(data);
+  Object.assign(rejected.env,vars);
+  await assert.rejects(rejected.run(),{status:400});
+  assert.equal(rejected.calls.length,0);
  }
 });

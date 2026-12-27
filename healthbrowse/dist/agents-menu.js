@@ -28,6 +28,8 @@ export function renderAgents(pane,showChat){
  const licence='Licence Verification Agent';
  let restricted=entry('shield',licence,'Only designated reviewers can verify licences.');
  const upload=()=>document.querySelector('#ask .attachment-trigger')?.click();
+ const scanOnly=publicConfig?.syntheticScanReview===true;
+ const scans=(scanOnly||publicConfig?.clinicianValidation===true)&&!publicConfig.hospitalPilot;
  let local,hosted,active=true,controller,returnToHosted=false;
  function stopReview(){returnToHosted=false;controller?.abort();controller=null}
  const mobile=mobileReviewDevice(globalThis.navigator);
@@ -92,7 +94,7 @@ export function renderAgents(pane,showChat){
    const verify=async()=>revision===await check();
    if(cloud){
     display(module.hostedPanel(getAttachments(),signal,{
-     verify,clinical,
+     verify,clinical,scanOnly,
      initialFile,available,review,upload:()=>{returnToHosted=true;upload()},
      send:async(body,task)=>{
       if(!owner||!await verify()||!available)throw Error();
@@ -110,7 +112,7 @@ export function renderAgents(pane,showChat){
   stopReview();
   const panel=reportPanel(getAttachments(),document.getElementById('question'),()=>showChat({focus:false}));
   result.replaceChildren(panel||el('p','No written findings found. Check the attached text.'));
-  if(hosted)result.append(action('Review a scan',()=>openReview(true,null,true)));
+  if(scans)result.append(action('Review a scan',()=>openReview(true,null,true)));
   result.hidden=false;
   result.tabIndex=-1;
   result.focus();
@@ -119,7 +121,7 @@ export function renderAgents(pane,showChat){
   const count=getAttachments().length;
   const full=count>=documentLimits.files;
   const attach=entry('add','Medical Report Agent',full?'Remove a document in chat to attach another.':'Attach a written report, check its text and prepare a question.',full?null:upload);
-  const findings=entry('explore','Clinical Findings Agent',count?'Review written findings or inspect a scan.':'Review written findings or a single scan. Scan review requires approved clinician access.',()=>count?review():hosted?openReview(true,null,true):upload());
+  const findings=entry('explore','Clinical Findings Agent',count?'Review written findings or inspect a scan.':'Review written findings or a single scan. Scan review requires approved clinician access.',()=>count?review():scans?openReview(true,null,true):upload());
   pane.replaceChildren(attach,findings,...(hosted?[hosted]:[]),...(local?[local]:[]),restricted,result);
  }
  function changed(){
@@ -135,10 +137,10 @@ export function renderAgents(pane,showChat){
  // Never retain reviewer status or excerpts between visits.
  accountRequest('/api/me/clinician-access',{signal:AbortSignal.timeout(5000)}).then(state=>{
   if(!active)return;
-  if(publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&state.status==='approved'){
-   hosted=entry('explore','Report & image review','Review scans, handwriting, prescriptions and reports. Send synthetic examples to Cloudflare only after confirmation.',()=>openReview(true));
+  if(scans&&state.status==='approved'){
+   hosted=scanOnly?entry('explore','Scan findings','Review one synthetic image, PDF page or grayscale DICOM frame.',()=>openReview(true,null,true)):entry('explore','Report & image review','Review scans, handwriting, prescriptions and reports. Send synthetic examples to Cloudflare only after confirmation.',()=>openReview(true));
    restricted.before(hosted);
-   if(!mobile){
+   if(!mobile&&!scanOnly){
     local=entry('explore','Local MedGemma review','Research only · Use the FastFlowLM bridge on this computer.',()=>openReview(false));
     restricted.before(local);
    }
@@ -149,7 +151,7 @@ export function renderAgents(pane,showChat){
   }
  }).catch(()=>{restricted.querySelector('small').textContent='Reviewer access could not be checked. Reopen to retry.'});
  function previewRequest(event){
-  if(active&&publicConfig?.clinicianValidation===true&&!publicConfig.hospitalPilot&&event.detail instanceof File)
+  if(active&&scans&&event.detail instanceof File)
    void openReview(true,event.detail);
  }
  document.addEventListener('healthbrowse-preview-scan',previewRequest);
