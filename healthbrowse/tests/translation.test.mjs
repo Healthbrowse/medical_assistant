@@ -28,3 +28,10 @@ test('missing provider, changed numbers and provider errors leave English availa
     assert.deepEqual((await translateAnswer({run},body)).body.translations,[null]);
   }
 });
+
+test('rejects changed units, thresholds and lost quantities independently',async()=>{
+  const outputs=['मात्रा 5g','सीमा >8','दिन','मात्रा ५ mg'];
+  const ai={run:async()=>({translated_text:outputs.shift()})};
+  const {body}=await translateAnswer(ai,{texts:['Amount 5mg','Limit <8','Day 2','Amount 5 mg']});
+  assert.deepEqual(body.translations,[null,null,null,'मात्रा ५ mg']);
+});

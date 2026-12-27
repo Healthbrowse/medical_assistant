@@ -1,3 +1,4 @@
+import {answerCopy} from './hindi-answer.js';
 import {preference,gloss} from './advisory.js';
 import {definitionExcerpt} from './answer-relevance.js';
 import {renderAnswer} from './answer-view.js';
@@ -72,7 +73,7 @@ export function mergeBuddyDecks(incoming, previous) {
   });
 }
 
-export function renderBuddyDecks(parent, decks, renderCheck, pending = false, {clinical,handout,review}={}) {
+export function renderBuddyDecks(parent, decks, renderCheck, pending = false, {clinical,handout,review,localOnly}={}) {
   if (!Array.isArray(decks) || decks.length !== 6) return;
   const group = document.createElement('section');
   group.className = 'buddy-decks';
@@ -91,7 +92,7 @@ export function renderBuddyDecks(parent, decks, renderCheck, pending = false, {c
     number.textContent = 'Deck ' + deck.deck;
     const title = document.createElement('span');
     title.textContent = deck.title;
-    summary.append(number, title);
+    summary.append(number, answerCopy(title,localOnly));
     const content = document.createElement('div');
     content.className = 'buddy-deck-content';
     const blocks = citedBlocks(deck.blocks);
@@ -99,16 +100,16 @@ export function renderBuddyDecks(parent, decks, renderCheck, pending = false, {c
       const rank=block=>Math.max(...block.references.map(ref=>preference({...ref,text:ref.quote||block.text},clinical)));
       if(clinical!==undefined)blocks.sort((a,b)=>rank(b)-rank(a));
       const display=clinical===false?blocks.map(b=>({...b,text:gloss(b.text),decoded:b.text!==gloss(b.text)})):blocks;
-      renderAnswer(content, {blocks:display}, renderCheck);
+      renderAnswer(content, {blocks:display,localOnly}, renderCheck);
       if(review&&!pending)content.append(review());
       if(handout&&!pending)content.append(handout({...deck,blocks}));
     } else {
       const gap = document.createElement('p');
       gap.className = 'buddy-deck-gap';
       gap.textContent = pending ? 'Looking for a supporting passage…' : deck.gap || 'No supporting passage was found for this deck.';
-      content.append(gap);
+      content.append(answerCopy(gap,localOnly));
     }
-    if(blocks.length&&deck.gap){const gap=document.createElement('p');gap.className='buddy-deck-gap';gap.textContent=deck.gap;content.append(gap);}
+    if(blocks.length&&deck.gap){const gap=document.createElement('p');gap.className='buddy-deck-gap';gap.textContent=deck.gap;content.append(answerCopy(gap,localOnly));}
     detail.append(summary, content);
     group.append(detail);
   }

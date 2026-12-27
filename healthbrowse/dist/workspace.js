@@ -139,12 +139,13 @@ export function setupCopilot(browserContext,actions={}){
    if(readingProfile(c.role).index===1&&(t.clinicalSynthesis||t.buddyDecks)&&(!busy||t!==history.at(-1))){
     renderClinicalFeedback(response,t);
    }
-   renderTurn(response,{...t,blocks:t.blocks||[],style:t.style||''},renderCheck,t===history.at(-1)&&!busy?()=>{history=history.filter(item=>item!==t);publicTurns=publicTurns.filter(item=>item!==t);void ask(t.question,true,t.buddyDecks?0:t.deck)}:undefined);
+   const localOnly=!!(t.localOnly||privateConversation||c.private||c.attachments?.length||pilot());
+   renderTurn(response,{...t,localOnly,blocks:t.blocks||[],style:t.style||''},renderCheck,t===history.at(-1)&&!busy?()=>{history=history.filter(item=>item!==t);publicTurns=publicTurns.filter(item=>item!==t);void ask(t.question,true,t.buddyDecks?0:t.deck)}:undefined);
    if(t.buddyDecks){
     // Enrichment updates a turn in place while the reader may have a deck open.
     const previous=deckViews.get(t);
     const expanded=previous&&[...previous.querySelectorAll('.buddy-deck')].map(item=>item.open);
-    renderBuddyDecks(response,t.buddyDecks,renderCheck,busy && t === history.at(-1),{
+    renderBuddyDecks(response,t.buddyDecks,renderCheck,busy && t === history.at(-1),{localOnly,
      clinical:readingProfile(c.role).index===1,
      review:actions.verified&&pilot()&&!c.attachments?.length&&readingProfile(c.role).index===1?reviewButton:null,
      handout:actions.verified&&pilot()&&!c.attachments?.length&&readingProfile(c.role).index===1

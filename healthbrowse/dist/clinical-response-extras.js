@@ -1,3 +1,4 @@
+import {answerCopy} from './hindi-answer.js';
 import {accountRequest} from './account-client.js';
 import {clinicalSections} from './clinical-sections.js';
 import {isDocumentReference,documentHasIdentifiers} from './document-policy.js';
@@ -75,7 +76,7 @@ function renderReading(parent,answer){
    if(row.date)item.append(element('small','Source date metadata: '+row.date,'meta'));
    const multiple=row.companionSources.length>1;
    item.append(element('p','Why it matches: '+(multiple?'Cited with the companion sources below for this answer point.':'Cited in support of the answer point below.'),'clinical-source-match'));
-   item.append(element('p','Key takeaway: '+row.takeaway,'clinical-source-takeaway'));
+   item.append(answerCopy(element('p','Key takeaway: '+row.takeaway,'clinical-source-takeaway'),answer.localOnly));
    if(multiple){
     const companions=element('div','','clinical-source-companions');
     companions.append(element('small','Read the supporting sources together: '));
